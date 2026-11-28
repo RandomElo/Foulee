@@ -1,5 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { HashRouter } from "react-router-dom";
 import App from "./App";
 import { DataProvider } from "./DataProvider";
@@ -22,3 +23,10 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     </HashRouter>
   </React.StrictMode>,
 );
+
+// La fenêtre est créée cachée : on la montre une fois le squelette peint. Le délai de secours sert si les images ne sont pas produites tant qu'elle est cachée.
+if ("__TAURI_INTERNALS__" in window) {
+  const montrer = () => void getCurrentWindow().show().catch(() => undefined);
+  requestAnimationFrame(() => requestAnimationFrame(montrer));
+  setTimeout(montrer, 200);
+}

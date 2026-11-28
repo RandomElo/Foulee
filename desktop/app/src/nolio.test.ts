@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resumeBilan } from "./nolio";
+import { envoiPassable, resumeBilan } from "./nolio";
 
 describe("resumeBilan", () => {
   it("dit « à jour » quand rien n'a changé", () => {
@@ -23,5 +23,24 @@ describe("option d'envoi du RPE", () => {
     expect(await optionRpe.lire()).toBe(true);
     await optionRpe.ecrire(false);
     expect(await optionRpe.lire()).toBe(false);
+  });
+});
+
+describe("envoi du RPE", () => {
+  it("passé : l'annulation est demandée et l'attente s'arrête", async () => {
+    let annulations = 0;
+    const envoi = envoiPassable(() => new Promise(() => undefined), async () => { annulations++; });
+    envoi.passer();
+    await expect(envoi.fin).rejects.toThrow("Passé.");
+    expect(annulations).toBe(1);
+  });
+
+  it("s'arrête seul après le délai, et ne coupe rien quand il réussit", async () => {
+    let annulations = 0;
+    const annuler = async () => { annulations++; };
+    await expect(envoiPassable(() => new Promise(() => undefined), annuler, 5).fin).rejects.toThrow("Trop long.");
+    await envoiPassable(async () => undefined, annuler, 5).fin;
+    await new Promise((r) => setTimeout(r, 15));
+    expect(annulations).toBe(1);
   });
 });

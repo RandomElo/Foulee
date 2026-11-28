@@ -13,7 +13,8 @@ use rusqlite::{params, Connection};
 use serde::Deserialize;
 use serde_json::Value;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use crate::annulation::Annule;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 pub const ORIGINE: &str = "https://www.strava.com";
@@ -238,7 +239,7 @@ fn lire_etat(s: &mut crate::navigateur::Session, origine: &str) -> EtatConnexion
     }
 }
 
-pub(crate) fn attendre<T>(annule: &AtomicBool, delai: Duration, mut essai: impl FnMut() -> Option<T>) -> Result<Option<T>, String> {
+pub(crate) fn attendre<T>(annule: &dyn Annule, delai: Duration, mut essai: impl FnMut() -> Option<T>) -> Result<Option<T>, String> {
     let debut = std::time::Instant::now();
     while debut.elapsed() < delai {
         if annule.load(std::sync::atomic::Ordering::SeqCst) {
@@ -253,7 +254,7 @@ pub(crate) fn attendre<T>(annule: &AtomicBool, delai: Duration, mut essai: impl 
 }
 
 /// Ouvre Strava sans fenêtre, saisit l'e-mail puis demande le code à usage unique. Rend la connexion en attente du code, ou `Connecte` si la session du profil est déjà valide.
-pub fn demarrer_connexion(exe: &Path, profil: &Path, origine: &str, email: &str, visible: bool, annule: &AtomicBool, delai: Duration) -> Result<(Option<Connexion>, Etape), String> {
+pub fn demarrer_connexion(exe: &Path, profil: &Path, origine: &str, email: &str, visible: bool, annule: &dyn Annule, delai: Duration) -> Result<(Option<Connexion>, Etape), String> {
     let mut s = crate::navigateur::lancer(exe, profil, visible, &format!("{origine}/login"))?;
     let resultat = (|| -> Result<Etape, String> {
         // 1. La page de connexion est prête (ou la session est déjà valide : Strava a redirigé).
@@ -325,7 +326,7 @@ pub fn demarrer_connexion(exe: &Path, profil: &Path, origine: &str, email: &str,
 }
 
 /// Saisit le code reçu par e-mail et attend que Strava ouvre la session. En cas d'échec la connexion reste en attente : on peut ressaisir un code.
-pub fn envoyer_code(c: &mut Connexion, code: &str, annule: &AtomicBool, delai: Duration) -> Result<(), String> {
+pub fn envoyer_code(c: &mut Connexion, code: &str, annule: &dyn Annule, delai: Duration) -> Result<(), String> {
     let origine = c.origine.clone();
     if c.s.evaluer_sur_page(&origine, &script_champ_option(CHAMP_CODE, code.trim(), false))? != Some(serde_json::json!(true)) {
         return Err("champ du code introuvable : recommence la connexion".into());
@@ -367,7 +368,7 @@ pub fn synchroniser(
     origine: &str,
     complet: bool,
     pause: Duration,
-    annule: &AtomicBool,
+    annule: &dyn Annule,
     mut enregistrer_fn: impl FnMut(&[Activite]) -> Result<(usize, usize), String>,
     mut progression: impl FnMut(usize, usize),
 ) -> Result<Bilan, String> {
@@ -421,6 +422,7 @@ pub fn synchroniser(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::AtomicBool;
     use serde_json::json;
     use std::io::{Read, Write};
     use std::net::TcpListener;

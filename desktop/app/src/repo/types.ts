@@ -6,6 +6,8 @@ export interface Seance extends ActivityRow {
   laps: Lap[];
   /** Rôles corrigés à la main, un par tour (null : pas de correction). */
   overrides: RoleOverrides;
+  /** Vrai quand le titre vient seulement de ce qui est écrit sur Strava (ni les tours ni l'altitude ne montrent la séance). */
+  titreDeStrava?: boolean;
 }
 
 /** Ressenti d'une séance : effort perçu (RPE 1 à 10), jambes (1 lourdes, 2 normales, 3 légères), douleur (0 aucune, 1 légère, 2 gênante). */
@@ -73,6 +75,8 @@ export interface Repo {
   setSetting(key: string, value: string): Promise<void>;
   /** Efface toutes les données locales (séances, santé, ressentis, Nolio, Strava, réglages). */
   resetAll(): Promise<void>;
+  /** Relance l'ouverture de la base si elle a échoué. */
+  rouvrir?(): Promise<void>;
   /** Jeu de données de démonstration (développement seulement). Renvoie le nombre de séances. */
   loadDemo(): Promise<number>;
 }

@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Capacités de la fenêtre principale : rien de plus que le noyau de Tauri. Les commandes db_* de l'application sont les seuls accès aux données ; le réseau passera par le Rust, pas par le webview.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "core:window:allow-show"]
 }

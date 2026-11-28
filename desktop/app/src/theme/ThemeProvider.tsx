@@ -25,8 +25,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [choice, setChoice] = useState<Choice>(() => cached() ?? DEFAULT);
   const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
 
-  // Le réglage enregistré dans la base fait foi ; le cache du navigateur n'évite que le flash au démarrage.
-  useEffect(() => { repo.getSetting("theme").then((raw) => { const c = parse(raw); if (c) setChoice(c); }).catch(() => undefined); }, []);
+  // Le réglage enregistré dans la base fait foi ; le cache du navigateur n'évite que le flash au démarrage (il est remis à jour d'après la base).
+  useEffect(() => {
+    repo.getSetting("theme").then((raw) => {
+      const c = parse(raw);
+      if (!c) return;
+      setChoice(c);
+      try { localStorage.setItem(KEY, JSON.stringify(c)); } catch { /* stockage indisponible */ }
+    }).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");

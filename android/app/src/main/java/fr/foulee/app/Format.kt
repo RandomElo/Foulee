@@ -39,6 +39,8 @@ object Fmt {
     fun date(iso: String): String = LocalDate.parse(iso.take(10)).format(shortDate).replace(".", "")
     fun longDate(date: LocalDate): String = date.format(longDate).replaceFirstChar { it.uppercase() }
     fun dayMonth(date: LocalDate): String = date.format(dayMonth).replace(".", "")
+    /** "Semaine du 16 au 22 nov", "Semaine du 30 nov au 6 déc". */
+    fun week(monday: LocalDate): String = monday.plusDays(6).let { sunday -> "Semaine du ${if (sunday.month == monday.month) monday.dayOfMonth.toString() else dayMonth(monday)} au ${dayMonth(sunday)}" }
     fun month(date: LocalDate): String = date.format(monthName).replace(".", "")
 
     fun typeLabel(type: String) = when {

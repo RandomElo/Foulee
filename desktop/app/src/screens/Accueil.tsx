@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Squelette } from "../components/Squelette";
+import { Avatar } from "../components/Avatar";
+import { Depliable } from "../components/Depliable";
 import { Trophy } from "lucide-react";
 import { dayOf, isRun, kmPerWeek, loadZoneOf, LOAD_ZONES, addDays, weekStart, recoveryAlert, weekLines, weekReviewForHome } from "@foulee/core";
-import { Chevron } from "../components/Chevron";
 import { useData } from "../DataProvider";
 import { KmChart } from "../components/KmChart";
 import { PrevuModal } from "../components/PrevuModal";
@@ -29,10 +30,12 @@ export function Accueil() {
   if (loading) return <Squelette />;
   if (error) return <div className="card text-bad" role="alert">Lecture impossible : {error}</div>;
 
+  // Comme sur le téléphone : « Bonsoir » à partir de 18 h.
+  const salut = new Date().getHours() >= 18 ? "Bonsoir" : "Bonjour";
   const hello = (
     <div className="mb-[18px] flex items-center gap-3.5">
-      <div aria-hidden className="grid size-14 shrink-0 place-items-center rounded-full border-[length:var(--outline)] border-line bg-sky text-[22px] font-black text-fill-ink">{(prenom || "F").charAt(0).toUpperCase()}</div>
-      <div><span className="sub text-[15px]">{cap(fmtDayLong(today))}</span><b className="block text-[26px] font-black">{prenom ? `Bonjour ${prenom}` : "Bonjour"}</b></div>
+      <Avatar />
+      <div><span className="sub text-[15px]">{cap(fmtDayLong(today))}</span><b className="block text-[26px] font-black">{prenom ? `${salut} ${prenom}` : salut}</b></div>
     </div>
   );
 
@@ -90,17 +93,15 @@ export function Accueil() {
       ) : null}
 
       {alerte ? (
-        <details className="card mb-[18px]" style={{ background: "var(--c-pink)", color: "var(--c-fill-ink)" }}>
-          <summary>Récupération faible : forme {alerte.score}/100<Chevron /></summary>
+        <Depliable titre={`Récupération faible : forme ${alerte.score}/100`} className="mb-[18px]" style={{ background: "var(--c-pink)", color: "var(--c-fill-ink)" }}>
           <ul className="mb-0 mt-2.5 grid list-disc gap-1 pl-5">{alerte.causes.map((c) => <li key={c}>{c}</li>)}</ul>
           <ul className="mb-0 mt-2.5 grid list-disc gap-1 pl-5 font-bold">{alerte.tips.map((t) => <li key={t}>{t}</li>)}</ul>
-        </details>
+        </Depliable>
       ) : null}
       {bilan ? (
-        <details className="card mb-[18px]">
-          <summary>Bilan de la semaine<Chevron /></summary>
+        <Depliable titre="Bilan de la semaine" className="mb-[18px]">
           <p className="mb-0 mt-2.5 whitespace-pre-line">{weekLines(bilan).join("\n")}</p>
-        </details>
+        </Depliable>
       ) : null}
 
       <div className="grid grid-cols-1 items-stretch gap-[18px] min-[700px]:grid-cols-2 min-[1300px]:grid-cols-4">
@@ -163,9 +164,9 @@ export function Accueil() {
           </section>
         ) : null}
 
-        {/* Toute la carte ouvre la séance, sauf les boutons et le texte qu'on sélectionne */}
+        {/* Toute la carte ouvre la séance, sauf les boutons */}
         <section className={`card min-[700px]:col-span-2 ${last ? "cursor-pointer" : ""}`} aria-labelledby="h-last"
-          onClick={last ? () => { if (!window.getSelection()?.toString()) navigate(`/activites/${last.id}`); } : undefined}>
+          onClick={last ? () => navigate(`/activites/${last.id}`) : undefined}>
           <h2 className="title" id="h-last">Dernier fractionné</h2>
           {last ? (
             <>

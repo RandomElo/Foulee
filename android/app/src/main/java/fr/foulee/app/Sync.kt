@@ -105,7 +105,7 @@ object Sync {
     private fun lapsOnly(auth: GarminAuth, db: Db, id: Long) {
         val laps = fetchLaps(auth, id)
         db.saveLaps(id, laps)
-        db.setIntervalTitle(id, Intervals.analyze(laps, db.recoveryModesOf(id))?.title)
+        db.refreshTitle(id)
     }
 
     /** Curves, GPS track and watch laps of one activity, stored locally; also sets its interval title and TRIMP. */
@@ -143,8 +143,7 @@ object Sync {
         val detail = ActivityDetail(samples, track, fixed)
         db.saveDetail(id, detail)
         val activity = known ?: db.activities().firstOrNull { it.id == id }
-        // Laps first; hill repeats read from the elevation curve only for a run whose laps give no session
-        db.setIntervalTitle(id, Intervals.analyze(fixed, db.recoveryModesOf(id))?.title ?: if (activity?.isRun == true) Hills.title(samples) else null)
+        db.refreshTitle(id)
         db.setTrimp(id, Insights.trimpFromSamples(samples, activity?.averageHr, activity?.duration, refs))
         return detail
     }

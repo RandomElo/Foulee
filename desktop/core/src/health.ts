@@ -3,6 +3,7 @@
 import { addDays } from "./dates";
 import { dec, NBSP, roundToInt } from "./format";
 import { adviceOf, zoneOf, type Analysis } from "./insights";
+import { LOAD_ZONES, loadZoneOf } from "./sessions";
 import { isRun, type ActivityRow, type DailyRow } from "./model";
 
 export type MetricStatus = "good" | "normal" | "low";
@@ -189,4 +190,74 @@ export function healthSummary(days: number, activities: ActivityRow[], daily: Da
   const dates = Array.from({ length: days }, (_, i) => addDays(today, i - days + 1));
   const map = new Map(daily.map((d) => [d.date, d]));
   return [recovery(dates, analysis), sleep(dates, today, map), hrv(dates, today, map), fitness(dates, today, activities), fatigue(days, analysis)].filter((m): m is HealthMetric => m !== null);
+}
+
+// ---------- Courbes de la page Forme (survol, « Ma progression », données de la montre) ----------
+
+/** La valeur d'un point de la tendance, dans l'unité de l'indicateur (`formatPoint` de Health.kt). */
+export function formatPoint(key: HealthMetric["key"], v: number): string {
+  switch (key) {
+    case "recovery": return `${roundToInt(v)}/100`;
+    case "sleep": { const m = roundToInt(v * 60); return `${Math.floor(m / 60)}${NBSP}h${NBSP}${String(m % 60).padStart(2, "0")}`; }
+    case "hrv": return `${roundToInt(v)}${NBSP}ms`;
+    case "fitness": { const s = roundToInt(v); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}/km`; }
+    case "fatigue": return `${dec(v)}/10`;
+  }
+}
+
+/** La place d'une date dans une série dont chaque point couvre `pas` jours (1 : un jour, 7 : une semaine datée de son lundi) ; -1 si elle n'y est pas. */
+export function indexDeDate(serie: readonly (readonly [string, unknown])[], date: string | null, pas = 1): number {
+  if (date === null) return -1;
+  for (let i = serie.length - 1; i >= 0; i--) {
+    const debut = (serie[i] as readonly [string, unknown])[0];
+    if (debut <= date) return date < addDays(debut, pas) ? i : -1;
+  }
+  return -1;
+}
+
+/** Un jour de « Ma progression » : la charge globale sur 20, et si la montre avait donné quelque chose ce jour-là. */
+export interface JourCharge { date: string; total: number | null; montre: boolean }
+
+/** La charge globale jour par jour sur les `days` jours finissant à `today` (`ProgressionCard` de CoachingUi.kt). */
+export function progression(analysis: Analysis, today: string, days: number): JourCharge[] {
+  return Array.from({ length: days }, (_, i) => {
+    const date = addDays(today, i - days + 1);
+    const p = analysis.globalPartsOn(date);
+    return { date, total: p?.total ?? null, montre: p?.hasWatch ?? false };
+  });
+}
+
+/** Le nombre de jours passés dans chaque zone de charge, de la première à la dernière. */
+export function joursParZone(jours: JourCharge[]): number[] {
+  const out = LOAD_ZONES.map(() => 0);
+  for (const j of jours) if (j.total !== null) out[loadZoneOf(j.total).index] = (out[loadZoneOf(j.total).index] as number) + 1;
+  return out;
+}
+
+export type MesureMontre = "sommeil" | "scoreSommeil" | "fcRepos" | "vfc" | "pas" | "bodyBattery";
+
+const MESURES: Record<MesureMontre, (d: DailyRow) => number | null> = {
+  sommeil: (d) => (d.sleepSeconds !== null && d.sleepSeconds > 0 ? d.sleepSeconds / 3600 : null),
+  scoreSommeil: (d) => d.sleepScore,
+  fcRepos: (d) => d.restingHr,
+  vfc: (d) => d.hrvNight,
+  pas: (d) => d.steps,
+  bodyBattery: (d) => d.bodyBatteryHigh,
+};
+
+/** Les données brutes de la montre sur la période : jour par jour, ou en moyenne par semaine au-delà de 90 jours (`RawData` de Health.kt). */
+export function donneesMontre(daily: DailyRow[], today: string, days: number): { pas: 1 | 7; series: Record<MesureMontre, [string, number | null][]> } {
+  const pas = days > 90 ? 7 : 1;
+  const since = addDays(today, 1 - days);
+  const lundi = (iso: string) => addDays(iso, -((new Date(`${iso}T12:00:00Z`).getUTCDay() + 6) % 7));
+  const paquets = new Map<string, DailyRow[]>();
+  for (let d = since; d <= today; d = addDays(d, 1)) {
+    const cle = pas === 7 ? lundi(d) : d;
+    if (!paquets.has(cle)) paquets.set(cle, []);
+  }
+  for (const row of daily) if (row.date >= since && row.date <= today) paquets.get(pas === 7 ? lundi(row.date) : row.date)?.push(row);
+  const serie = (pick: (d: DailyRow) => number | null): [string, number | null][] =>
+    [...paquets].map(([date, rows]) => { const v = rows.map(pick).filter((x): x is number => x !== null); return [date, v.length > 0 ? mean(v) : null]; });
+  const series = Object.fromEntries((Object.keys(MESURES) as MesureMontre[]).map((k) => [k, serie(MESURES[k])])) as Record<MesureMontre, [string, number | null][]>;
+  return { pas, series };
 }

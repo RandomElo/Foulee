@@ -1,6 +1,8 @@
+import { invoke } from "@tauri-apps/api/core";
 import { batch, execute, select } from "../db";
 import type { DailyRow, Lap, LapRole, RoleOverrides } from "@foulee/core";
 import { toSeance } from "./enrich";
+import { stravaDe } from "../lib/strava";
 import { localToday } from "../lib/format";
 import type { Donnees, Feeling, NolioEvt, Repo, Seance, StravaAct } from "./types";
 
@@ -39,12 +41,20 @@ export const tauriRepo: Repo = {
       o[r.idx as number] = r.role as LapRole;
       rolesDe.set(id, o);
     }
-    const seances = acts.map((a): Seance => toSeance({
-      id: a.id as number, source: String(a.source), startLocal: String(a.start_local), type: String(a.type), distance: num(a.distance), duration: num(a.duration),
-      averageSpeed: num(a.avg_speed), averageHr: num(a.avg_hr), maxHr: num(a.max_hr), trainingLoad: num(a.training_load), name: String(a.name ?? ""), elevation: num(a.elevation),
-      manualCategory: txt(a.manual_category), trimp: num(a.trimp), stravaLabels: null,
-      minTemperature: num(a.min_temperature), aerobicTe: num(a.aerobic_te), hrZones: zones(a.hr_zones),
-    }, lapsDe.get(a.id as number) ?? [], rolesDe.get(a.id as number)));
+    const sorties = strava.map((x): StravaAct => ({
+      id: String(x.id), sport: String(x.sport), nom: String(x.nom ?? ""), description: String(x.description ?? ""),
+      labels: String(x.labels ?? "").split(",").filter(Boolean), debutLocal: String(x.debut_local), dureeTotaleS: num(x.duree_totale_s) ?? 0,
+    }));
+    const seances = acts.map((a): Seance => {
+      const base = {
+        id: a.id as number, source: String(a.source), startLocal: String(a.start_local), type: String(a.type), distance: num(a.distance), duration: num(a.duration),
+        averageSpeed: num(a.avg_speed), averageHr: num(a.avg_hr), maxHr: num(a.max_hr), trainingLoad: num(a.training_load), name: String(a.name ?? ""), elevation: num(a.elevation),
+        manualCategory: txt(a.manual_category), trimp: num(a.trimp),
+        minTemperature: num(a.min_temperature), aerobicTe: num(a.aerobic_te), hrZones: zones(a.hr_zones),
+      };
+      const sur = stravaDe(sorties, base as Seance);
+      return toSeance({ ...base, stravaLabels: sur?.labels ?? null }, lapsDe.get(base.id) ?? [], rolesDe.get(base.id), sur);
+    });
     return {
       seances,
       daily: daily.map((d): DailyRow => ({
@@ -56,10 +66,7 @@ export const tauriRepo: Repo = {
         sport: txt(n.sport), dureeS: num(n.duree_s), distanceM: num(n.distance_m), denivM: num(n.deniv_m), allureSKm: num(n.allure_s_km), allurePlafond: n.allure_plafond === 1,
         rpePrevu: num(n.rpe_prevu), ressenti: num(n.ressenti), rpePercu: num(n.rpe_percu), commentaire: txt(n.commentaire),
       })),
-      strava: strava.map((x): StravaAct => ({
-        id: String(x.id), sport: String(x.sport), nom: String(x.nom ?? ""), description: String(x.description ?? ""),
-        labels: String(x.labels ?? "").split(",").filter(Boolean), debutLocal: String(x.debut_local), dureeTotaleS: num(x.duree_totale_s) ?? 0,
-      })),
+      strava: sorties,
       feelings: feel.map((f): Feeling => ({ activityId: f.activity_id as number, rpe: num(f.rpe), legs: num(f.legs), pain: num(f.pain), note: txt(f.note) ?? "", answeredAt: String(f.answered_at) })),
     };
   },
@@ -87,6 +94,7 @@ export const tauriRepo: Repo = {
   async setSetting(key, value) {
     await execute("INSERT INTO reglages (cle, valeur) VALUES (?, ?) ON CONFLICT (cle) DO UPDATE SET valeur = excluded.valeur", [key, value]);
   },
+  rouvrir: () => invoke<void>("db_rouvrir"),
   async resetAll() {
     // Les tables enfants d'abord ; tout dans une transaction.
     const tables = ["lap_roles", "laps", "feelings", "daily", "nolio_evenements", "strava_activites", "activities", "reglages"];

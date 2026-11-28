@@ -30,7 +30,7 @@ const tauri: Api = {
     const off = await listen<{ recus: number; total: number }>("strava-progression", (e) => onProgress(e.payload.recus, e.payload.total));
     try { return await invoke<BilanStrava>("strava_synchroniser", { complet }); } finally { off(); }
   },
-  annuler: () => invoke<void>("nolio_annuler"),
+  annuler: () => invoke<void>("strava_annuler"),
 };
 
 /** Navigateur web (développement seulement) : pas de pilotage possible, on le dit au lieu de faire semblant. */

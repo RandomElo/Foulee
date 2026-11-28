@@ -212,7 +212,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
 
     fun matchedGarminIds(): Set<Long> = readableDatabase.rawQuery("SELECT garmin_id FROM strava_activities WHERE garmin_id IS NOT NULL", null).use { c -> generateSequence { if (c.moveToNext()) c.getLong(0) else null }.toSet() }
 
-    fun stravaActivities(): List<StravaActivity> = readableDatabase.query("strava_activities", null, null, null, null, null, "start_local ASC").use { c ->
+    fun stravaActivities(where: String? = null, args: Array<String>? = null): List<StravaActivity> = readableDatabase.query("strava_activities", null, where, args, null, null, "start_local ASC").use { c ->
         generateSequence {
             if (!c.moveToNext()) null else StravaActivity(
                 c.str("strava_id")!!, c.str("sport") ?: "", c.str("name") ?: "", c.str("description") ?: "",
@@ -257,6 +257,24 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
     fun setIntervalTitle(id: Long, title: String?) {
         writableDatabase.update("activities", ContentValues().apply { put("interval_title", title) }, "id = ?", arrayOf(id.toString()))
     }
+
+    /**
+     * Computes and stores the title of one activity: the laps (in the order of the Strava title when it agrees), else the hills of the
+     * elevation curve (runs only), else the title Eloi wrote on Strava (runs only).
+     */
+    fun refreshTitle(id: Long) {
+        val run = readableDatabase.rawQuery("SELECT type FROM activities WHERE id = ?", arrayOf(id.toString())).use { it.moveToFirst() && it.getString(0).contains("running") }
+        val laps = lapsOf(listOf(id))[id]?.let { Intervals.analyze(it, recoveryModesOf(id)) }
+        val hills = if (laps == null && run) detail(id)?.samples?.let { Hills.title(it) } else null
+        val parsed = if (run) stravaMatched(id)?.let { StravaTitle.parse(it.name, it.description, it.labels) } else null
+        setIntervalTitle(id, StravaTitle.resolve(laps, hills, parsed))
+    }
+
+    private fun stravaMatched(garminId: Long): StravaActivity? = stravaActivities("garmin_id = ?", arrayOf(garminId.toString())).lastOrNull()
+
+    /** What the title reads of each matched outing: compared before and after a Strava reading. */
+    fun stravaTitleSources(): Map<Long, Triple<String, String, List<String>>> =
+        stravaActivities("garmin_id IS NOT NULL").associate { it.garminId!! to Triple(it.name, it.description, it.labels) }
 
     fun setTrimp(id: Long, trimp: Double?) {
         writableDatabase.update("activities", ContentValues().apply { put("trimp", trimp) }, "id = ?", arrayOf(id.toString()))

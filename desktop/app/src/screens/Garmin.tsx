@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { useData } from "../DataProvider";
 import { SourceLigne } from "../components/SourceLigne";
 import { texteErreur } from "../lib/format";
-import { garmin, resumeBilanGarmin, type EtatGarmin } from "../garmin";
+import { garmin, type EtatGarmin } from "../garmin";
+import { useSynchro } from "../lib/useSynchro";
+import { enCoursDe, synchro } from "../synchro";
 
 const jour = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
 const champ = "w-full rounded-[10px] border-[length:var(--outline)] border-line bg-card px-3 py-2 text-ink";
@@ -19,23 +21,22 @@ export function Garmin({ ouvert = false, onConnecte }: { ouvert?: boolean; onCon
   const [formulaire, setFormulaire] = useState<"identifiants" | "code" | null>(ouvert ? "identifiants" : null);
   const [saisie, setSaisie] = useState({ email: "", motDePasse: "", code: "" });
   const [methode, setMethode] = useState("email");
-  const [occupe, setOccupe] = useState<"connexion" | "lecture" | null>(null);
-  const [progres, setProgres] = useState<{ etape: string; fait: number; total: number } | null>(null);
+  const [connexion, setConnexion] = useState(false);
+  // La lecture vit dans l'orchestrateur (elle peut avoir démarré toute seule au lancement).
+  const progres = useSynchro().garmin;
+  const lecture = enCoursDe(progres);
+  const occupe = connexion ? "connexion" : lecture ? "lecture" : null;
+  const setOccupe = (v: "connexion" | null) => setConnexion(v === "connexion");
   const [message, setMessage] = useState<{ ok: boolean; texte: string } | null>(null);
 
   const charger = useCallback(() => {
     garmin.etat().then(setEtat).catch(() => setEtat({ total: 0, dernier: null }));
     garmin.connecte().then(setConnecte).catch(() => setConnecte(false));
   }, []);
-  useEffect(charger, [charger]);
+  useEffect(charger, [charger, progres.phase]);
   useEffect(() => { if (connecte !== null) onConnecte?.(connecte); }, [connecte, onConnecte]);
 
-  const lire = async (complet: boolean) => {
-    setOccupe("lecture"); setMessage(null); setProgres({ etape: "Démarrage", fait: 0, total: 0 });
-    try { setMessage({ ok: true, texte: resumeBilanGarmin(await garmin.synchroniser(complet, (etape, fait, total) => setProgres({ etape, fait, total }))) }); }
-    catch (e) { setMessage({ ok: false, texte: texteErreur(e) }); }
-    finally { setProgres({ etape: "Mise à jour de l'affichage", fait: 0, total: 0 }); charger(); await reload(); setOccupe(null); setProgres(null); }
-  };
+  const lire = async (complet: boolean) => { setMessage(null); await synchro.lancer("garmin", { complet }); };
 
   const premiere = (etat?.total ?? 0) === 0;
   /** La connexion est faite : le mot de passe est effacé de l'écran, puis la lecture démarre. */
@@ -57,12 +58,13 @@ export function Garmin({ ouvert = false, onConnecte }: { ouvert?: boolean; onCon
     catch (e) { setMessage({ ok: false, texte: texteErreur(e) }); setOccupe(null); }
   };
   const deconnecter = async () => {
-    try { await garmin.deconnecter(); setMessage({ ok: true, texte: "Déconnecté : le jeton est effacé du trousseau." }); }
+    try { await garmin.deconnecter(); setMessage({ ok: true, texte: "Déconnecté : le jeton est effacé du trousseau." }); await reload(); }
     catch (e) { setMessage({ ok: false, texte: texteErreur(e) }); }
     charger();
   };
 
-  const pct = progres && progres.total > 0 ? Math.min(100, Math.round((progres.fait / progres.total) * 100)) : 0;
+  const pct = progres.total > 0 ? Math.min(100, Math.round((progres.fait / progres.total) * 100)) : 0;
+  const bilan = progres.phase === "repos" || lecture ? null : { ok: progres.phase !== "echec", texte: progres.message };
   const etatTexte = etat === null || connecte === null ? "Recherche…"
     : !connecte ? (etat.total > 0 ? `${etat.total} activités lues · déconnecté` : "Pas encore connecté")
     : etat.total === 0 ? "Connecté · rien de lu pour l'instant" : `Connecté · ${etat.total} activités, la dernière du ${etat.dernier ? jour(etat.dernier) : "–"}`;
@@ -72,12 +74,12 @@ export function Garmin({ ouvert = false, onConnecte }: { ouvert?: boolean; onCon
         titre="Garmin Connect"
         aide="Récupère tes séances, leurs tours, ton sommeil, ta FC de repos et ton prénom depuis Garmin Connect, pour calculer ta charge et détecter tes fractionnés. Lecture seule : rien n'est écrit sur Garmin. Tu saisis ton e-mail et ton mot de passe une fois : le mot de passe n'est pas gardé, seul un jeton de session va dans le trousseau de ton système."
         etat={etatTexte}
-        progression={occupe === "lecture" && progres ? { pct, libelle: "Lecture de Garmin", texte: `${progres.etape}${progres.total > 0 ? ` ${progres.fait} sur ${progres.total}` : ""}${premiere && progres.total > 100 ? " · première lecture, quelques minutes" : ""}` } : null}
-        message={message}
+        progression={lecture ? { pct, libelle: "Lecture de Garmin", texte: `${progres.etape}${progres.total > 0 ? ` ${progres.fait} sur ${progres.total}` : ""}${premiere && progres.total > 100 ? " · première lecture, quelques minutes" : ""}` } : null}
+        message={message ?? bilan}
         actions={connecte ? (
           <>
             <button className="btn btn-main disabled:opacity-50" disabled={occupe !== null} onClick={() => lire(premiere)}>{occupe === "lecture" ? "Lecture…" : "Synchroniser"}</button>
-            {occupe === "lecture" ? <button className="btn" onClick={() => garmin.annuler()}>Annuler</button> : <button className="btn" disabled={occupe !== null} onClick={deconnecter}>Déconnecter</button>}
+            {occupe === "lecture" ? <button className="btn" onClick={() => synchro.passer("garmin")}>Annuler</button> : <button className="btn" disabled={occupe !== null} onClick={deconnecter}>Déconnecter</button>}
           </>
         ) : (
           ouvert ? null : <button className="btn btn-main disabled:opacity-50" disabled={occupe !== null} aria-expanded={formulaire !== null} onClick={() => setFormulaire((f) => (f ? null : "identifiants"))}>{formulaire ? "Fermer" : "Se connecter"}</button>

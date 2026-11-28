@@ -4,10 +4,51 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Foulée</title>
+    <script src="/theme-demarrage.js"></script>
+    <!-- Le squelette affiché avant le JavaScript : même géométrie que components/Squelette.tsx, couleurs de src/theme/themes.ts. -->
+    <style>
+      :root, :root[data-theme="neo-light"] { --c-page: #FBF6E9; --c-card: #FFFFFF; --c-line: #2A2A2A; --c-band: #F7D774; --c-on-band: #222222; --c-shadow: #2A2A2A; --outline: 2.5px; --offset: 3.5px; --radius: 14px; }
+      :root[data-theme="foulee-light"] { --c-page: #F8FAFC; --c-card: #FFFFFF; --c-line: #B6C2D2; --c-band: #FFFFFF; --c-on-band: #0F172A; --c-shadow: #0F172A; --outline: 1px; --offset: 0px; --radius: 16px; color-scheme: dark light; color-scheme: light; }
+      :root[data-theme="foulee-dark"] { --c-page: #020617; --c-card: #0F172A; --c-line: #334155; --c-band: #0F172A; --c-on-band: #F1F5F9; --c-shadow: #000000; --outline: 1px; --offset: 0px; --radius: 16px; color-scheme: dark; }
+      body { margin: 0; }
+      .demarrage { position: fixed; inset: 0; overflow: hidden; background: var(--c-page); font-family: system-ui, "Segoe UI", Roboto, sans-serif; }
+      .demarrage * { box-sizing: border-box; }
+      .d-bande { display: flex; align-items: center; padding: 10px 16px; background: var(--c-band); color: var(--c-on-band); border-bottom: var(--outline) solid var(--c-line); }
+      .d-nom { display: flex; align-items: center; gap: 8px; height: 40px; font-size: 18px; line-height: 28px; font-weight: 900; text-transform: uppercase; }
+      .d-page { padding: 20px; }
+      .d-titre { width: 160px; height: 32px; border-radius: var(--radius); background: var(--c-band); opacity: 0.55; }
+      .d-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin-top: 16px; }
+      .d-carte { height: 144px; padding: 16px; background: var(--c-card); border: var(--outline) solid var(--c-line); border-radius: var(--radius); box-shadow: var(--offset) var(--offset) 0 var(--c-shadow); }
+      .d-carte::after { content: ""; display: block; height: 100%; border-radius: calc(var(--radius) / 2); background: var(--c-band); opacity: 0.35; }
+      .d-pouls { animation: d-pouls 1.4s ease-in-out infinite; }
+      @keyframes d-pouls { 50% { opacity: 0.4; } }
+      @media (max-width: 700px) { .d-page { padding: 12px; } }
+      @media (prefers-reduced-motion: reduce) { .d-pouls { animation: none; } }
+    </style>
   </head>
 
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="demarrage" role="status" aria-label="Chargement" aria-busy="true">
+        <div class="d-bande">
+          <div class="d-nom">
+            <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><path d="M8 0h16a8 8 0 0 1 8 8v16a8 8 0 0 1-8 8H8a8 8 0 0 1-8-8V8a8 8 0 0 1 8-8z" fill="#2A2A2A" /><path d="M8 22l5-12 4 8 3-5 4 9" fill="none" stroke="#F7D774" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            Foulée
+          </div>
+        </div>
+        <div class="d-page">
+          <div class="d-titre d-pouls"></div>
+          <div class="d-grille">
+            <div class="d-carte d-pouls"></div>
+            <div class="d-carte d-pouls"></div>
+            <div class="d-carte d-pouls"></div>
+            <div class="d-carte d-pouls"></div>
+            <div class="d-carte d-pouls"></div>
+            <div class="d-carte d-pouls"></div>
+          </div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -15,10 +15,16 @@ describe("semaines", () => {
     expect(weekStart("2027-01-01")).toBe("2026-12-28"); // passage d'année
   });
 
-  it("regroupe par semaine, récentes d'abord, sans compter le vélo dans les km", () => {
+  it("regroupe par semaine, récentes d'abord, du lundi au dimanche, sans compter le vélo dans les km", () => {
     const w = groupWeeks([a(1, "2026-11-02", 10), a(2, "2026-11-08", 20), a(3, "2026-11-09", 8), a(4, "2026-11-10", 30, "cycling")]);
     expect(w.map((x) => [x.start, x.km, x.sessions.length])).toEqual([["2026-11-09", 8, 2], ["2026-11-02", 30, 2]]);
-    expect(w[1]?.sessions[0]?.id).toBe(2);
+    expect(w[1]?.sessions.map((s) => s.id)).toEqual([1, 2]);
+  });
+
+  it("la semaine en cours est là même vide, les autres semaines vides non", () => {
+    const w = groupWeeks([a(1, "2026-11-10", 8), a(2, "2026-11-22", 10)], "2026-11-28");
+    expect(w.map((x) => [x.start, x.end, x.sessions.length])).toEqual([["2026-11-23", "2026-11-29", 0], ["2026-11-16", "2026-11-22", 1], ["2026-11-09", "2026-11-15", 1]]);
+    expect(groupWeeks([], "2026-11-28")).toHaveLength(1);
   });
 
   it("kilomètres des huit dernières semaines, trous à zéro, semaine en cours marquée", () => {

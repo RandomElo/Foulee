@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { nolio, optionRpe, resumeBilan, type EtatNolio } from "../nolio";
-import { useData } from "../DataProvider";
+import { nolio, optionRpe, type EtatNolio } from "../nolio";
+import { useSynchro } from "../lib/useSynchro";
+import { enCoursDe, synchro } from "../synchro";
 import { SourceLigne } from "../components/SourceLigne";
 import { texteErreur } from "../lib/format";
 import { phraseAttente, useNavigateurPris } from "../lib/navigateurAttente";
@@ -10,11 +11,12 @@ const jour = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("fr
 
 /** Nolio, lu par le navigateur de l'appli : tu saisis ton e-mail et ton mot de passe ici ; le mot de passe sert une fois et n'est jamais gardé. Lecture seule. */
 export function Nolio() {
-  const { reload } = useData();
   const attente = phraseAttente(useNavigateurPris(), "Nolio");
   const [etat, setEtat] = useState<EtatNolio | null>(null);
-  const [occupe, setOccupe] = useState<"connexion" | "lecture" | null>(null);
-  const [progres, setProgres] = useState<{ fait: number; total: number } | null>(null);
+  const [connexion, setConnexion] = useState(false);
+  const progres = useSynchro().nolio;
+  const lecture = enCoursDe(progres);
+  const occupe = connexion ? "connexion" : lecture ? "lecture" : null;
   const [formulaire, setFormulaire] = useState(false);
   const [saisie, setSaisie] = useState({ email: "", motDePasse: "" });
   const [message, setMessage] = useState<{ ok: boolean; texte: string } | null>(null);
@@ -23,25 +25,21 @@ export function Nolio() {
   const changerRpe = (actif: boolean) => { setEcritRpe(actif); void optionRpe.ecrire(actif).catch(() => setEcritRpe(!actif)); };
 
   const charger = useCallback(() => { nolio.etat().then(setEtat).catch(() => setEtat({ total: 0, dernier: null })); }, []);
-  useEffect(charger, [charger]);
+  useEffect(charger, [charger, progres.phase]);
 
-  const lire = async () => {
-    setOccupe("lecture"); setMessage(null); setProgres({ fait: 0, total: 0 });
-    try { setMessage({ ok: true, texte: resumeBilan(await nolio.synchroniser((fait, total) => setProgres({ fait, total }))) }); }
-    catch (e) { setMessage({ ok: false, texte: texteErreur(e) }); }
-    finally { setProgres({ fait: 0, total: 0 }); charger(); await reload(); setOccupe(null); setProgres(null); }
-  };
+  const lire = async () => { setMessage(null); await synchro.lancer("nolio", { complet: false }); };
   /** La connexion, puis la lecture dès qu'elle est faite. Le mot de passe est effacé de l'écran dès l'envoi. */
   const connecter = async () => {
     const { email, motDePasse } = saisie;
-    setSaisie({ email, motDePasse: "" }); setOccupe("connexion"); setMessage(null);
+    setSaisie({ email, motDePasse: "" }); setConnexion(true); setMessage(null);
     try { await nolio.connecter(email.trim(), motDePasse); }
-    catch (e) { setMessage({ ok: false, texte: texteErreur(e) }); setOccupe(null); return; }
-    setFormulaire(false); setSaisie({ email: "", motDePasse: "" });
+    catch (e) { setMessage({ ok: false, texte: texteErreur(e) }); setConnexion(false); return; }
+    setConnexion(false); setFormulaire(false); setSaisie({ email: "", motDePasse: "" });
     await lire();
   };
 
-  const pct = progres && progres.total > 0 ? Math.min(100, Math.round((progres.fait / progres.total) * 100)) : 0;
+  const pct = progres.total > 0 ? Math.min(100, Math.round((progres.fait / progres.total) * 100)) : 0;
+  const bilan = progres.phase === "repos" || lecture ? null : { ok: progres.phase !== "echec", texte: progres.message };
   const etatTexte = occupe === "connexion" ? (attente ?? "Connexion à Nolio…")
     : etat === null ? "Recherche…" : etat.total === 0 ? "Rien de lu pour l'instant" : `${etat.total} éléments, lus le ${etat.dernier ? jour(etat.dernier) : "–"}`;
   return (
@@ -51,12 +49,12 @@ export function Nolio() {
       optionnel
       aide="Récupère les séances prévues par ton coach, tes objectifs et ses commentaires, pour les afficher dans l'accueil et sur chaque séance. Lecture seule, sauf l'envoi du RPE si tu l'actives plus bas."
       etat={etatTexte}
-      progression={occupe === "lecture" && progres ? { pct, libelle: "Lecture de Nolio", texte: progres.total > 0 ? `Période ${progres.fait} sur ${progres.total}` : (attente ?? "Démarrage…") } : null}
-      message={message}
+      progression={lecture ? { pct, libelle: "Lecture de Nolio", texte: progres.total > 0 ? `Période ${progres.fait} sur ${progres.total}` : (attente ?? `${progres.etape}…`) } : null}
+      message={message ?? bilan}
       actions={<>
         <button className="btn disabled:opacity-50" disabled={occupe !== null} aria-expanded={formulaire} onClick={() => { setFormulaire((f) => !f); setMessage(null); }}>{formulaire ? "Fermer" : (etat?.total ?? 0) > 0 ? "Se reconnecter" : "Se connecter"}</button>
         <button className="btn btn-main disabled:opacity-50" disabled={occupe !== null} onClick={lire}>{occupe === "lecture" ? "Lecture…" : "Synchroniser"}</button>
-        {occupe !== null ? <button className="btn" onClick={() => nolio.annuler()}>Annuler</button> : null}
+        {occupe !== null ? <button className="btn" onClick={() => (lecture ? synchro.passer("nolio") : void nolio.annuler())}>Annuler</button> : null}
       </>}
     />
     {formulaire ? (

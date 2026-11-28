@@ -40,6 +40,11 @@ const opt = (o: Intl.DateTimeFormatOptions) => (iso: string) => new Intl.DateTim
 export const fmtDayShort = opt({ weekday: "short", day: "numeric" });
 export const fmtDayLong = opt({ weekday: "long", day: "numeric", month: "long" });
 export const fmtDayMonth = opt({ day: "numeric", month: "short" });
+/** « Semaine du 16 au 22 nov », « Semaine du 30 nov au 6 déc ». */
+export const fmtSemaine = (lundi: string): string => {
+  const dimanche = new Date(utc(lundi).getTime() + 6 * 86_400_000).toISOString().slice(0, 10);
+  return `Semaine du ${lundi.slice(0, 7) === dimanche.slice(0, 7) ? Number(lundi.slice(8, 10)) : fmtDayMonth(lundi)} au ${fmtDayMonth(dimanche)}`;
+};
 export const fmtWeekday1 = (iso: string): string => new Intl.DateTimeFormat("fr-FR", { weekday: "narrow", timeZone: "UTC" }).format(utc(iso)).toUpperCase();
 export const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 /** La distance d'une séance, ou son heure de départ quand elle n'en a pas (musculation : « 0,0 km » ne dit rien). Moins de 50 m s'affiche « 0,0 km » : c'est ce qu'on traite comme pas de distance. */

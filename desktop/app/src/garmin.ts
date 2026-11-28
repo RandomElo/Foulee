@@ -4,6 +4,8 @@ import { select } from "./db";
 import { repo } from "./repo";
 
 export interface BilanGarmin { nouvelles: number; modifiees: number; tours: number; jours: number; ignorees: string[] }
+/** [latitude, longitude] */
+export type Point = [number, number];
 export interface EtatGarmin { total: number; dernier: string | null }
 
 interface Api {
@@ -19,9 +21,14 @@ interface Api {
   /** `complet` : tout l'historique ; sinon les 20 dernières activités. */
   synchroniser(complet: boolean, onProgress: (etape: string, fait: number, total: number) => void): Promise<BilanGarmin>;
   annuler(): Promise<void>;
+  /** Les parcours GPS de ces séances, un par un (vide : pas de GPS). Ce qui manque est lu sur Garmin puis gardé. `jeton` sert à l'annuler. */
+  parcours(ids: number[], jeton: number, onParcours: (id: number, points: Point[]) => void): Promise<void>;
+  annulerParcours(jeton: number): Promise<void>;
 }
 
 const CHAMPS_V6 = "garmin-champs-v6";
+/** Vrai tant que la prochaine lecture doit tout relire pour compléter les champs ajoutés en version 6. */
+export const rattrapageGarmin = async (): Promise<boolean> => (await repo.getSetting(CHAMPS_V6).catch(() => null)) !== "1";
 
 const tauri: Api = {
   async etat() {
@@ -38,7 +45,7 @@ const tauri: Api = {
   async synchroniser(complet, onProgress) {
     const off = await listen<{ etape: string; fait: number; total: number }>("garmin-progression", (e) => onProgress(e.payload.etape, e.payload.fait, e.payload.total));
     // Les champs ajoutés en version 6 (température, Training Effect, zones de FC) manquent aux activités déjà lues : une seule relecture complète les rattrape.
-    const rattrape = (await repo.getSetting(CHAMPS_V6).catch(() => null)) !== "1";
+    const rattrape = await rattrapageGarmin();
     try {
       const bilan = await invoke<BilanGarmin>("garmin_synchroniser", { complet: complet || rattrape });
       if (rattrape) await repo.setSetting(CHAMPS_V6, "1").catch(() => undefined);
@@ -46,6 +53,11 @@ const tauri: Api = {
     } finally { off(); }
   },
   annuler: () => invoke<void>("garmin_annuler"),
+  async parcours(ids, jeton, onParcours) {
+    const off = await listen<{ id: number; points: Point[] }>("garmin-parcours", (e) => onParcours(e.payload.id, e.payload.points));
+    try { await invoke<void>("garmin_parcours", { ids, jeton }); } finally { off(); }
+  },
+  annulerParcours: (jeton) => invoke<void>("garmin_parcours_annuler", { jeton }),
 };
 
 /** Navigateur web (développement seulement) : pas de pilotage possible, on le dit au lieu de faire semblant. */
@@ -57,6 +69,8 @@ const absent: Api = {
   deconnecter: async () => undefined,
   synchroniser: async () => { throw new Error("disponible seulement dans l'application"); },
   annuler: async () => undefined,
+  parcours: async () => undefined,
+  annulerParcours: async () => undefined,
 };
 
 const dansTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;

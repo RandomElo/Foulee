@@ -5,7 +5,7 @@ import { categoryOf, groupWeeks, sportLabel } from "@foulee/core";
 import { sortiesAClasser } from "../lib/aClasser";
 import { useData } from "../DataProvider";
 import { Dot, Empty } from "../components/ui";
-import { fmtDayMonth, fmtDayShort, fmtKmOuHeure, fmtKmValue } from "../lib/format";
+import { fmtDayShort, fmtKmOuHeure, fmtKmValue, fmtSemaine, localToday } from "../lib/format";
 import { doubtsOf } from "../lib/stats";
 import type { Seance } from "../repo";
 
@@ -32,11 +32,13 @@ export function Activites() {
   const { data, analysis, loading } = useData();
   const [params] = useSearchParams();
   const semaine = /^\d{4}-\d{2}-\d{2}$/.test(params.get("semaine") ?? "") ? params.get("semaine") : null;
-  const toutes = useMemo(() => groupWeeks(data.seances), [data.seances]);
+  const today = localToday();
+  const toutes = useMemo(() => groupWeeks(data.seances, today), [data.seances, today]);
+  const derniere = data.seances.reduce((max, s) => (s.startLocal > max ? s.startLocal : max), "");
   const aClasser = useMemo(() => sortiesAClasser(data, analysis.refs.max).length, [data, analysis.refs.max]);
   const weeks = semaine ? toutes.filter((w) => w.start === semaine) : toutes;
   if (loading) return <Squelette />;
-  if (toutes.length === 0) return <Empty>Aucune séance pour l'instant.</Empty>;
+  if (data.seances.length === 0) return <Empty>Aucune séance pour l'instant.</Empty>;
   return (
     <>
       {aClasser > 0 && !semaine ? (
@@ -48,14 +50,15 @@ export function Activites() {
       {semaine ? (
         <div className="mb-[18px] flex flex-wrap items-center gap-3">
           <Link className="btn btn-main" to="/activites">← Toutes les semaines</Link>
-          <b>Semaine du {fmtDayMonth(semaine)}</b>
+          <b>{fmtSemaine(semaine)}</b>
         </div>
       ) : null}
       {weeks.length === 0 ? <Empty>Aucune séance cette semaine-là.</Empty> : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,360px),1fr))] items-stretch gap-[18px]">
           {weeks.map((w) => (
-            <section key={w.start} className="card" aria-label={`Semaine du ${fmtDayMonth(w.start)}`}>
-              <div className="mb-1.5 flex items-baseline justify-between"><h2 className="title">Semaine du {fmtDayMonth(w.start)}</h2><b>{fmtKmValue(w.km)} km</b></div>
+            <section key={w.start} className="card" aria-label={fmtSemaine(w.start)}>
+              <div className="mb-1.5 flex items-baseline justify-between"><h2 className="title">{fmtSemaine(w.start)}</h2><b>{fmtKmValue(w.km)} km</b></div>
+              {w.sessions.length === 0 ? <p className="sub m-0">Aucune séance lue cette semaine. Dernière lue : {fmtDayShort(derniere)}.</p> : null}
               {w.sessions.map((s) => <SeanceRow key={s.id} s={s} />)}
             </section>
           ))}

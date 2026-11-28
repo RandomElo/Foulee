@@ -153,8 +153,12 @@ object StravaSync {
         val json = get(base, key, "/api/activites" + (since?.let { "?depuis=" + Http.encode(it) } ?: ""))
         val items = json.optJSONArray("activites") ?: throw StravaError("Réponse inattendue du serveur Strava.")
         val fetched = (0 until items.length()).mapNotNull { parse(items.getJSONObject(it)) }
+        val titlesBefore = db.stravaTitleSources()
         db.upsertStrava(fetched)
         match(db)
+        // A new match, a title or a description changed on Strava: the title of that session follows
+        val titlesAfter = db.stravaTitleSources()
+        for (id in titlesBefore.keys + titlesAfter.keys) if (titlesBefore[id] != titlesAfter[id]) db.refreshTitle(id)
         // The cursor moves only once everything received is in the base, and a null one keeps the old value
         if (!json.isNull("suivant")) json.optString("suivant").takeIf { it.isNotEmpty() && it != "null" }?.let { settings.stravaCursor = it }
         val session = json.optString("sessionStrava").takeIf { it.isNotEmpty() && it != "null" }

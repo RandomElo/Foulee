@@ -3,7 +3,8 @@ import { ChampsReferences } from "../components/ChampsReferences";
 import { REFERENCES_VIDES, verifier, type References } from "../lib/references";
 import { ecrireReferences, lireReferences } from "../lib/referencesStockage";
 import { texteErreur } from "../lib/format";
-import { Chevron } from "../components/Chevron";
+import { Depliable } from "../components/Depliable";
+import { TestRpeNolio } from "../components/TestRpeNolio";
 import { Link } from "react-router-dom";
 import { useData } from "../DataProvider";
 import { ProfilCoureur } from "../components/ProfilCoureur";
@@ -55,6 +56,16 @@ function Recommencer() {
   const { recommencer } = useData();
   const [confirmer, setConfirmer] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [attente, setAttente] = useState<number | null>(null);
+  useEffect(() => {
+    if (attente === null) return;
+    const t = setTimeout(() => setAttente(attente + 1), 1000);
+    return () => clearTimeout(t);
+  }, [attente]);
+  const effacer = () => {
+    setAttente(0);
+    recommencer().catch((e) => { setErreur(texteErreur(e)); setConfirmer(false); }).finally(() => setAttente(null));
+  };
   return (
     <>
       <h3 className="mb-1 mt-4 text-[13px] font-black uppercase">Recommencer de zéro</h3>
@@ -62,8 +73,9 @@ function Recommencer() {
       {confirmer ? (
         <div className="mt-2 flex flex-wrap items-center gap-2" role="alert">
           <b>Tout effacer sur cet ordinateur ?</b>
-          <button className="btn btn-main" onClick={() => recommencer().catch((e) => { setErreur(texteErreur(e)); setConfirmer(false); })}>Oui, tout effacer</button>
-          <button className="btn" onClick={() => setConfirmer(false)}>Annuler</button>
+          <button className="btn btn-main disabled:opacity-50" disabled={attente !== null} onClick={effacer}>Oui, tout effacer</button>
+          <button className="btn disabled:opacity-50" disabled={attente !== null} onClick={() => setConfirmer(false)}>Annuler</button>
+          {attente !== null && attente > 0 ? <span className="sub">Arrêt des lectures en cours · {attente} s (30 s au plus)</span> : null}
         </div>
       ) : <button className="btn mt-2" onClick={() => { setErreur(null); setConfirmer(true); }}>Tout effacer et recommencer</button>}
       {erreur ? <p role="alert" className="mb-0 mt-2 font-bold text-bad">{erreur}</p> : null}
@@ -76,7 +88,7 @@ export function Reglages() {
   const { family, mode, set } = useTheme();
   const { data, reload } = useData();
   return (
-    <div className="grid grid-cols-1 items-start gap-[18px] min-[1000px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 items-start gap-[18px] min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <section className="card" aria-labelledby="h-connexions">
         <h2 className="title" id="h-connexions">Connexions</h2>
         <p className="sub mb-3 mt-1">Tes données restent sur cet ordinateur. Aucun mot de passe n'est gardé.</p>
@@ -105,10 +117,11 @@ export function Reglages() {
           )}
         </section>
 
-        <details className="card">
-          <summary>Avancé<Chevron /></summary>
+        <Depliable titre="Avancé">
           <h3 className="mb-1 mt-3 text-[13px] font-black uppercase">Navigateur</h3>
           <Navigateur />
+          <h3 className="mb-1 mt-4 text-[13px] font-black uppercase">Test RPE Nolio</h3>
+          <TestRpeNolio />
           <Recommencer />
           {import.meta.env.DEV ? (
             <>
@@ -117,7 +130,7 @@ export function Reglages() {
               <button className="btn mt-2" onClick={async () => { await repo.loadDemo(); await reload(); }}>Charger des données de démo</button>
             </>
           ) : null}
-        </details>
+        </Depliable>
       </div>
     </div>
   );

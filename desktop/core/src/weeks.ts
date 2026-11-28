@@ -14,16 +14,20 @@ export interface Week<T extends ActivityRow = ActivityRow> { start: string; end:
 /** Kilomètres de course d'une liste de séances, arrondis à 0,1. */
 export const runKm = (list: ActivityRow[]): number => Math.round(list.filter(isRun).reduce((s, a) => s + (a.distance ?? 0) / 1000, 0) * 10) / 10;
 
-/** Les semaines qui ont au moins une séance, de la plus récente à la plus ancienne ; séances de la plus récente à la plus ancienne. */
-export function groupWeeks<T extends ActivityRow>(activities: T[]): Week<T>[] {
+/**
+ * Les semaines qui ont au moins une séance, de la plus récente à la plus ancienne ; dans une semaine, du lundi au dimanche (lundi en haut).
+ * Avec `today`, la semaine en cours est toujours là, même vide.
+ */
+export function groupWeeks<T extends ActivityRow>(activities: T[], today?: string): Week<T>[] {
   const by = new Map<string, T[]>();
+  if (today) by.set(weekStart(today), []);
   for (const a of activities) {
     const w = weekStart(dayOf(a));
     by.set(w, [...(by.get(w) ?? []), a]);
   }
   return [...by.entries()]
     .sort((a, b) => (a[0] < b[0] ? 1 : -1))
-    .map(([start, list]) => ({ start, end: addDays(start, 6), km: runKm(list), sessions: [...list].sort((x, y) => (x.startLocal < y.startLocal ? 1 : -1)) }));
+    .map(([start, list]) => ({ start, end: addDays(start, 6), km: runKm(list), sessions: [...list].sort((x, y) => (x.startLocal < y.startLocal ? -1 : 1)) }));
 }
 
 export interface WeekKm { start: string; km: number; current: boolean }

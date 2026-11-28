@@ -1,5 +1,7 @@
+mod annulation;
 mod base;
 mod garmin;
+mod import;
 mod garmin_api;
 mod maj;
 mod mcp;
@@ -8,26 +10,37 @@ mod nolio;
 mod secrets;
 mod strava;
 
+use annulation::{Annule, Generation};
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager};
 
-/// Connexion unique à la base chiffrée, partagée entre les commandes.
-struct Base(Mutex<Connection>);
+/// Connexion unique à la base chiffrée, partagée entre les commandes. Elle s'ouvre sur un fil à part, après la fenêtre.
+struct Base(base::Ouverture<Connection>);
+
+/// Délai maximum d'attente de la base par une commande (trousseau lent ou verrouillé).
+const ATTENTE_BASE: std::time::Duration = std::time::Duration::from_secs(10);
+/// Filet : la fenêtre est montrée même si l'interface ne l'a pas demandé à temps.
+const ATTENTE_FENETRE: std::time::Duration = std::time::Duration::from_secs(3);
 
 fn verrou(b: &Base) -> Result<std::sync::MutexGuard<'_, Connection>, String> {
-    b.0.lock().map_err(|_| "base verrouillée par une erreur précédente".to_string())
+    b.0.attendre(ATTENTE_BASE)
+}
+
+/// Une tâche sur la base, hors du fil de l'interface : attendre la base ne fige jamais la fenêtre.
+async fn avec_base<R: Send + 'static>(app: AppHandle, f: impl FnOnce(&Connection) -> Result<R, String> + Send + 'static) -> Result<R, String> {
+    tauri::async_runtime::spawn_blocking(move || f(&*verrou(app.state::<Base>().inner())?)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn db_select(b: State<'_, Base>, sql: String, params: Vec<Value>) -> Result<Vec<Map<String, Value>>, String> {
-    base::selectionner(&*verrou(b.inner())?, &sql, &params)
+async fn db_select(app: AppHandle, sql: String, params: Vec<Value>) -> Result<Vec<Map<String, Value>>, String> {
+    avec_base(app, move |c| base::selectionner(c, &sql, &params)).await
 }
 
 #[tauri::command]
-fn db_execute(b: State<'_, Base>, sql: String, params: Vec<Value>) -> Result<usize, String> {
-    base::executer(&*verrou(b.inner())?, &sql, &params)
+async fn db_execute(app: AppHandle, sql: String, params: Vec<Value>) -> Result<usize, String> {
+    avec_base(app, move |c| base::executer(c, &sql, &params)).await
 }
 
 #[derive(serde::Deserialize)]
@@ -37,9 +50,9 @@ struct Ordre {
 }
 
 #[tauri::command]
-fn db_batch(b: State<'_, Base>, lot: Vec<Ordre>) -> Result<usize, String> {
+async fn db_batch(app: AppHandle, lot: Vec<Ordre>) -> Result<usize, String> {
     let lot: Vec<(String, Vec<Value>)> = lot.into_iter().map(|o| (o.sql, o.params)).collect();
-    base::executer_lot(&*verrou(b.inner())?, &lot)
+    avec_base(app, move |c| base::executer_lot(c, &lot)).await
 }
 
 /// L'interface peut écrire, tester la présence et effacer un secret ; elle ne peut jamais en lire un.
@@ -143,20 +156,21 @@ async fn navigateur_tester(app: AppHandle) -> Result<String, String> {
 static NAV_OCCUPE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Qui utilise le navigateur en ce moment (pour dire à celui qui attend de quoi il s'agit).
 static NAV_PAR: std::sync::Mutex<&'static str> = std::sync::Mutex::new("");
-static NAV_ANNULER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Une annulation par source : « Passer » sur Strava ne coupe pas Nolio, et inversement.
+static NAV_ANNULER: Generation = Generation::nouvelle();
+static STRAVA_ANNULER: Generation = Generation::nouvelle();
 
 /// Une seule tâche du navigateur piloté à la fois (connexion ou synchronisation, Nolio ou Strava) : simple, et jamais deux fenêtres ouvertes.
 struct OccupeNavigateur;
 impl OccupeNavigateur {
     /// Prend le navigateur, en attendant son tour (10 minutes au plus) quand une autre lecture ou connexion utilise le navigateur :
     /// la demande passe juste après. À appeler hors du fil de l'interface. Une annulation demandée pendant l'attente l'arrête.
-    fn attendre(app: &AppHandle, nom: &'static str) -> Result<Self, String> {
+    fn attendre(app: &AppHandle, nom: &'static str, annuler: &dyn Annule) -> Result<Self, String> {
         use std::sync::atomic::Ordering;
         let debut = std::time::Instant::now();
         let mut signale = false;
         let resultat = loop {
             if !NAV_OCCUPE.swap(true, Ordering::SeqCst) {
-                NAV_ANNULER.store(false, Ordering::SeqCst);
                 *NAV_PAR.lock().unwrap_or_else(|e| e.into_inner()) = nom;
                 break Ok(OccupeNavigateur);
             }
@@ -166,7 +180,7 @@ impl OccupeNavigateur {
                 let _ = app.emit("navigateur-attente", Some(par));
                 signale = true;
             }
-            if NAV_ANNULER.load(Ordering::SeqCst) {
+            if annuler.load(Ordering::SeqCst) {
                 break Err("annulé avant le début".to_string());
             }
             if debut.elapsed() > std::time::Duration::from_secs(600) {
@@ -186,24 +200,69 @@ impl Drop for OccupeNavigateur {
     }
 }
 
-static GARMIN_OCCUPE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-static GARMIN_ANNULER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static GARMIN_ANNULER: Generation = Generation::nouvelle();
 
-/// Garmin ne passe pas par le navigateur : sa lecture a son propre verrou (une seule à la fois) et n'empêche ni Strava ni Nolio.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum UsageGarmin {
+    Libre,
+    Lecture,
+    Parcours,
+    /// Une lecture attend : les parcours lui laissent la place.
+    ParcoursPrie,
+}
+
+/// Garmin ne passe pas par le navigateur : son propre verrou (un seul échange à la fois), qui n'empêche ni Strava ni Nolio.
+static GARMIN_USAGE: Mutex<UsageGarmin> = Mutex::new(UsageGarmin::Libre);
+
+fn usage_garmin() -> std::sync::MutexGuard<'static, UsageGarmin> {
+    GARMIN_USAGE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 struct OccupeGarmin;
 impl OccupeGarmin {
+    /// Connexion et synchronisation : refusées si une autre est en cours ; des parcours en cours s'arrêtent pour leur laisser la place.
+    /// À appeler hors du fil de l'interface.
     fn prendre() -> Result<Self, String> {
-        use std::sync::atomic::Ordering;
-        if GARMIN_OCCUPE.swap(true, Ordering::SeqCst) {
-            return Err("Garmin est déjà en cours de lecture".into());
+        let debut = std::time::Instant::now();
+        loop {
+            {
+                let mut u = usage_garmin();
+                match *u {
+                    UsageGarmin::Libre => {
+                        *u = UsageGarmin::Lecture;
+                        return Ok(OccupeGarmin);
+                    }
+                    UsageGarmin::Lecture => return Err("Garmin est déjà en cours de lecture".into()),
+                    UsageGarmin::Parcours | UsageGarmin::ParcoursPrie => *u = UsageGarmin::ParcoursPrie,
+                }
+            }
+            if debut.elapsed() > std::time::Duration::from_secs(40) {
+                return Err("Garmin est resté occupé trop longtemps : réessaie".into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        GARMIN_ANNULER.store(false, Ordering::SeqCst);
-        Ok(OccupeGarmin)
+    }
+
+    /// Les parcours attendent leur tour ; None si la demande est abandonnée entre-temps.
+    fn pour_parcours(abandonne: &dyn Fn() -> bool) -> Option<Self> {
+        loop {
+            if abandonne() {
+                return None;
+            }
+            {
+                let mut u = usage_garmin();
+                if *u == UsageGarmin::Libre {
+                    *u = UsageGarmin::Parcours;
+                    return Some(OccupeGarmin);
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
     }
 }
 impl Drop for OccupeGarmin {
     fn drop(&mut self) {
-        GARMIN_OCCUPE.store(false, std::sync::atomic::Ordering::SeqCst);
+        *usage_garmin() = UsageGarmin::Libre;
     }
 }
 
@@ -223,9 +282,10 @@ async fn nolio_connecter(app: AppHandle, email: String, mot_de_passe: String) ->
         return Err("saisis l'e-mail et le mot de passe de ton compte Nolio".into());
     }
     let (exe, profil) = (navigateur_choisi(&app)?, profil_nolio(&app)?);
+    let annule = NAV_ANNULER.jeton();
     tauri::async_runtime::spawn_blocking(move || {
-        let _occupe = OccupeNavigateur::attendre(&app, "Nolio")?;
-        nolio::connecter(&exe, &profil, nolio::ORIGINE, email.trim(), &mot_de_passe, &NAV_ANNULER, std::time::Duration::from_secs(60))
+        let _occupe = OccupeNavigateur::attendre(&app, "Nolio", &annule)?;
+        nolio::connecter(&exe, &profil, nolio::ORIGINE, email.trim(), &mot_de_passe, &annule, std::time::Duration::from_secs(60))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -237,10 +297,11 @@ async fn nolio_connecter(app: AppHandle, email: String, mot_de_passe: String) ->
 async fn nolio_envoyer_rpe(app: AppHandle, date: String, heure: Option<String>, rpe: i64) -> Result<(), String> {
     let (exe, profil) = (navigateur_choisi(&app)?, profil_nolio(&app)?);
     let a = app.clone();
+    let annule = NAV_ANNULER.jeton();
     tauri::async_runtime::spawn_blocking(move || {
         let id = nolio::choisir_seance(&*verrou(a.state::<Base>().inner())?, &date, heure.as_deref())?;
-        let _occupe = OccupeNavigateur::attendre(&a, "Nolio")?;
-        nolio::ecrire_rpe(&exe, &profil, nolio::ORIGINE, id, rpe)
+        let _occupe = OccupeNavigateur::attendre(&a, "Nolio", &annule)?;
+        nolio::ecrire_rpe(&exe, &profil, nolio::ORIGINE, id, rpe, &annule)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -250,8 +311,9 @@ async fn nolio_envoyer_rpe(app: AppHandle, date: String, heure: Option<String>, 
 async fn nolio_synchroniser(app: AppHandle) -> Result<nolio::Bilan, String> {
     let (exe, profil) = (navigateur_choisi(&app)?, profil_nolio(&app)?);
     let a = app.clone();
+    let annule = NAV_ANNULER.jeton();
     tauri::async_runtime::spawn_blocking(move || {
-        let _occupe = OccupeNavigateur::attendre(&a, "Nolio")?;
+        let _occupe = OccupeNavigateur::attendre(&a, "Nolio", &annule)?;
         let aujourdhui = nolio::aujourd_hui();
         let (debut, fin, fiches) = (nolio::decaler(&aujourdhui, -35)?, nolio::decaler(&aujourdhui, 200)?, nolio::decaler(&aujourdhui, 21)?);
         let base = a.state::<Base>();
@@ -263,7 +325,7 @@ async fn nolio_synchroniser(app: AppHandle) -> Result<nolio::Bilan, String> {
             &debut,
             &fin,
             &fiches,
-            &NAV_ANNULER,
+            &annule,
             |evs| nolio::enregistrer(&*verrou(base.inner())?, evs, &aujourdhui),
             |fait, total| {
                 let _ = evenements.emit("nolio-progression", Progression { recus: fait as u64, total: total as u64 });
@@ -288,12 +350,13 @@ async fn strava_connecter(app: AppHandle, email: String) -> Result<String, Strin
     if email.trim().is_empty() || !email.contains('@') {
         return Err("saisis l'adresse e-mail de ton compte Strava".into());
     }
+    let annule = STRAVA_ANNULER.jeton();
     // Une connexion déjà en attente est abandonnée avant d'en commencer une autre.
     strava_abandonner();
     let (exe, profil) = (navigateur_choisi(&app)?, profil_strava(&app)?);
     tauri::async_runtime::spawn_blocking(move || {
-        let occupe = OccupeNavigateur::attendre(&app, "Strava")?;
-        let (connexion, etape) = strava::demarrer_connexion(&exe, &profil, strava::ORIGINE, email.trim(), true, &NAV_ANNULER, std::time::Duration::from_secs(60))?;
+        let occupe = OccupeNavigateur::attendre(&app, "Strava", &annule)?;
+        let (connexion, etape) = strava::demarrer_connexion(&exe, &profil, strava::ORIGINE, email.trim(), true, &annule, std::time::Duration::from_secs(60))?;
         match (connexion, etape) {
             (Some(c), strava::Etape::CodeRequis) => {
                 *STRAVA_EN_ATTENTE.lock().map_err(|_| "état de connexion verrouillé".to_string())? = Some((c, occupe));
@@ -313,8 +376,8 @@ async fn strava_code(code: String) -> Result<(), String> {
     let Some((mut connexion, occupe)) = en_attente else {
         return Err("aucune connexion Strava en cours : recommence".into());
     };
-    NAV_ANNULER.store(false, std::sync::atomic::Ordering::SeqCst);
-    tauri::async_runtime::spawn_blocking(move || match strava::envoyer_code(&mut connexion, &code, &NAV_ANNULER, std::time::Duration::from_secs(45)) {
+    let annule = STRAVA_ANNULER.jeton();
+    tauri::async_runtime::spawn_blocking(move || match strava::envoyer_code(&mut connexion, &code, &annule, std::time::Duration::from_secs(45)) {
         Ok(()) => {
             connexion.fermer();
             drop(occupe);
@@ -349,8 +412,9 @@ fn strava_abandonner() {
 async fn strava_synchroniser(app: AppHandle, complet: bool) -> Result<strava::Bilan, String> {
     let (exe, profil) = (navigateur_choisi(&app)?, profil_strava(&app)?);
     let a = app.clone();
+    let annule = STRAVA_ANNULER.jeton();
     tauri::async_runtime::spawn_blocking(move || {
-        let _occupe = OccupeNavigateur::attendre(&a, "Strava")?;
+        let _occupe = OccupeNavigateur::attendre(&a, "Strava", &annule)?;
         let aujourdhui = nolio::aujourd_hui();
         let base = a.state::<Base>();
         let evenements = a.clone();
@@ -360,7 +424,7 @@ async fn strava_synchroniser(app: AppHandle, complet: bool) -> Result<strava::Bi
             strava::ORIGINE,
             complet,
             strava::PAUSE_ENTRE_PAGES,
-            &NAV_ANNULER,
+            &annule,
             |acts| strava::enregistrer(&*verrou(base.inner())?, acts, &aujourdhui),
             |fait, total| {
                 let _ = evenements.emit("strava-progression", Progression { recus: fait as u64, total: total as u64 });
@@ -398,9 +462,8 @@ fn garder_jetons_garmin(client: &garmin_api::Client) -> Result<(), String> {
 /// Rend « ok », ou « code:email » (ou sms…) quand Garmin demande un code de vérification : l'appelant le saisit puis appelle `garmin_code`.
 #[tauri::command]
 async fn garmin_connecter(email: String, mot_de_passe: String) -> Result<String, String> {
-    let occupe = OccupeGarmin::prendre()?;
     tauri::async_runtime::spawn_blocking(move || {
-        let _occupe = occupe;
+        let _occupe = OccupeGarmin::prendre()?;
         let mut client = garmin_api::Client::nouveau(garmin_api::Hotes::reels(), None)?;
         match client.connecter(email.trim(), &mot_de_passe)? {
             garmin_api::Connexion::Faite => {
@@ -436,27 +499,28 @@ async fn garmin_code(code: String) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn garmin_connecte() -> Result<bool, String> {
     Ok(jetons_garmin()?.is_some())
 }
 
-/// Oublie la connexion Garmin : efface le jeton du trousseau.
+/// Oublie la connexion Garmin : efface le jeton du trousseau et la photo de profil.
 #[tauri::command]
-fn garmin_deconnecter() -> Result<(), String> {
+async fn garmin_deconnecter(app: AppHandle) -> Result<(), String> {
     *GARMIN_EN_ATTENTE.lock().map_err(|_| "état de connexion verrouillé".to_string())? = None;
     secrets::supprimer("garmin-oauth1-token")?;
-    secrets::supprimer("garmin-oauth1-secret")
+    secrets::supprimer("garmin-oauth1-secret")?;
+    avec_base(app, garmin::effacer_photo).await
 }
 
 /// Lit Garmin avec le jeton du trousseau : profil (prénom), activités, tours, santé du jour. `complet` : tout l'historique ; sinon les 20 dernières activités.
 #[tauri::command]
 async fn garmin_synchroniser(app: AppHandle, complet: bool) -> Result<garmin::Bilan, String> {
-    let occupe = OccupeGarmin::prendre()?;
+    let annule = GARMIN_ANNULER.jeton();
     let jetons = jetons_garmin()?.ok_or("Garmin n'est pas connecté : connecte-toi depuis Profil")?;
     let a = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let _occupe = occupe;
+        let _occupe = OccupeGarmin::prendre()?;
         let mut client = garmin_api::Client::nouveau(garmin_api::Hotes::reels(), Some(jetons))?;
         let base = a.state::<Base>();
         let evenements = a.clone();
@@ -464,7 +528,7 @@ async fn garmin_synchroniser(app: AppHandle, complet: bool) -> Result<garmin::Bi
             &mut client,
             complet,
             std::time::Duration::from_millis(150),
-            &GARMIN_ANNULER,
+            &annule,
             |f| {
                 let g = verrou(base.inner())?;
                 f(&g)
@@ -478,14 +542,74 @@ async fn garmin_synchroniser(app: AppHandle, complet: bool) -> Result<garmin::Bi
     .map_err(|e| e.to_string())?
 }
 
+/// La demande de parcours en cours (son jeton) : une nouvelle demande remplace la précédente.
+static PARCOURS_EN_COURS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+#[derive(Clone, serde::Serialize)]
+struct Parcours {
+    id: i64,
+    points: garmin::Points,
+}
+
+/// Les parcours GPS de ces séances, donnés un à un par l'événement `garmin-parcours` : la base d'abord, puis Garmin pour ceux qui manquent.
+#[tauri::command]
+async fn garmin_parcours(app: AppHandle, ids: Vec<i64>, jeton: u64) -> Result<(), String> {
+    use std::sync::atomic::Ordering;
+    PARCOURS_EN_COURS.store(jeton, Ordering::SeqCst);
+    tauri::async_runtime::spawn_blocking(move || {
+        let base = app.state::<Base>();
+        let evenements = app.clone();
+        let abandonne = || PARCOURS_EN_COURS.load(Ordering::SeqCst) != jeton;
+        let lire = |client: Option<&mut garmin_api::Client>, annule: &dyn Fn() -> bool| {
+            garmin::parcours(
+                client,
+                &ids,
+                std::time::Duration::from_millis(150),
+                annule,
+                |f| {
+                    let g = verrou(base.inner())?;
+                    f(&g)
+                },
+                |id, points| {
+                    let _ = evenements.emit("garmin-parcours", Parcours { id, points });
+                },
+            )
+        };
+        // Ceux de la base tout de suite, même pendant une synchronisation ; Garmin seulement avec le verrou.
+        lire(None, &abandonne)?;
+        let Some(jetons) = jetons_garmin()? else { return Ok(()) };
+        let Some(_occupe) = OccupeGarmin::pour_parcours(&abandonne) else { return Ok(()) };
+        let mut client = garmin_api::Client::nouveau(garmin_api::Hotes::reels(), Some(jetons))?;
+        let prie = || *usage_garmin() == UsageGarmin::ParcoursPrie;
+        lire(Some(&mut client), &|| abandonne() || prie())?;
+        if prie() && !abandonne() {
+            return Err("interrompus par la lecture de Garmin, reviens après".to_string());
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn garmin_parcours_annuler(jeton: u64) {
+    use std::sync::atomic::Ordering;
+    let _ = PARCOURS_EN_COURS.compare_exchange(jeton, 0, Ordering::SeqCst, Ordering::SeqCst);
+}
+
 #[tauri::command]
 fn garmin_annuler() {
-    GARMIN_ANNULER.store(true, std::sync::atomic::Ordering::SeqCst);
+    GARMIN_ANNULER.annuler();
 }
 
 #[tauri::command]
 fn nolio_annuler() {
-    NAV_ANNULER.store(true, std::sync::atomic::Ordering::SeqCst);
+    NAV_ANNULER.annuler();
+}
+
+#[tauri::command]
+fn strava_annuler() {
+    STRAVA_ANNULER.annuler();
 }
 
 // ---------- Mise à jour (fichier installé remplacé par une nouvelle version) ----------
@@ -508,8 +632,8 @@ fn maj_relancer(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn db_infos(b: State<'_, Base>) -> Result<(String, String), String> {
-    base::infos(&*verrou(b.inner())?)
+async fn db_infos(app: AppHandle) -> Result<(String, String), String> {
+    avec_base(app, base::infos).await
 }
 
 /// `Foulee --mcp` : serveur MCP en lecture seule sur stdin/stdout, sans fenêtre ni Tauri. Rend le code de sortie du processus.
@@ -517,19 +641,69 @@ pub fn lancer_mcp() -> i32 {
     mcp::lancer()
 }
 
+/// `Foulee --importer-classements <base>` : reprend une fois les types de séance choisis sur le téléphone. Rend le code de sortie.
+pub fn lancer_import(telephone: &std::path::Path) -> i32 {
+    match mcp::dossier_donnees().and_then(|d| ouvrir_base_existante(&d, secrets::cle_existante)).and_then(|pc| import::classements(&pc, telephone)) {
+        Ok(n) => {
+            println!("{n} classements repris du téléphone");
+            0
+        }
+        Err(e) => {
+            eprintln!("import des classements : {e}");
+            1
+        }
+    }
+}
+
+/// Pour les commandes en ligne : la base et sa clé doivent déjà exister, rien n'est créé.
+fn ouvrir_base_existante(dossier: &std::path::Path, cle: impl FnOnce() -> Result<String, String>) -> Result<Connection, String> {
+    let chemin = dossier.join("foulee-chiffre.db");
+    if !chemin.exists() {
+        return Err("aucune base trouvée : ouvre Foulée une première fois".into());
+    }
+    base::ouvrir(&chemin, &cle()?)
+}
+
+fn ouvrir_base(dossier: &std::path::Path) -> Result<Connection, String> {
+    std::fs::create_dir_all(dossier).map_err(|e| format!("dossier des données : {e}"))?;
+    secrets::amorcer_depuis_env();
+    let cle = secrets::cle_base()?;
+    base::ouvrir(&dossier.join("foulee-chiffre.db"), &cle)
+}
+
+/// « Réessayer » : relance l'ouverture seulement si elle a échoué.
+#[tauri::command]
+fn db_rouvrir(app: AppHandle) -> Result<(), String> {
+    let dossier = dossier_app(&app)?;
+    if app.state::<Base>().0.reprendre() {
+        std::thread::spawn(move || app.state::<Base>().0.fournir(ouvrir_base(&dossier)));
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             // Dossier de données propre à chaque système ; la clé vient du trousseau de l'OS.
-            // Relancé par « Mettre à jour » : l'ancienne instance a un instant pour se fermer avant qu'on ouvre la base.
-            std::thread::sleep(maj::attente_au_lancement());
             let dossier = app.path().app_data_dir()?;
-            std::fs::create_dir_all(&dossier)?;
-            secrets::amorcer_depuis_env();
-            let cle = secrets::cle_base()?;
-            let conn = base::ouvrir(&dossier.join("foulee-chiffre.db"), &cle)?;
-            app.manage(Base(Mutex::new(conn)));
+            app.manage(Base(base::Ouverture::nouvelle()));
+            // Rien de lent sur ce fil, sinon la fenêtre reste blanche : l'attente, le trousseau et la base passent à côté.
+            let a = app.handle().clone();
+            std::thread::spawn(move || {
+                // Relancé par « Mettre à jour » : l'ancienne instance a un instant pour se fermer avant qu'on ouvre la base.
+                std::thread::sleep(maj::attente_au_lancement());
+                a.state::<Base>().0.fournir(ouvrir_base(&dossier));
+            });
+            let a = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(ATTENTE_FENETRE);
+                if let Some(f) = a.get_webview_window("main") {
+                    if !f.is_visible().unwrap_or(false) {
+                        let _ = f.show();
+                    }
+                }
+            });
             // En développement, le binaire est recompilé en permanence : pas de surveillance (FOULEE_SURVEILLER_MAJ=chemin pour l'essayer).
             let a_surveiller = std::env::var_os("FOULEE_SURVEILLER_MAJ").map(std::path::PathBuf::from).or_else(|| if cfg!(debug_assertions) { None } else { maj::chemin_installe() });
             if let Some(chemin) = a_surveiller {
@@ -541,7 +715,36 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![db_select, db_execute, db_batch, db_infos, secret_definir, secret_existe, secret_supprimer, navigateur_etat, navigateur_telecharger, navigateur_annuler, navigateur_tester, nolio_connecter, nolio_synchroniser, nolio_envoyer_rpe, nolio_annuler, strava_connecter, strava_code, strava_abandonner, strava_synchroniser, garmin_connecter, garmin_code, garmin_connecte, garmin_deconnecter, garmin_synchroniser, garmin_annuler, maj_en_attente, maj_relancer])
+        .invoke_handler(tauri::generate_handler![db_select, db_execute, db_batch, db_infos, db_rouvrir, secret_definir, secret_existe, secret_supprimer, navigateur_etat, navigateur_telecharger, navigateur_annuler, navigateur_tester, nolio_connecter, nolio_synchroniser, nolio_envoyer_rpe, nolio_annuler, strava_annuler, strava_connecter, strava_code, strava_abandonner, strava_synchroniser, garmin_connecter, garmin_code, garmin_connecte, garmin_deconnecter, garmin_synchroniser, garmin_annuler, garmin_parcours, garmin_parcours_annuler, maj_en_attente, maj_relancer])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Foulée");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn l_import_ne_cree_ni_cle_ni_base() {
+        let d = std::env::temp_dir().join(format!("foulee-sans-base-{}", std::process::id()));
+        let e = ouvrir_base_existante(&d, || panic!("la clé ne doit pas être demandée")).unwrap_err();
+        assert!(e.starts_with("aucune base"), "{e}");
+        assert!(!d.exists(), "rien n'est créé");
+    }
+
+    #[test]
+    fn garmin_n_a_qu_un_echange_a_la_fois_et_les_parcours_laissent_la_place() {
+        let lecture = OccupeGarmin::prendre().unwrap();
+        assert!(OccupeGarmin::prendre().is_err());
+        assert!(OccupeGarmin::pour_parcours(&|| true).is_none(), "abandonnés pendant l'attente");
+        drop(lecture);
+        let parcours = OccupeGarmin::pour_parcours(&|| false).unwrap();
+        let attente = std::thread::spawn(|| OccupeGarmin::prendre().map(drop));
+        while *usage_garmin() != UsageGarmin::ParcoursPrie {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        drop(parcours);
+        attente.join().unwrap().unwrap();
+        assert_eq!(*usage_garmin(), UsageGarmin::Libre);
+    }
 }

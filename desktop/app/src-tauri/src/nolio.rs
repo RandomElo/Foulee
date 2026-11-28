@@ -10,7 +10,8 @@ use rusqlite::{params, Connection};
 use serde::Deserialize;
 use serde_json::Value;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use crate::annulation::Annule;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 pub const ORIGINE: &str = "https://www.nolio.io";
@@ -320,7 +321,7 @@ pub fn script_fenetre(debut: &str, fin: &str, fiches_jusqu_a: &str) -> Result<St
 
 /// Connecte Nolio avec l'e-mail et le mot de passe saisis dans l'appli, dans un navigateur sans fenêtre. Le mot de passe ne sert qu'à remplir le formulaire
 /// de Nolio : il n'est écrit nulle part, seule la session du profil du navigateur reste. Rend une erreur claire si Nolio refuse ou ne répond pas.
-pub fn connecter(exe: &Path, profil: &Path, origine: &str, email: &str, mot_de_passe: &str, annule: &AtomicBool, delai: Duration) -> Result<(), String> {
+pub fn connecter(exe: &Path, profil: &Path, origine: &str, email: &str, mot_de_passe: &str, annule: &dyn Annule, delai: Duration) -> Result<(), String> {
     let mut s = crate::navigateur::lancer(exe, profil, false, &format!("{origine}/login/"))?;
     let r = connecter_dans(&mut s, origine, email, mot_de_passe, annule, delai);
     s.fermer();
@@ -334,7 +335,7 @@ fn connecte_par_onglet(s: &mut Session, origine: &str) -> bool {
     serde_json::from_value::<Lecture>(v).map(|l| l.connecte).unwrap_or(false)
 }
 
-fn connecter_dans(s: &mut Session, origine: &str, email: &str, mot_de_passe: &str, annule: &AtomicBool, delai: Duration) -> Result<(), String> {
+fn connecter_dans(s: &mut Session, origine: &str, email: &str, mot_de_passe: &str, annule: &dyn Annule, delai: Duration) -> Result<(), String> {
     let login = format!("{origine}/login");
     let hors_login = |s: &mut Session| s.urls_pages().map(|u| !u.is_empty() && u.iter().all(|x| !x.starts_with(&login))).unwrap_or(false);
     // 1. La session du profil est peut-être déjà valide ; sinon le formulaire s'affiche.
@@ -455,9 +456,14 @@ pub fn choisir_seance(conn: &Connection, date: &str, heure: Option<&str>) -> Res
 }
 
 /// Écrit le RPE d'une séance réalisée sur Nolio (navigateur sans fenêtre, session du profil). Erreur claire si la session a expiré ou si Nolio n'a pas gardé la valeur.
-pub fn ecrire_rpe(exe: &Path, profil: &Path, origine: &str, id: i64, rpe: i64) -> Result<(), String> {
+pub fn ecrire_rpe(exe: &Path, profil: &Path, origine: &str, id: i64, rpe: i64, annule: &dyn Annule) -> Result<(), String> {
     let script = script_rpe(id, rpe)?;
     let mut s = crate::navigateur::lancer(exe, profil, false, "about:blank")?;
+    // « Passer » pendant le démarrage du navigateur : rien n'est écrit sur Nolio.
+    if annule.load(Ordering::SeqCst) {
+        s.fermer();
+        return Err("envoi annulé : rien n'a été écrit sur Nolio".into());
+    }
     let r = s.evaluer(&format!("{origine}/calendar/"), &script);
     s.fermer();
     let v = r?;
@@ -494,7 +500,7 @@ pub fn synchroniser(
     debut: &str,
     fin: &str,
     fiches_jusqu_a: &str,
-    annule: &AtomicBool,
+    annule: &dyn Annule,
     mut enregistrer_fn: impl FnMut(&[Evenement]) -> Result<(usize, usize), String>,
     mut progression: impl FnMut(usize, usize),
 ) -> Result<Bilan, String> {
@@ -540,6 +546,7 @@ pub fn synchroniser(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::AtomicBool;
     use serde_json::json;
     use std::io::{Read, Write};
     use std::net::TcpListener;
@@ -975,7 +982,7 @@ mod tests {
         let Some(exe) = chromium_ou_ignorer() else { return };
         let (origine, etat) = faux_nolio_ecriture(5);
         let dossier = dossier_test("rpe");
-        ecrire_rpe(&exe, &dossier.join("profil"), &origine, 7, 8).unwrap();
+        ecrire_rpe(&exe, &dossier.join("profil"), &origine, 7, 8, &AtomicBool::new(false)).unwrap();
         let g = etat.lock().unwrap();
         assert_eq!(g.0, 8);
         assert_eq!(g.1.len(), 1, "un seul envoi");
@@ -986,7 +993,7 @@ mod tests {
         assert!(!corps.contains("t-sensation=4"), "le ressenti de Nolio ne doit pas changer");
         drop(g);
         // Une séance inconnue donne une erreur dite, sans rien écrire.
-        let e = ecrire_rpe(&exe, &dossier.join("profil"), &origine, 8, 6).unwrap_err();
+        let e = ecrire_rpe(&exe, &dossier.join("profil"), &origine, 8, 6, &AtomicBool::new(false)).unwrap_err();
         assert!(e.contains("HTTP 404"), "{e}");
         assert_eq!(etat.lock().unwrap().1.len(), 1);
         let _ = std::fs::remove_dir_all(&dossier);

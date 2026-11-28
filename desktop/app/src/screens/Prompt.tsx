@@ -48,7 +48,7 @@ export function Prompt() {
         <h1 className="title text-2xl">Prompt pour une IA</h1>
       </div>
       <p className="sub mb-0 mt-2">Réponds à quelques questions : l'appli prépare un texte avec tes données, sans nom, ni lieu, ni trace GPS. Tu le colles toi-même dans chatgpt.com, claude.ai ou ailleurs.</p>
-      <div className="mt-4 grid grid-cols-1 items-start gap-[18px] min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+      <div className="mt-4 grid grid-cols-1 items-start gap-[18px] min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <section className="card grid gap-4" aria-labelledby="h-q">
           <h2 className="title" id="h-q">Ta demande</h2>
           <Choix label="Ce que tu veux" valeur={q.modele} options={MODELES} onPick={(v) => maj({ modele: v })} />

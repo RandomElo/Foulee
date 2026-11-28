@@ -323,17 +323,21 @@ fun ActivitiesScreen(snap: Snapshot, onReview: () -> Unit, onOpen: (ActivityRow)
             }
         }
         // Grouped by week, with the distance of the week
-        val weeks = list.groupBy { LocalDate.parse(it.startLocal.take(10)).let { d -> d.minusDays(d.dayOfWeek.value - 1L) } }.toList().sortedByDescending { it.first }
+        // Latest week first, Monday on top inside a week; the current week is there even when empty (not under a filter)
+        val current = LocalDate.now().let { d -> d.minusDays(d.dayOfWeek.value - 1L) }
+        val grouped = list.sortedBy { it.startLocal }.groupBy { LocalDate.parse(it.startLocal.take(10)).let { d -> d.minusDays(d.dayOfWeek.value - 1L) } }
+        val weeks = (if (filter == "all" && current !in grouped) grouped + (current to emptyList()) else grouped).toList().sortedByDescending { it.first }
         weeks.forEach { (monday, runs) ->
             item(key = "w$monday") {
                 val pal = LocalPal.current
                 val km = Math.round(runs.filter { it.isRun }.sumOf { it.distance ?: 0.0 } / 1000)
-                if (pal.neo) Text("SEM. DU ${Fmt.dayMonth(monday).uppercase()} · $km KM", Modifier.padding(top = 10.dp).background(pal.band).padding(horizontal = 10.dp, vertical = 4.dp), color = pal.onBand, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                if (pal.neo) Text("${Fmt.week(monday).replace("Semaine", "Sem.").uppercase()} · $km KM", Modifier.padding(top = 10.dp).background(pal.band).padding(horizontal = 10.dp, vertical = 4.dp), color = pal.onBand, fontSize = 12.sp, fontWeight = FontWeight.Black)
                 else Row(Modifier.fillMaxWidth().padding(top = 14.dp, start = 4.dp, end = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Semaine du ${Fmt.dayMonth(monday)}", color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(Fmt.week(monday), color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text("$km km", color = pal.muted, fontSize = 14.sp)
                 }
             }
+            if (runs.isEmpty()) item(key = "empty$monday") { Muted("Aucune séance cette semaine pour l'instant.", Modifier.padding(start = 4.dp), size = 14) }
             items(runs, key = { it.id }) { a ->
                 val pal = LocalPal.current
                 Card { ActivityLine(a, if (neoStyle) null else snap.analysis.effortOf(a), onOpen) }

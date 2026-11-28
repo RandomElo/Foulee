@@ -18,7 +18,9 @@ const DEFAULT_NAME = /course à pied/gi;
 
 // FC moyenne d'une course en part de la FC max : plus basse sur un marathon que sur un 5 km.
 const raceHrShare = (meters: number) => (meters >= 35_000 ? 0.8 : meters >= 18_000 ? 0.86 : 0.88);
-const hasRaceWords = (text: string) => RACE_WORDS.test(text.replace(DEFAULT_NAME, ""));
+// « Spé 5 km », « Spé cross / 5 km » : la course que la séance prépare, pas une course.
+const PREPARED = /\bsp[eé]\s+(?:(?:cross|semi|marathon|\d+ ?km)(?:\s*\/\s*)?)+/gi;
+const hasRaceWords = (text: string) => RACE_WORDS.test(text.replace(DEFAULT_NAME, "").replace(PREPARED, ""));
 
 /** La liste des sorties à vérifier, les plus récentes d'abord. `hrMax` est la FC max de l'athlète ; `stravaOf` donne ce que Strava dit d'une sortie, s'il le sait. */
 export function reviewList(activities: ActivityRow[], hrMax: number, stravaOf: (a: ActivityRow) => StravaDit | null = () => null): ReviewItem[] {
@@ -26,6 +28,10 @@ export function reviewList(activities: ActivityRow[], hrMax: number, stravaOf: (
   const items: ReviewItem[] = [];
   for (const a of runs) {
     if (a.manualCategory !== null || a.distance === null || a.averageSpeed === null) continue;
+    const s = stravaOf(a) ?? (a.stravaLabels ? { name: "", description: "", labels: a.stravaLabels } : null);
+    const labelRace = s?.labels.some((l) => l.toLowerCase() === "race") ?? false;
+    // Une séance (fractionné, côtes, lue sur les tours ou le titre Strava) n'est pas proposée comme course, sauf s'il l'a étiquetée ainsi.
+    if (a.intervalTitle !== null && !labelRace) continue;
     const d = a.distance;
     const reasons: string[] = [];
     let score = 0;
@@ -43,9 +49,8 @@ export function reviewList(activities: ActivityRow[], hrMax: number, stravaOf: (
     const nameSaysRace = hasRaceWords(a.name);
     if (nameSaysRace) { score += 1.5; reasons.push(`Nom : « ${a.name} »`); }
     // Ce que Strava dit de la même sortie : ses propres labels et mots, un indice fort.
-    const s = stravaOf(a) ?? (a.stravaLabels ? { name: "", description: "", labels: a.stravaLabels } : null);
     if (s) {
-      if (s.labels.some((l) => l.toLowerCase() === "race")) { score += 2.5; reasons.push("Label Strava : Course"); }
+      if (labelRace) { score += 2.5; reasons.push("Label Strava : Course"); }
       if (hasRaceWords(`${s.name} ${s.description}`) && !nameSaysRace) { score += 1.5; reasons.push(`Strava : « ${s.name} »`); }
     }
     if (a.intervalTitle === null && (a.aerobicTe ?? 0) >= 4.2) { score += 0.5; reasons.push(`Training Effect aérobie ${dec(a.aerobicTe as number, 1)}`); }

@@ -5,6 +5,57 @@ use rusqlite::types::{Value, ValueRef};
 use rusqlite::{params_from_iter, Connection};
 use serde_json::{Map, Number, Value as Json};
 use std::path::Path;
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
+use std::time::Duration;
+
+/// Une ressource ouverte sur un fil à part (trousseau puis base) : la fenêtre ne l'attend pas, les commandes l'attendent, avec un délai maximum.
+pub struct Ouverture<T> {
+    valeur: OnceLock<Mutex<T>>,
+    /// Le dernier échec, effacé quand on relance l'ouverture.
+    echec: Mutex<Option<String>>,
+    pret: Condvar,
+}
+
+impl<T> Ouverture<T> {
+    pub fn nouvelle() -> Self {
+        Ouverture { valeur: OnceLock::new(), echec: Mutex::new(None), pret: Condvar::new() }
+    }
+
+    fn echec(&self) -> MutexGuard<'_, Option<String>> {
+        self.echec.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Donne le résultat de l'ouverture et réveille ceux qui attendent. Une ressource déjà ouverte n'est jamais remplacée.
+    pub fn fournir(&self, resultat: Result<T, String>) {
+        let mut echec = self.echec();
+        match resultat {
+            Ok(v) => {
+                let _ = self.valeur.set(Mutex::new(v));
+                *echec = None;
+            }
+            Err(e) => *echec = Some(e),
+        }
+        self.pret.notify_all();
+    }
+
+    /// Vrai si l'ouverture avait échoué : l'échec est oublié et c'est à l'appelant (un seul) de relancer l'ouverture.
+    pub fn reprendre(&self) -> bool {
+        self.valeur.get().is_none() && self.echec().take().is_some()
+    }
+
+    /// La ressource, en attendant son ouverture `delai` au plus.
+    pub fn attendre(&self, delai: Duration) -> Result<MutexGuard<'_, T>, String> {
+        let (echec, _) = self.pret.wait_timeout_while(self.echec(), delai, |e| e.is_none() && self.valeur.get().is_none()).unwrap_or_else(|e| e.into_inner());
+        match (self.valeur.get(), echec.clone()) {
+            (Some(m), _) => {
+                drop(echec);
+                m.lock().map_err(|_| "base verrouillée par une erreur précédente".to_string())
+            }
+            (None, Some(e)) => Err(format!("la base n'a pas pu s'ouvrir : {e}")),
+            (None, None) => Err(format!("la base n'a pas pu s'ouvrir : pas de réponse en {} s (trousseau verrouillé ?)", delai.as_secs())),
+        }
+    }
+}
 
 /// Une entrée par version, jamais modifiée après publication.
 pub(crate) const MIGRATIONS: &[&str] = &[
@@ -89,6 +140,8 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     "ALTER TABLE activities ADD COLUMN min_temperature REAL;
      ALTER TABLE activities ADD COLUMN aerobic_te REAL;
      ALTER TABLE activities ADD COLUMN hr_zones TEXT;",
+    // Parcours GPS d'une activité (« [[lat,lon],…] » ; « [] » : lu, pas de GPS), dessiné sur la page « À classer »
+    "CREATE TABLE traces (activity_id INTEGER PRIMARY KEY REFERENCES activities (id) ON DELETE CASCADE, points TEXT NOT NULL);",
 ];
 
 /// Ouvre (ou crée) la base chiffrée avec une clé de 32 octets en hexadécimale, puis joue les migrations.
@@ -194,6 +247,39 @@ pub fn infos(conn: &Connection) -> Result<(String, String), String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn une_ouverture_lente_est_attendue_puis_servie() {
+        let o = std::sync::Arc::new(super::Ouverture::<u32>::nouvelle());
+        let autre = o.clone();
+        let fil = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(80));
+            autre.fournir(Ok(7));
+        });
+        assert_eq!(*o.attendre(std::time::Duration::from_secs(5)).unwrap(), 7);
+        fil.join().unwrap();
+    }
+
+    #[test]
+    fn une_ouverture_trop_lente_ou_en_echec_donne_un_message_clair() {
+        let o = super::Ouverture::<u32>::nouvelle();
+        let debut = std::time::Instant::now();
+        let e = o.attendre(std::time::Duration::from_millis(50)).unwrap_err();
+        assert!(e.starts_with("la base n'a pas pu s'ouvrir"), "{e}");
+        assert!(debut.elapsed() < std::time::Duration::from_secs(2), "l'attente est bornée");
+        // La base arrive plus tard : un nouvel essai la trouve.
+        o.fournir(Ok(1));
+        assert!(o.attendre(std::time::Duration::from_millis(50)).is_ok());
+        let echec = super::Ouverture::<u32>::nouvelle();
+        echec.fournir(Err("lecture du trousseau : refusée".into()));
+        assert_eq!(echec.attendre(std::time::Duration::from_secs(5)).unwrap_err(), "la base n'a pas pu s'ouvrir : lecture du trousseau : refusée");
+        // « Réessayer » : une seule relance, puis la nouvelle ouverture est servie.
+        assert!(echec.reprendre());
+        assert!(!echec.reprendre());
+        echec.fournir(Ok(2));
+        assert_eq!(*echec.attendre(std::time::Duration::from_millis(50)).unwrap(), 2);
+        assert!(!echec.reprendre());
+    }
+
     use super::*;
     use std::fs;
 

@@ -32,16 +32,23 @@
   --c-band: #F7D774; --c-on-band: #222222; --c-shadow: #2A2A2A; --outline: 2.5px; --offset: 3.5px; --radius: 14px;
   --stat-blue-bg: #9ADAF2; --stat-violet-bg: #C9B9F2; --stat-green-bg: #ABE5AB; --stat-yellow-bg: #F7D774;
   --stat-ink: #222222; --stat-muted: #3C3C3C; --stat-blue-num: #222222; --stat-violet-num: #222222; --stat-green-num: #222222;
+  --zone-0: var(--c-lilac); --zone-1: var(--c-sky); --zone-2: var(--c-mint); --zone-3: var(--c-orange); --zone-4: var(--c-pink);
   --bar: #9ADAF2; --bar-cur: #F7D774; --cat-interval: #F5A9C0; --cat-long: #9ADAF2; --cat-easy: #ABE5AB; --cat-competition: #F7D774; --cat-threshold: #F3B672; --cat-other: #C9B9F2;
 }
+
+/* Zones de charge : les couleurs du téléphone (zoneFill) ; pastels en Néo, couleurs de sens en Foulée. */
+:root[data-theme^="foulee"] { --zone-0: var(--c-muted); --zone-1: var(--c-accent); --zone-2: var(--c-good); --zone-3: var(--c-warn); --zone-4: var(--c-bad); }
 
 @layer base {
 html, body, #root { height: 100%; }
 body { margin: 0; background: var(--c-page); color: var(--c-ink); font-family: system-ui, "Segoe UI", Roboto, sans-serif; line-height: 1.4; }
 button { font: inherit; color: inherit; cursor: pointer; }
-/* Les lignes de séance sont des liens : par défaut un glisser de souris dessus déplace le lien au lieu de sélectionner son texte. */
 a, img { -webkit-user-drag: none; user-drag: none; }
-body { -webkit-user-select: text; user-select: text; }
+/* On ne sélectionne que ce qu'on copie ailleurs (.selectionnable, messages d'erreur) ; les champs restent saisissables (WebKit les bloque sinon). */
+body { -webkit-user-select: none; user-select: none; cursor: default; }
+input, textarea, [contenteditable], .selectionnable, [role="alert"] { -webkit-user-select: text; user-select: text; }
+.selectionnable, [role="alert"] { cursor: text; }
+[role="alert"] button { cursor: pointer; }
 
 /* Focus : contour bleu du thème (la couleur d'accent), seulement au clavier ; dans un champ de saisie, il remplace le trait du champ
    (demande d'Eloi : aucune bordure de focus sur les champs de saisie, le curseur suffit). `data-input` est posé par main.tsx. */
@@ -85,8 +92,8 @@ input:focus-visible, textarea:focus-visible, html[data-input="keyboard"] input:f
 .role { display: inline-block; border: 2px solid var(--c-line); border-radius: 999px; padding: 0 10px; font-weight: 800; font-size: 0.8125rem; color: var(--c-fill-ink); }
 .role-WORK { background: var(--c-pink); } .role-RECOVERY { background: var(--c-mint); } .role-OTHER, .role-WARMUP, .role-COOLDOWN { background: var(--c-track); color: var(--c-ink); }
 
-details.card > summary { list-style: none; display: flex; justify-content: space-between; align-items: center; cursor: pointer; font-weight: 900; text-transform: uppercase; font-size: 0.875rem; }
-details.card > summary::-webkit-details-marker { display: none; }
+details > summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; cursor: pointer; font-weight: 900; text-transform: uppercase; font-size: 0.875rem; }
+details > summary::-webkit-details-marker { display: none; }
 }
 
 /* Flèche des blocs dépliables : se retourne à l'ouverture */

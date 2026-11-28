@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { computeProfile, WEAK_BELOW, type Dimension } from "@foulee/core";
 import { useData } from "../DataProvider";
-import { Chevron } from "./Chevron";
+import { Depliable } from "./Depliable";
 import { Modal } from "./Modal";
 
 /** Ton profil : une phrase, cinq barres notées sur 100 (la plus basse en rose si elle est vraiment basse), le détail au clic, les observations repliées. */
@@ -30,11 +30,10 @@ export function ProfilCoureur() {
         ))}
       </ul>
       {profil.findings.length > 0 ? (
-        <details className="mt-3">
-          <summary className="flex cursor-pointer items-center justify-between text-sm font-black uppercase">Observations<Chevron /></summary>
+        <Depliable titre="Observations" carte={false} className="mt-3">
           {points.length > 0 ? <><h3 className="mb-1 mt-3 text-[13px] font-black uppercase">Points forts</h3><ul className="m-0 grid gap-1.5 pl-5">{points.map((f) => <li key={f.title}><b>{f.title}.</b> {f.text}</li>)}</ul></> : null}
           {surveiller.length > 0 ? <><h3 className="mb-1 mt-3 text-[13px] font-black uppercase">À surveiller</h3><ul className="m-0 grid gap-1.5 pl-5">{surveiller.map((f) => <li key={f.title}><b>{f.title}.</b> {f.text}</li>)}</ul></> : null}
-        </details>
+        </Depliable>
       ) : null}
       {ouvert ? (
         <Modal title={ouvert.label} subtitle={`${ouvert.score} sur 100`} onClose={() => setOuvert(null)}>

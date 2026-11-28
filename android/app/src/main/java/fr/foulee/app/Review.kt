@@ -69,6 +69,10 @@ object Review {
     private val raceDistances = listOf(RaceDistance(5000.0, "5 km"), RaceDistance(10_000.0, "10 km"), RaceDistance(15_000.0, "15 km"), RaceDistance(21_097.0, "semi-marathon"), RaceDistance(42_195.0, "marathon"))
     private const val DISTANCE_TOLERANCE = 0.03
     private const val REVIEW_SCORE = 2.5
+    // "Spé 5 km", "Spé cross / 5 km": the race a session prepares, not a race
+    private val prepared = Regex("\\bsp[eé]\\s+(?:(?:cross|semi|marathon|\\d+ ?km)(?:\\s*/\\s*)?)+", RegexOption.IGNORE_CASE)
+    private val defaultName = Regex("course à pied", RegexOption.IGNORE_CASE)
+    private fun hasRaceWords(text: String) = raceWords.containsMatchIn(text.replace(defaultName, "").replace(prepared, ""))
     private val raceWords = Regex("\\b(semi|marathon|trail|cross|corrida|foul[ée]es?|course de|10 ?km|5 ?km|race|comp[ée]t\\w*|chrono|run \\d+)\\b", RegexOption.IGNORE_CASE)
 
     // Average HR of a race, as a share of max HR: lower over a marathon than over a 5 km
@@ -80,6 +84,8 @@ object Review {
         val items = mutableListOf<ReviewItem>()
         for (a in runs) {
             if (a.manualCategory != null || a.distance == null || a.averageSpeed == null) continue
+            // A session (intervals, hills, read from the laps or from the Strava title) is not proposed as a race, unless he labelled it so
+            if (a.intervalTitle != null && a.strava?.hasLabel("Race") != true) continue
             val d = a.distance
             val reasons = mutableListOf<String>()
             var score = 0.0
@@ -103,7 +109,7 @@ object Review {
                 }
             }
             // Garmin's default names ("Paris Course à pied") say nothing: only words typical of a race count
-            if (raceWords.containsMatchIn(a.name.replace(Regex("course à pied", RegexOption.IGNORE_CASE), ""))) {
+            if (hasRaceWords(a.name)) {
                 score += 1.5
                 reasons += "Nom : « ${a.name} »"
             }
@@ -113,8 +119,7 @@ object Review {
                     score += 2.5
                     reasons += "Label Strava : Course"
                 }
-                val words = (s.name + " " + s.description).replace(Regex("course à pied", RegexOption.IGNORE_CASE), "")
-                if (raceWords.containsMatchIn(words) && !raceWords.containsMatchIn(a.name.replace(Regex("course à pied", RegexOption.IGNORE_CASE), ""))) {
+                if (hasRaceWords(s.name + " " + s.description) && !hasRaceWords(a.name)) {
                     score += 1.5
                     reasons += "Strava : « ${s.name} »"
                 }

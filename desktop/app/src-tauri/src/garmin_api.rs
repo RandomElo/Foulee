@@ -16,18 +16,24 @@ const UA_APP: &str = "com.garmin.android.apps.connectmobile";
 const UA_WEB: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 const AUDIENCE: &str = "GARMIN_CONNECT_MOBILE_ANDROID_DI";
 
-/// Les trois hôtes utilisés (remplaçables pour les tests, qui parlent à un faux serveur local).
+/// Taille maximale de la photo de profil.
+pub const PHOTO_MAX: u64 = 300 * 1024;
+
+/// Les hôtes utilisés (remplaçables pour les tests, qui parlent à un faux serveur local).
 #[derive(Clone, Debug)]
 pub struct Hotes {
     pub sso: String,
     pub api: String,
     /// Fichier public qui donne la clé et le secret « consommateur » OAuth1 de l'appli mobile de Garmin.
     pub consommateur: String,
+    /// Débuts d'adresse (hôte compris) d'où la photo de profil peut venir : liste fermée.
+    pub photos: Vec<String>,
 }
 
 impl Hotes {
     pub fn reels() -> Self {
-        Hotes { sso: "https://sso.garmin.com".into(), api: "https://connectapi.garmin.com".into(), consommateur: "https://thegarth.s3.amazonaws.com/oauth_consumer.json".into() }
+        Hotes { sso: "https://sso.garmin.com".into(), api: "https://connectapi.garmin.com".into(), consommateur: "https://thegarth.s3.amazonaws.com/oauth_consumer.json".into(),
+            photos: ["https://s3.amazonaws.com/garmin-connect-prod/", "https://garmin-connect-prod.s3.amazonaws.com/", "https://connect.garmin.com/", "https://static.garmincdn.com/"].map(String::from).to_vec() }
     }
 }
 
@@ -173,6 +179,32 @@ impl Client {
     pub fn nouveau(hotes: Hotes, jetons: Option<Jetons>) -> Result<Self, ErreurGarmin> {
         let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).timeout_global(Some(Duration::from_secs(30))).build().into();
         Ok(Client { agent, hotes, consommateur: None, jetons, acces: None, methode_mfa: "email".into(), attente: Duration::from_secs(2) })
+    }
+
+    /// La photo de profil en `data:`, ou rien : adresse hors de la liste, redirection, image trop grosse ou qui n'est ni un JPEG ni un PNG.
+    /// Aucun jeton n'est envoyé : l'adresse est publique.
+    pub fn photo(&self, url: &str) -> Option<String> {
+        if !self.hotes.photos.iter().any(|p| url.starts_with(p.as_str())) || url.contains("..") || url.to_ascii_lowercase().contains("%2e") {
+            return None;
+        }
+        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).max_redirects_will_error(false).timeout_global(Some(Duration::from_secs(15))).build().into();
+        let mut reponse = agent.get(url).header("User-Agent", UA_APP).call().ok()?;
+        if reponse.status().as_u16() != 200 {
+            return None;
+        }
+        let octets = reponse.body_mut().with_config().limit(PHOTO_MAX + 1).read_to_vec().ok()?;
+        if octets.len() as u64 > PHOTO_MAX {
+            return None;
+        }
+        // Le type se lit dans les premiers octets, pas dans ce qu'annonce le serveur.
+        let type_ = if octets.starts_with(&[0xFF, 0xD8, 0xFF]) {
+            "image/jpeg"
+        } else if octets.starts_with(b"\x89PNG\r\n\x1a\n") {
+            "image/png"
+        } else {
+            return None;
+        };
+        Some(format!("data:{type_};base64,{}", base64::engine::general_purpose::STANDARD.encode(&octets)))
     }
 
     pub fn jetons(&self) -> Option<&Jetons> {
@@ -404,6 +436,13 @@ pub(crate) mod faux {
             }
             return corps_json(json!({ "activityId": id, "lapDTOs": [ { "distance": 1000.0, "duration": 300.0, "averageSpeed": 3.3, "averageHR": 150.0, "maxHR": 160.0, "elevationGain": 2.0, "intensityType": "ACTIVE", "wktStepIndex": 1 }, { "distance": 200.0, "duration": 90.0, "intensityType": "RECOVERY" } ] }));
         }
+        if let Some(id) = chemin.strip_prefix("/activity-service/activity/").and_then(|r| r.strip_suffix("/details")) {
+            return match id {
+                "101" => corps_json(json!({ "geoPolylineDTO": { "polyline": [ { "lat": 48.8566123, "lon": 2.3522219 }, { "lat": null, "lon": 2.0 }, { "lat": 48.857, "lon": 2.353 } ] } })),
+                "105" => (500, String::new()),
+                _ => corps_json(json!({ "activityId": id })),
+            };
+        }
         if chemin.starts_with("/usersummary-service/usersummary/daily/abc-123") {
             return corps_json(json!({ "restingHeartRate": 41, "averageStressLevel": -1, "bodyBatteryHighestValue": 90, "totalSteps": 9000 }));
         }
@@ -473,6 +512,24 @@ pub(crate) mod faux {
         }
     }
 
+    /// Les « images » du faux serveur, sous /photos/ (et une hors de ce dossier, pour la redirection et la liste des adresses).
+    fn photo(chemin: &str) -> Option<(u16, Vec<u8>)> {
+        let png = |taille: usize| {
+            let mut o = b"\x89PNG\r\n\x1a\n".to_vec();
+            o.resize(taille, 0);
+            o
+        };
+        match chemin {
+            "/photos/moi.png" | "/ailleurs/moi.png" => Some((200, png(64))),
+            "/photos/moi.jpg" => Some((200, vec![0xFF, 0xD8, 0xFF, 0xE0, 0])),
+            "/photos/limite.png" => Some((200, png(PHOTO_MAX as usize))),
+            "/photos/grosse.png" => Some((200, png(PHOTO_MAX as usize + 1))),
+            "/photos/page.html" => Some((200, b"<html>non</html>".to_vec())),
+            "/photos/redirige.png" => Some((302, Vec::new())),
+            _ => None,
+        }
+    }
+
     pub fn lancer(mode: Mode) -> (Hotes, Arc<Compteurs>) {
         let ecoute = TcpListener::bind("127.0.0.1:0").unwrap();
         let origine = format!("http://127.0.0.1:{}", ecoute.local_addr().unwrap().port());
@@ -510,6 +567,11 @@ pub(crate) mod faux {
                     }
                     let corps = String::from_utf8_lossy(&tampon[(fin_entetes + 4).min(tampon.len())..]).to_string();
                     let (chemin, requete) = cible.split_once('?').unwrap_or((cible.as_str(), ""));
+                    if let Some((code, octets)) = photo(chemin) {
+                        let _ = flux.write_all(format!("HTTP/1.1 {code} X\r\nContent-Type: image/png\r\nLocation: /ailleurs/moi.png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", octets.len()).as_bytes());
+                        let _ = flux.write_all(&octets);
+                        return;
+                    }
                     let (code, texte, supplementaires) = repondre(mode, &c, &methode, chemin, requete, &entetes, &corps);
                     let mut reponse = format!("HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n", texte.len());
                     for (k, v) in supplementaires {
@@ -521,7 +583,7 @@ pub(crate) mod faux {
                 });
             }
         });
-        (Hotes { sso: origine.clone(), api: origine.clone(), consommateur: format!("{origine}/oauth_consumer.json") }, compteurs)
+        (Hotes { sso: origine.clone(), api: origine.clone(), consommateur: format!("{origine}/oauth_consumer.json"), photos: vec![format!("{origine}/photos/")] }, compteurs)
     }
 }
 
@@ -545,6 +607,25 @@ mod tests {
         assert!(en_tete.starts_with("OAuth "));
         assert!(en_tete.contains("oauth_signature=\"tR3%2BTy81lMeYAr%2FFid0kMTYa%2FWM%3D\""), "{en_tete}");
         assert!(en_tete.contains("oauth_consumer_key=\"dpf43f3p2l4k3l03\"") && en_tete.contains("oauth_token=\"nnch734d00sl2jdk\""));
+    }
+
+    #[test]
+    fn la_photo_de_profil_est_lue_et_les_trois_refus_sont_silencieux() {
+        let (hotes, _) = lancer(Mode::Normal);
+        let origine = hotes.api.clone();
+        let c = Client::nouveau(hotes, None).unwrap();
+        assert!(c.photo(&format!("{origine}/photos/moi.png")).unwrap().starts_with("data:image/png;base64,iVBORw0KGgo"));
+        assert!(c.photo(&format!("{origine}/photos/moi.jpg")).unwrap().starts_with("data:image/jpeg;base64,"));
+        assert!(c.photo(&format!("{origine}/photos/limite.png")).is_some(), "300 Ko juste : acceptée");
+        assert_eq!(c.photo(&format!("{origine}/photos/grosse.png")), None, "trop grosse");
+        assert_eq!(c.photo(&format!("{origine}/photos/page.html")), None, "ni JPEG ni PNG, même annoncée image/png");
+        assert_eq!(c.photo(&format!("{origine}/ailleurs/moi.png")), None, "adresse hors de la liste");
+        assert_eq!(c.photo(&format!("{origine}/photos/../ailleurs/moi.png")), None);
+        assert_eq!(c.photo(&format!("{origine}/photos/redirige.png")), None, "pas de redirection suivie");
+        let reel = Client::nouveau(Hotes::reels(), None).unwrap();
+        for url in ["http://s3.amazonaws.com/garmin-connect-prod/a.png", "https://s3.amazonaws.com/autre-seau/a.png", "https://connect.garmin.com.exemple.test/a.png", "https://exemple.test/a.png"] {
+            assert_eq!(reel.photo(url), None, "{url}");
+        }
     }
 
     #[test]

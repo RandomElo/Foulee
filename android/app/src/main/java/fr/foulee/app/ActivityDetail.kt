@@ -649,11 +649,15 @@ fun ActivityDetailScreen(state: AppState, snap: Snapshot, opened: ActivityRow, o
     val analysis = snap.analysis
     val intervals = remember(detail, a.recoveryModes) { detail?.laps?.let { Intervals.analyze(it, a.recoveryModes) } }
     // Analysis of an interval session: only needs the laps, the curve adds the heart-rate recovery
+    // Set once the analysis was looked for: a session known by its title alone (Strava, hills) has none
+    var analysisDone by remember(a.id) { mutableStateOf(false) }
     val sessionAnalysis by produceState<SessionAnalysis?>(null, a.id, detail, snap) {
         value = withContext(Dispatchers.IO) {
             val laps = detail?.laps ?: state.db.lapsOf(listOf(a.id))[a.id]
             if (laps == null || a.intervalTitle == null) null else snap.history.analyze(a.id, detail?.samples ?: emptyList(), laps)
         }
+        // Unconditional: this block does not restart when `checked` flips, and the loading line already waits for it
+        analysisDone = true
     }
     val remark = remember(sessionAnalysis) { SessionRemark.of(sessionAnalysis) }
     // On a Sunday run: the review of the week, also written in the Strava description
@@ -697,6 +701,8 @@ fun ActivityDetailScreen(state: AppState, snap: Snapshot, opened: ActivityRow, o
             if (pal.neo) Text(Categories.label(a.category).uppercase(), Modifier.clip(RoundedCornerShape(50)).background(categoryColor(pal, a.category)).border(2.dp, pal.border, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp), color = pal.ink, fontSize = 12.sp, fontWeight = FontWeight.Black)
             else Text(Fmt.typeLabel(a.type), color = pal.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             Text(a.title, Modifier.padding(top = if (pal.neo) 6.dp else 0.dp), fontSize = if (pal.neo) 26.sp else 24.sp, fontWeight = if (pal.neo) FontWeight.Black else FontWeight.SemiBold, color = pal.text, lineHeight = 30.sp)
+            if (checked && intervals == null && a.intervalTitle != null && a.intervalTitle == a.strava?.let { s -> StravaTitle.parse(s.name, s.description, s.labels)?.let { StravaTitle.render(it) } })
+                Muted("d'après ton titre Strava", Modifier.padding(top = 4.dp), size = 13)
             Muted("${Fmt.longDate(LocalDate.parse(a.startLocal.take(10))).lowercase()} à ${a.startLocal.drop(11).take(5)}", Modifier.padding(top = 4.dp), size = 14)
             Box(Modifier.padding(top = 10.dp)) { CategoryPicker(state, a) }
             remark?.let { SessionRemarkLine(it, Modifier.padding(top = 12.dp)) }
@@ -740,7 +746,7 @@ fun ActivityDetailScreen(state: AppState, snap: Snapshot, opened: ActivityRow, o
         }
 
         // Nothing else shows for a moment while the curves and the analysis load from the base
-        if (!checked || (a.intervalTitle != null && sessionAnalysis == null)) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        if (!checked || (a.intervalTitle != null && !analysisDone)) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             Muted("Chargement…", Modifier.padding(start = 10.dp), size = 14)
         }

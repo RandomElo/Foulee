@@ -9,7 +9,8 @@ use crate::garmin_api::{Client, ErreurGarmin};
 use crate::nolio::{decaler, jour_de};
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
-use std::sync::atomic::{AtomicBool, Ordering};
+use crate::annulation::Annule;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 const PAR_PAGE: u32 = 100;
@@ -241,6 +242,97 @@ pub fn enregistrer_prenom(conn: &Connection, nom_complet: &str) -> Result<(), St
     Ok(())
 }
 
+/// La photo de profil, rangée en `data:` dans les réglages et retéléchargée seulement quand son adresse change. Un refus laisse l'initiale
+/// (et efface une ancienne photo : elle n'est plus celle du compte) ; une panne passagère sera retentée à la lecture suivante.
+fn lire_photo(client: &Client, profil: &Value, avec_base: &mut impl FnMut(&mut dyn FnMut(&Connection) -> Result<(), String>) -> Result<(), String>) -> Result<(), String> {
+    let url = profil["profileImageUrlMedium"].as_str().unwrap_or("");
+    let mut deja = false;
+    avec_base(&mut |c| {
+        deja = c.query_row("SELECT 1 FROM reglages u, reglages p WHERE u.cle = 'photo_url' AND u.valeur = ?1 AND p.cle = 'photo'", [url], |_| Ok(())).is_ok();
+        if !deja {
+            c.execute("DELETE FROM reglages WHERE cle = 'photo' AND NOT EXISTS (SELECT 1 FROM reglages WHERE cle = 'photo_url' AND valeur = ?1)", [url]).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })?;
+    if deja {
+        return Ok(());
+    }
+    let Some(photo) = client.photo(url) else { return Ok(()) };
+    avec_base(&mut |c| {
+        for (cle, valeur) in [("photo", photo.as_str()), ("photo_url", url)] {
+            c.execute("INSERT INTO reglages (cle, valeur) VALUES (?1, ?2) ON CONFLICT (cle) DO UPDATE SET valeur = excluded.valeur", [cle, valeur]).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })
+}
+
+pub fn effacer_photo(conn: &Connection) -> Result<(), String> {
+    conn.execute("DELETE FROM reglages WHERE cle IN ('photo', 'photo_url')", []).map(|_| ()).map_err(|e| e.to_string())
+}
+
+// ---------- Parcours GPS ----------
+
+/// Points (latitude, longitude) d'un parcours.
+pub type Points = Vec<[f64; 2]>;
+
+/// Les points des détails d'une activité (« geoPolylineDTO », comme Sync.kt), arrondis au mètre ; les points sans position sont écartés.
+fn points_depuis(v: &Value) -> Points {
+    let arrondi = |x: f64| (x * 100_000.0).round() / 100_000.0;
+    v["geoPolylineDTO"]["polyline"].as_array().map(|l| l.iter().filter_map(|p| Some([arrondi(nombre(&p["lat"]).filter(|x| x.abs() <= 90.0)?), arrondi(nombre(&p["lon"]).filter(|x| x.abs() <= 180.0)?)])).collect()).unwrap_or_default()
+}
+
+/// Donne le parcours de chaque activité demandée : ceux de la base tout de suite, puis ceux qui manquent, lus sur Garmin et gardés (vides compris,
+/// pour ne pas les redemander). Sans connexion (`client` absent), seulement la base. Trois échecs de suite arrêtent la lecture.
+pub fn parcours(
+    client: Option<&mut Client>,
+    ids: &[i64],
+    pause: Duration,
+    annule: &dyn Fn() -> bool,
+    mut avec_base: impl FnMut(&mut dyn FnMut(&Connection) -> Result<(), String>) -> Result<(), String>,
+    mut donner: impl FnMut(i64, Points),
+) -> Result<(), String> {
+    let mut manquants: Vec<(i64, i64)> = Vec::new();
+    for &id in ids {
+        let mut connu: Option<String> = None;
+        let mut garmin: Option<String> = None;
+        avec_base(&mut |c| {
+            connu = c.query_row("SELECT points FROM traces WHERE activity_id = ?1", [id], |r| r.get(0)).ok();
+            garmin = c.query_row("SELECT external_id FROM activities WHERE id = ?1 AND source = 'garmin'", [id], |r| r.get(0)).ok();
+            Ok(())
+        })?;
+        match (connu, garmin.and_then(|g| g.parse::<i64>().ok())) {
+            (Some(texte), _) => donner(id, serde_json::from_str(&texte).unwrap_or_default()),
+            (None, Some(g)) => manquants.push((id, g)),
+            (None, None) => donner(id, Vec::new()),
+        }
+    }
+    let Some(client) = client else { return Ok(()) };
+    let mut echecs = 0;
+    for (id, garmin_id) in manquants {
+        if annule() {
+            break;
+        }
+        match client.get(&format!("/activity-service/activity/{garmin_id}/details?maxChartSize=100&maxPolylineSize=500")) {
+            Ok(v) => {
+                echecs = 0;
+                let points = points_depuis(&v);
+                let texte = serde_json::to_string(&points).map_err(|e| e.to_string())?;
+                avec_base(&mut |c| c.execute("INSERT OR REPLACE INTO traces (activity_id, points) VALUES (?1, ?2)", params![id, texte]).map(|_| ()).map_err(|e| e.to_string()))?;
+                donner(id, points);
+            }
+            Err(ErreurGarmin::Auth(m)) => return Err(m),
+            Err(e) => {
+                echecs += 1;
+                if echecs >= 3 {
+                    return Err(e.to_string());
+                }
+            }
+        }
+        std::thread::sleep(pause);
+    }
+    Ok(())
+}
+
 // ---------- Lecture de l'API ----------
 
 /// Une activité de la liste de Garmin vers la forme lue par `activite_depuis`.
@@ -292,7 +384,7 @@ pub fn synchroniser(
     client: &mut Client,
     complet: bool,
     pause: Duration,
-    annule: &AtomicBool,
+    annule: &dyn Annule,
     mut avec_base: impl FnMut(&mut dyn FnMut(&Connection) -> Result<(), String>) -> Result<(), String>,
     mut progression: impl FnMut(&str, usize, usize),
 ) -> Result<Bilan, String> {
@@ -305,6 +397,7 @@ pub fn synchroniser(
     if let Some(nom_complet) = profil["fullName"].as_str() {
         avec_base(&mut |c| enregistrer_prenom(c, nom_complet))?;
     }
+    lire_photo(client, &profil, &mut avec_base)?;
 
     // Activités
     let voulu = if complet { facultatif(client, "/activitylist-service/activities/count")?["totalCount"].as_i64().unwrap_or(0).clamp(1, MAX_ACTIVITES) } else { 20 };
@@ -389,6 +482,7 @@ pub fn synchroniser(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::AtomicBool;
     use serde_json::json;
 
     fn base() -> Connection {
@@ -438,6 +532,60 @@ mod tests {
         enregistrer_activites(&c, &[b]).unwrap();
         assert_eq!(ligne(&c).0, Some(11.0));
         assert_eq!(ligne(&c).3.as_deref(), Some("easy"));
+    }
+
+    #[test]
+    fn la_photo_est_gardee_tant_que_son_adresse_ne_change_pas() {
+        let c = base();
+        let (hotes, _) = crate::garmin_api::faux::lancer(Mode::Normal);
+        let origine = hotes.api.clone();
+        let client = Client::nouveau(hotes, None).unwrap();
+        let lire = |chemin: &str| lire_photo(&client, &json!({ "profileImageUrlMedium": format!("{origine}{chemin}") }), &mut |f| f(&c)).unwrap();
+        let photo = || c.query_row("SELECT valeur FROM reglages WHERE cle = 'photo'", [], |r| r.get::<_, String>(0)).ok();
+        lire("/photos/moi.png");
+        assert!(photo().unwrap().starts_with("data:image/png;base64,"));
+        // Même adresse : pas de nouveau téléchargement, la valeur rangée reste.
+        c.execute("UPDATE reglages SET valeur = 'data:gardee' WHERE cle = 'photo'", []).unwrap();
+        lire("/photos/moi.png");
+        assert_eq!(photo().as_deref(), Some("data:gardee"));
+        lire("/photos/moi.jpg");
+        assert!(photo().unwrap().starts_with("data:image/jpeg;base64,"));
+        // Une photo refusée efface l'ancienne : l'initiale revient.
+        lire("/photos/grosse.png");
+        assert_eq!(photo(), None);
+        lire("/photos/moi.png");
+        effacer_photo(&c).unwrap();
+        assert_eq!(photo(), None);
+        // Profil sans photo : rien à faire, pas d'erreur.
+        lire_photo(&client, &json!({}), &mut |f| f(&c)).unwrap();
+        assert_eq!(photo(), None);
+    }
+
+    #[test]
+    fn les_parcours_manquants_sont_lus_une_fois_et_gardes_meme_vides() {
+        let c = base();
+        let acts: Vec<Activite> = [101, 102, 105].iter().map(|i| activite_depuis(&act(*i, "2026-11-12 07:00:00", "running", 10000.0)).unwrap()).collect();
+        enregistrer_activites(&c, &acts).unwrap();
+        let id = |g: i64| c.query_row("SELECT id FROM activities WHERE external_id = ?1", [g.to_string()], |r| r.get::<_, i64>(0)).unwrap();
+        let ids = [id(101), id(102), id(105), 999];
+        let lire = |client: Option<&mut Client>, annule: bool| {
+            let mut recus = Vec::new();
+            parcours(client, &ids, Duration::ZERO, &|| annule, |f| f(&c), |i, p| recus.push((i, p))).unwrap();
+            recus
+        };
+        // Sans connexion : seulement ce que la base sait (rien, sauf l'activité inconnue).
+        assert_eq!(lire(None, false), vec![(999, vec![])]);
+        let mut client = client_connecte(Mode::Normal);
+        client.attente = Duration::from_millis(1);
+        assert_eq!(lire(Some(&mut client), true), vec![(999, vec![])], "annulé : rien n'est demandé");
+        // 101 a un tracé (un point illisible écarté), 102 n'a pas de GPS, 105 échoue : il sera redemandé.
+        let recus = lire(Some(&mut client), false);
+        assert_eq!(recus, vec![(999, vec![]), (id(101), vec![[48.85661, 2.35222], [48.857, 2.353]]), (id(102), vec![])]);
+        let gardes: i64 = c.query_row("SELECT count(*) FROM traces", [], |r| r.get(0)).unwrap();
+        assert_eq!(gardes, 2);
+        // Deuxième passage sans connexion : la base suffit.
+        assert_eq!(lire(None, false).len(), 3);
+        c.execute("DELETE FROM activities", []).unwrap();
     }
 
     #[test]

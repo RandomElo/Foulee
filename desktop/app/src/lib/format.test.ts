@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fmtClock, fmtDayLong, fmtDayShort, fmtKm, fmtLong, fmtMeters, fmtPace, fmtTime, fmtKmOuHeure, fmtWeekday1, texteErreur } from "./format";
+import { fmtClock, fmtDayLong, fmtDayShort, fmtKm, fmtLong, fmtMeters, fmtPace, fmtTime, fmtKmOuHeure, fmtWeekday1, texteErreur, fmtSemaine } from "./format";
 
 const NB = " ";
 
@@ -48,5 +48,12 @@ describe("fmtKmOuHeure", () => {
     expect(fmtKmOuHeure(0, "2026-11-11T18:00:00")).toBe(`18${NB}h${NB}00`);
     expect(fmtKmOuHeure(null, "2026-11-11T07:05:00")).toBe(`7${NB}h${NB}05`);
     expect(fmtKmOuHeure(49, "2026-11-11T18:30:00")).toBe(`18${NB}h${NB}30`);
+  });
+});
+
+describe("titre d'une semaine", () => {
+  it("ses bornes, sur un ou deux mois", () => {
+    expect(fmtSemaine("2026-11-16")).toBe("Semaine du 16 au 22 nov");
+    expect(fmtSemaine("2026-11-30")).toBe("Semaine du 30 nov au 6 déc");
   });
 });

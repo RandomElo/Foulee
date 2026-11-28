@@ -32,6 +32,18 @@ describe("sorties à classer", () => {
   });
 });
 
+describe("séances", () => {
+  const spe = { name: "Spé cross / 5 km - belle matinée", description: "", labels: [] };
+  const a = run(5, "2026-11-28 11:05:00", 5000, 4.4, { averageHr: 180 });
+  it("un fractionné n'est pas proposé comme course, sauf label Race", () => {
+    expect(reviewList([{ ...a, intervalTitle: "4 × 1000 m" }], 190)).toEqual([]);
+    expect(reviewList([{ ...a, intervalTitle: "4 × 1000 m" }], 190, () => ({ ...spe, labels: ["Race"] }))).toHaveLength(1);
+  });
+  it("« Spé cross / 5 km » ne compte pas comme mot de course", () => {
+    expect(reviewList([a], 190, () => spe)[0]?.reasons.some((r) => r.startsWith("Strava"))).toBe(false);
+  });
+});
+
 describe("Training Effect", () => {
   it("un Training Effect aérobie très élevé sur une sortie sans fractionné ajoute une raison", () => {
     const a = run(7, "2026-11-10 19:00:00", 15000, 3.7, { averageHr: 183, aerobicTe: 4.5, name: "Semi de test" });

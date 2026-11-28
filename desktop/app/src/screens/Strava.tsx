@@ -1,33 +1,31 @@
 import { useCallback, useEffect, useState } from "react";
-import { useData } from "../DataProvider";
 import { SourceLigne } from "../components/SourceLigne";
 import { texteErreur } from "../lib/format";
 import { phraseAttente, useNavigateurPris } from "../lib/navigateurAttente";
-import { resumeBilanStrava, strava, type EtatStrava } from "../strava";
+import { strava, type EtatStrava } from "../strava";
+import { useSynchro } from "../lib/useSynchro";
+import { enCoursDe, synchro } from "../synchro";
 
 const champ = "w-full rounded-[10px] border-[length:var(--outline)] border-line bg-card px-3 py-2 text-ink";
 const jour = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
 
 /** Strava, lu par le navigateur de l'appli : e-mail puis code reçu par e-mail (la connexion Google est refusée par Google dans un navigateur piloté). Lecture seule ; la première lecture est complète (une page toutes les 3 secondes), ensuite seules les pages récentes sont relues. */
 export function Strava() {
-  const { reload } = useData();
   const attente = phraseAttente(useNavigateurPris(), "Strava");
   const [etat, setEtat] = useState<EtatStrava | null>(null);
-  const [occupe, setOccupe] = useState<"connexion" | "lecture" | null>(null);
-  const [progres, setProgres] = useState<{ page: number; pages: number } | null>(null);
+  const [connexion, setConnexion] = useState(false);
+  const progres = useSynchro().strava;
+  const lecture = enCoursDe(progres);
+  const occupe = connexion ? "connexion" : lecture ? "lecture" : null;
+  const setOccupe = (v: "connexion" | null) => setConnexion(v === "connexion");
   const [formulaire, setFormulaire] = useState<"email" | "code" | null>(null);
   const [saisie, setSaisie] = useState({ email: "", code: "" });
   const [message, setMessage] = useState<{ ok: boolean; texte: string } | null>(null);
 
   const charger = useCallback(() => { strava.etat().then(setEtat).catch(() => setEtat({ total: 0, dernier: null })); }, []);
-  useEffect(charger, [charger]);
+  useEffect(charger, [charger, progres.phase]);
 
-  const lire = async (complet: boolean) => {
-    setOccupe("lecture"); setMessage(null); setProgres({ page: 0, pages: 0 });
-    try { setMessage({ ok: true, texte: resumeBilanStrava(await strava.synchroniser(complet, (page, pages) => setProgres({ page, pages }))) }); }
-    catch (e) { setMessage({ ok: false, texte: texteErreur(e) }); }
-    finally { setOccupe(null); setProgres(null); charger(); void reload(); }
-  };
+  const lire = async (complet: boolean) => { setMessage(null); await synchro.lancer("strava", { complet }); };
   /** Strava refuse les connexions Google depuis un navigateur piloté : l'e-mail, puis le code à usage unique que Strava envoie par e-mail. */
   const apres = async () => { setFormulaire(null); setSaisie({ email: "", code: "" }); setOccupe(null); await lire((etat?.total ?? 0) === 0); };
   const envoyerEmail = async () => {
@@ -44,8 +42,9 @@ export function Strava() {
   };
   const fermer = () => { void strava.abandonner(); setFormulaire(null); setMessage(null); };
 
-  const pct = progres && progres.pages > 0 ? Math.min(100, Math.round((progres.page / progres.pages) * 100)) : 0;
+  const pct = progres.total > 0 ? Math.min(100, Math.round((progres.fait / progres.total) * 100)) : 0;
   const premiere = (etat?.total ?? 0) === 0;
+  const bilan = progres.phase === "repos" || lecture ? null : { ok: progres.phase !== "echec", texte: progres.message };
   const etatTexte = occupe === "connexion" ? (attente ?? "Connexion à Strava… une fenêtre s'ouvre pour que tu voies ; un code va t'arriver par e-mail.")
     : etat === null ? "Recherche…" : etat.total === 0 ? "Rien de lu pour l'instant" : `${etat.total} activités, lues le ${etat.dernier ? jour(etat.dernier) : "–"}`;
   return (
@@ -55,12 +54,12 @@ export function Strava() {
       optionnel
       aide="Récupère le nom, la description et les labels de tes activités Strava, pour les afficher avec chaque séance. Lecture seule : rien n'est écrit sur Strava."
       etat={etatTexte}
-      progression={occupe === "lecture" && progres ? { pct, libelle: "Lecture de Strava", texte: `${progres.pages > 0 ? `Page ${progres.page} sur ${progres.pages}` : (attente ?? "Démarrage…")}${premiere && progres.pages > 20 ? " · première lecture, quelques minutes" : ""}` } : null}
-      message={message}
+      progression={lecture ? { pct, libelle: "Lecture de Strava", texte: `${progres.total > 0 ? `Page ${progres.fait} sur ${progres.total}` : (attente ?? `${progres.etape}…`)}${premiere && progres.total > 20 ? " · première lecture, quelques minutes" : ""}` } : null}
+      message={message ?? bilan}
       actions={<>
         <button className="btn disabled:opacity-50" disabled={occupe !== null} aria-expanded={formulaire !== null} onClick={() => (formulaire ? fermer() : setFormulaire("email"))}>{formulaire ? "Fermer" : "Se connecter"}</button>
         <button className="btn btn-main disabled:opacity-50" disabled={occupe !== null} onClick={() => lire(premiere)}>{occupe === "lecture" ? "Lecture…" : "Synchroniser"}</button>
-        {occupe !== null ? <button className="btn" onClick={() => strava.annuler()}>Annuler</button> : null}
+        {occupe !== null ? <button className="btn" onClick={() => (lecture ? synchro.passer("strava") : void strava.annuler())}>Annuler</button> : null}
       </>}
     />
     {formulaire === "email" ? (

@@ -50,6 +50,19 @@ export function resumeBilan(b: BilanNolio): string {
   return `${base} ${n} fiche${n > 1 ? "s" : ""} illisible${n > 1 ? "s" : ""}, relis plus tard. Première : ${b.erreurs[0]}`;
 }
 
+export const DELAI_ENVOI_RPE = 2 * 60_000;
+const DOUTE = "Si l'envoi était déjà parti, vérifie la séance sur Nolio.";
+
+/** Un envoi vers Nolio qu'on peut passer, avec un délai maximum : dans les deux cas l'annulation est demandée et l'attente s'arrête. */
+export function envoiPassable(envoyer: () => Promise<void>, annuler: () => Promise<void>, delai = DELAI_ENVOI_RPE): { fin: Promise<void>; passer: () => void } {
+  let couper!: (raison: string) => void;
+  const coupure = new Promise<never>((_, ko) => {
+    couper = (raison) => { void annuler().catch(() => undefined); ko(new Error(`${raison} ${DOUTE}`)); };
+  });
+  const minuteur = setTimeout(() => couper("Trop long."), delai);
+  return { fin: Promise.race([envoyer(), coupure]).finally(() => clearTimeout(minuteur)), passer: () => couper("Passé.") };
+}
+
 const CLE_OPTION_RPE = "nolio_ecrire_rpe";
 /** L'envoi du RPE vers Nolio est une option, éteinte par défaut : elle écrit sur le compte Nolio. */
 export const optionRpe = {
