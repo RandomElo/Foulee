@@ -4,7 +4,7 @@
 // Un titre écrit par l'appli (signature à la fin de la description) n'est jamais relu.
 import { dec, NBSP, roundToInt } from "./format";
 import { layout, MAX_RECOVERIES_IN_TITLE, type IntervalAnalysis, type LapInfo, type RepGroup } from "./intervals";
-import { SIGNATURE } from "./stravatext";
+import { APPENDED, SIGNATURE } from "./stravatext";
 
 /** Mètres (« m »), secondes (« s ») ou tours d'un circuit (« t » : « tour », « t. »). */
 export interface Qty { unit: "m" | "s" | "t"; value: number }
@@ -223,7 +223,7 @@ function readSegment(segment: string): { parts: TitlePart[]; recoveries: Qty[]; 
 
 /** Null quand le titre est celui de l'appli, n'est pas une séance, ou ne se lit pas en entier. */
 export function parseStravaTitle(name: string, description: string, labels: string[] = []): ParsedTitle | null {
-  if (description.trim().endsWith(SIGNATURE)) return null;
+  if (description.trim().endsWith(SIGNATURE) && !description.includes(APPENDED)) return null;
   if (labels.some((l) => l.toLowerCase() === "longrun")) return null;
   const segments = segmentsOf(normalize(name));
   for (let index = 0; index < segments.length; index++) {

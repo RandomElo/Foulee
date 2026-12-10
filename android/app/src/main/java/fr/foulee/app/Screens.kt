@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.layout.offset
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Hiking
 import androidx.compose.material.icons.filled.MonitorHeart
@@ -47,6 +50,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -84,11 +89,30 @@ fun Page(content: @Composable () -> Unit) {
     }
     val scroll = rememberScrollState()
     val page = remember { PageScroll(scroll) }
+    RestoreScroll(scroll)
     androidx.compose.runtime.CompositionLocalProvider(LocalPageScroll provides page) {
         Column(
             Modifier.fillMaxSize().androidx_track(page).verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) { content() }
+    }
+}
+
+/**
+ * Back on a page: some cards are loaded off the main thread, so the page is first shorter than it was and the restored position
+ * gets cut. It is applied again once the page is tall enough, unless a finger moved the page meanwhile.
+ */
+@Composable
+private fun RestoreScroll(scroll: androidx.compose.foundation.ScrollState) {
+    // Read during the first composition, before the first measure can cut it
+    val target = remember(scroll) { scroll.value }
+    LaunchedEffect(scroll) {
+        if (target == 0) return@LaunchedEffect
+        val moved = withTimeoutOrNull(5_000) {
+            snapshotFlow { scroll.isScrollInProgress to scroll.maxValue }
+                .first { (moving, max) -> moving || (max != Int.MAX_VALUE && max >= target) }.first
+        }
+        if (moved == false) scroll.scrollTo(target)
     }
 }
 
@@ -130,6 +154,9 @@ fun HomeScreen(state: AppState, snap: Snapshot, onSeeAll: () -> Unit, onOpen: (A
             tint = tone,
         )
         if (panel == "readiness" && readiness != null) ReadinessPanel(readiness)
+
+        // Recomputed with the snapshot, so after each sync like the rest of the page
+        remember(snap, LocalDate.now()) { RecoveryWeeks.of(snap.activities, snap.daily) }?.let { RecoveryWeekCard(it) }
 
         WeekReviews.forHome(LocalDate.now(), snap.activities, analysis, snap.history)?.let { WeekReviewCard(it) }
 
@@ -225,6 +252,48 @@ private fun ReadinessPanel(readiness: Readiness) {
             }
         }
         Muted("Chaque valeur est comparée à la tienne sur les 30 derniers jours (60 pour la VFC), pas à une norme générale.", Modifier.padding(top = 8.dp))
+    }
+}
+
+/** The week of nights as text, each value beside its usual one. A tap shows the nights one by one. */
+@Composable
+private fun RecoveryWeekCard(recovery: RecoveryWeek) {
+    val pal = LocalPal.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    val color = when (recovery.state) { "normal" -> pal.good; "watch" -> pal.warn; "degraded" -> pal.bad; else -> pal.muted }
+    Card(
+        title = "Récup · 7 nuits", onClick = { open = !open },
+        action = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+                Text(recovery.stateLabel, Modifier.padding(start = 6.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.text, maxLines = 1)
+                Icon(Icons.Filled.ExpandMore, if (open) "Replier les nuits" else "Voir les nuits", Modifier.size(18.dp).rotate(if (open) 180f else 0f), tint = pal.muted)
+            }
+        },
+    ) {
+        Muted(recovery.period, Modifier.padding(bottom = 6.dp))
+        recovery.lines.forEach { l ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(l.label, Modifier.weight(1f), fontSize = 13.sp, color = pal.text, maxLines = 1)
+                Text(l.value, Modifier.weight(0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.text, maxLines = 1)
+                Text("habituel ${l.usual}", Modifier.weight(1.35f), fontSize = 12.sp, color = pal.muted, maxLines = 1)
+            }
+        }
+        if (recovery.low.isNotEmpty()) Column(Modifier.padding(top = 6.dp)) {
+            recovery.low.forEach { Text("Nuit basse : $it", fontSize = 13.sp, color = pal.text, maxLines = 1) }
+        }
+        if (open) {
+            Box(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(pal.border))
+            NightRow("Nuit", "VFC", "FC repos", "Sommeil", pal.muted, FontWeight.Normal)
+            recovery.nights.forEach { NightRow(it.day, it.hrv, it.restingHr, it.sleep, pal.text, if (it.low) FontWeight.Bold else FontWeight.Normal) }
+        }
+    }
+}
+
+@Composable
+private fun NightRow(day: String, hrv: String, restingHr: String, sleep: String, color: androidx.compose.ui.graphics.Color, weight: FontWeight) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        listOf(day, hrv, restingHr, sleep).forEach { Text(it, Modifier.weight(1f), fontSize = 13.sp, color = color, fontWeight = weight, maxLines = 1) }
     }
 }
 

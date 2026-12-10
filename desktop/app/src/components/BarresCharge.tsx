@@ -18,11 +18,11 @@ export function BarresCharge({ jours, curseur, onCurseur }: { jours: JourCharge[
   const parZone = joursParZone(jours);
   return (
     <>
-      <div className="mt-3 h-10 text-sm" aria-live={aLeFocus ? "polite" : "off"}>
+      <div className="mt-3 h-5 truncate text-sm" aria-live={aLeFocus ? "polite" : "off"}>
         {lu ? (
           <>
-            <b className="block truncate">{fmtDayMonth(lu.date)} : {lu.total !== null ? `${fmtNum(lu.total)} / 20` : "pas de donnée"}</b>
-            <span className="sub block truncate">{lu.total !== null ? `${loadZoneOf(lu.total).label}${lu.montre ? "" : " · montre non lue"}` : ""}</span>
+            <b>{fmtDayMonth(lu.date)} : {lu.total !== null ? `${fmtNum(lu.total)} / 20` : "pas de donnée"}</b>
+            {lu.total !== null ? <span className="sub"> · {loadZoneOf(lu.total).label}{lu.montre ? "" : " · montre non lue"}</span> : null}
           </>
         ) : null}
       </div>

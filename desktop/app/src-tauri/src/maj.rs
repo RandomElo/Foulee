@@ -88,8 +88,15 @@ fn lire_attente(valeur: Option<&str>) -> Duration {
 
 /// Lance une nouvelle instance sur le fichier installé. L'appelant quitte ensuite.
 pub fn lancer_nouvelle_instance(chemin: &Path) -> Result<(), String> {
-    std::process::Command::new(chemin)
-        .env(VARIABLE_ATTENTE, "1500")
+    let mut commande = std::process::Command::new(chemin);
+    // Rien de l'ancien montage ne doit être retenu par la nouvelle instance : ni bibliothèques, ni dossier courant.
+    crate::processus::quitter_l_appimage(&mut commande);
+    if let Some(dossier) = chemin.parent().filter(|d| d.is_dir()) {
+        commande.current_dir(dossier);
+    }
+    commande
+        // Plus que le temps laissé aux navigateurs pilotés pour se fermer avant que l'ancienne instance quitte.
+        .env(VARIABLE_ATTENTE, "5000")
         // Variables de l'ancien montage AppImage : la nouvelle AppImage pose les siennes.
         .env_remove("APPDIR")
         .env_remove("ARGV0")
@@ -256,7 +263,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(30));
         }
         std::thread::sleep(Duration::from_millis(100));
-        assert_eq!(fs::read_to_string(&marque).unwrap().trim(), "1500");
+        assert_eq!(fs::read_to_string(&marque).unwrap().trim(), "5000");
         assert!(lancer_nouvelle_instance(&d.join("n-existe-pas")).is_err());
         let _ = fs::remove_dir_all(&d);
     }

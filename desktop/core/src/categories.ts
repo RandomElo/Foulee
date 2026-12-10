@@ -30,6 +30,8 @@ export const sportLabel = (type: string): string | null => (Object.prototype.has
 export function detectedCategory(a: ActivityRow): Category {
   if (STRENGTH_TYPES.includes(a.type)) return "strength";
   if (!a.type.includes("running")) return "other";
+  // Le label « Race » est posé à la main sur Strava : la course l'emporte sur le fractionné et la sortie longue.
+  if (a.stravaLabels?.some((l) => l.toLowerCase() === "race")) return "competition";
   if (a.intervalTitle !== null) return "interval";
   if (a.stravaLabels?.some((l) => l.toLowerCase() === "longrun")) return "long";
   if ((a.distance ?? 0) >= LONG_RUN_METERS) return "long";

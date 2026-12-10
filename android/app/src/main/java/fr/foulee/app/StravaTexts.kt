@@ -5,7 +5,10 @@ import org.json.JSONObject
 import java.time.LocalDate
 
 /** A title and a description ready to go to Strava for one session. */
-class TextItem(val activity: ActivityRow, val text: StravaText, val key: String, val hash: String, val json: JSONObject)
+class TextItem(val activity: ActivityRow, val text: StravaText, val key: String, val hash: String, val json: JSONObject) {
+    /** The figures added under a description he wrote. */
+    val addition get() = key.startsWith("f")
+}
 
 /**
  * Titles and descriptions of the new sessions (intervals, footings, long runs), sent to the home server (POST /api/seances). Only runs that started after the
@@ -50,6 +53,8 @@ object StravaTexts {
      */
     private fun editedOnStrava(a: ActivityRow, sent: Map<String, Pair<String, String>>): Boolean {
         val s = a.strava ?: return false
+        // His text with the figures under it ends with the signature too, yet stays his
+        if (s.description.contains(StravaTextBuilder.APPENDED) || sent["f${a.id}"] != null) return true
         val written = sent["v${a.id}"]?.first
         if (written != null) return hashOf(s.name, s.description) != written
         // Written before the app noted what it wrote: its signature at the end of the description shows the text is its own (even with its own title)
@@ -57,21 +62,26 @@ object StravaTexts {
         return s.description.isNotBlank() || !defaultTitle.containsMatchIn(s.name.trim())
     }
 
-    /** A description Eloi wrote himself: it is kept, and the form figures of the day go after it (once). */
+    /** A description Eloi wrote himself: it is kept, and the form figures of the day go after it. */
     private fun hasOwnDescription(a: ActivityRow): Boolean {
         val d = a.strava?.description?.trim() ?: return false
         return d.isNotBlank() && !d.endsWith(StravaTextBuilder.SIGNATURE)
     }
 
-    /** His own description + the form figures at the end, written over (ecraser) with his text first. Null when there is no figure to add. */
+    /**
+     * His own description + the form figures at the end, written over (ecraser) with his text first. Null when there is no figure to add.
+     * The hash is the one of his text alone: the figures go again when he rewrites it, not when he only removes them.
+     */
     private fun appendItem(a: ActivityRow, an: Analysis, activities: List<ActivityRow>): TextItem? {
         val s = a.strava ?: return null
-        if (WeekReviews.isRace(a) || WeekReviews.isRaceDay(a, activities)) return null
+        if (!a.isRun || WeekReviews.isRace(a) || WeekReviews.isRaceDay(a, activities)) return null
         val extra = listOfNotNull(RecoveryCheck.line(readinessOf(a, an)), StravaTextBuilder.figures(an.globalLoadOn(a)))
         if (extra.isEmpty()) return null
-        val description = s.description.trim() + "\n\n" + extra.joinToString("\n")
+        val description = StravaTextBuilder.append(s.description, extra)
         val json = JSONObject().put("stravaId", s.id).put("nom", s.name).put("description", description).put("ecraser", true).put("poserLabel", false)
-        return TextItem(a, StravaText(s.name, description, interval = false), "f${a.id}", "ajout", json)
+            // The description this addition was made from, for the server to refuse it if it changed since (ignored by a server which does not read it)
+            .put("siDescription", s.description)
+        return TextItem(a, StravaText(s.name, description, interval = false), "f${a.id}", StravaTextBuilder.ownText(s.description).hashCode().toString(16), json)
     }
 
     private fun itemOf(a: ActivityRow, text: StravaText): TextItem {
@@ -93,7 +103,7 @@ object StravaTexts {
         val history = SessionHistory(activities, db, an)
         val (mine, his) = candidates.partition { !editedOnStrava(it, sent) }
         his.forEach { db.addLog("I", "strava", "texte ${it.id} : titre ou description changés sur Strava, rien n'est écrit par-dessus") }
-        val appended = his.filter { hasOwnDescription(it) && sent["f${it.id}"] == null }.mapNotNull { appendItem(it, an, activities) }
+        val appended = his.filter { hasOwnDescription(it) }.mapNotNull { appendItem(it, an, activities) }.filter { sent[it.key]?.first != it.hash }
         return mine.mapNotNull { a -> textOf(a, an, laps[a.id], history, activities)?.let { itemOf(a, it) } }.filter { sent[it.key]?.first != it.hash } + appended
     }
 
@@ -112,7 +122,16 @@ object StravaTexts {
                 settings.textsSince = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
                 return null
             }
-            val items = pending(db, db.activities(), { Insights.analyze(db) }, since, settings.easyTexts).filter { "${it.key}:${it.hash}" !in simulated }
+            fun waiting() = pending(db, db.activities(), { Insights.analyze(db) }, since, settings.easyTexts).filter { "${it.key}:${it.hash}" !in simulated }
+            var items = waiting()
+            // An addition writes over his description: made from a copy read just now, or not at all
+            if (items.any { it.addition }) items = try {
+                StravaSync.run(settings, db)
+                waiting()
+            } catch (e: Exception) {
+                db.addLog("W", "strava", "ajout sous ta description remis à plus tard : ${e.message}")
+                items.filterNot { it.addition }
+            }
             if (items.isEmpty()) return null
             val outcome = send(settings, db, items)
             if (outcome.simulation) items.forEach { simulated += "${it.key}:${it.hash}" }
@@ -124,7 +143,14 @@ object StravaTexts {
 
     /** The text of one session, to send by hand whatever its date. */
     fun single(db: Db, snap: Snapshot, a: ActivityRow): TextItem? {
-        if (a.strava == null) return null
+        val s = a.strava ?: return null
+        val sent = db.stravaSent()
+        // His own description, with or without the figures already under it: only the figures go, never the app's text
+        // (the server would let it replace a text which ends with the signature)
+        if (hasOwnDescription(a) || s.description.contains(StravaTextBuilder.APPENDED) || sent["f${a.id}"] != null)
+            return if (s.description.isBlank()) null else appendItem(a, snap.analysis, snap.activities)
+        // A title or a text he changed on Strava: nothing is written over it
+        if (editedOnStrava(a, sent)) return null
         return textOf(a, snap.analysis, db.lapsOf(listOf(a.id))[a.id], snap.history, snap.activities)?.let { itemOf(a, it) }
     }
 
@@ -173,6 +199,11 @@ object StravaTexts {
             val answers = json.optJSONArray("resultats") ?: throw StravaError("Réponse inattendue du serveur Strava.")
             if (answers.length() != chunk.size) throw StravaError("Le serveur a répondu pour ${answers.length()} sorties sur ${chunk.size}.")
             val done = chunk.mapIndexed { i, item -> item to answers.getJSONObject(i).optString("statut") }
+            // Why the server refused, when it says so
+            chunk.forEachIndexed { i, item ->
+                val answer = answers.getJSONObject(i)
+                if (!answer.isNull("erreur")) db.addLog("W", "strava", "texte ${item.activity.id} : ${answer.optString("erreur")}")
+            }
             done.forEach { (item, status) -> db.addLog(if (status in setOf("ecrit", "planifie", "inchange")) "I" else "W", "strava", "texte ${item.activity.id} (${item.text.name}) : $status${if (json.optBoolean("simulation", true)) " [simulation]" else ""}") }
             statuses += done
             // Written, already identical, or protected (a text Eloi wrote himself): not asked again. The rest is retried later.

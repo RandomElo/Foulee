@@ -4,9 +4,10 @@ import { Squelette } from "../components/Squelette";
 import { Avatar } from "../components/Avatar";
 import { Depliable } from "../components/Depliable";
 import { Trophy } from "lucide-react";
-import { dayOf, isRun, kmPerWeek, loadZoneOf, LOAD_ZONES, addDays, weekStart, recoveryAlert, weekLines, weekReviewForHome } from "@foulee/core";
+import { dayOf, isRun, kmPerWeek, loadZoneOf, LOAD_ZONES, addDays, weekStart, recoveryAlert, weekLines, weekReviewForHome, recoveryWeek } from "@foulee/core";
 import { useData } from "../DataProvider";
 import { KmChart } from "../components/KmChart";
+import { CarteRecup } from "../components/CarteRecup";
 import { PrevuModal } from "../components/PrevuModal";
 import { RessentiModal } from "../components/RessentiModal";
 import { Empty } from "../components/ui";
@@ -18,6 +19,8 @@ import { repo } from "../repo";
 
 /** Couleur de la jauge selon la zone : froid (peu chargé) vers chaud (surcharge). Les segments remplis ont tous cette couleur. */
 const ZONE_COULEURS = ["var(--c-sky)", "var(--c-sky)", "var(--c-mint)", "var(--c-yellow)", "var(--c-pink)"];
+
+const DEPUIS_ACCUEIL = { depuis: "/" };
 
 const rpeClass = (n: number) => (n <= 3 ? "bg-mint" : n <= 5 ? "bg-yellow" : n <= 7 ? "bg-orange" : "bg-pink");
 
@@ -77,6 +80,7 @@ export function Accueil() {
   const facts = last ? intervalFacts(last) : null;
   const doubt = firstDoubt(data.seances, today);
   const alerte = recoveryAlert(analysis, data.seances, today);
+  const recup = recoveryWeek(data.seances, data.daily, today);
   const bilan = weekReviewForHome(today, data.seances, analysis, historique);
   const lastFeeling = last ? data.feelings.find((f) => f.activityId === last.id) : undefined;
   const venir = aVenir(data.nolio, today);
@@ -88,7 +92,7 @@ export function Accueil() {
       {doubt ? (
         <div className="card card-yellow mb-[18px] flex flex-wrap items-center justify-between gap-3.5 font-bold">
           <div><h2 className="title">Tours à vérifier</h2><div>{doubt.seance.intervalTitle} : {doubt.doubt.charAt(0).toLowerCase() + doubt.doubt.slice(1)}.</div></div>
-          <Link className="btn" to={`/activites/${doubt.seance.id}`}>Corriger</Link>
+          <Link className="btn" to={`/activites/${doubt.seance.id}`} state={DEPUIS_ACCUEIL}>Corriger</Link>
         </div>
       ) : null}
 
@@ -142,6 +146,9 @@ export function Accueil() {
           </div>
         </section>
 
+        {/* Sous la forme du jour ; sur grand écran, la ligne 2, après les quatre cartes du haut. */}
+        {recup ? <CarteRecup recup={recup} className="min-[700px]:col-span-2 min-[1300px]:col-span-4 min-[1300px]:row-start-2" /> : null}
+
         {venir.length > 0 || objectif ? (
           <section className="card min-[700px]:col-span-2 min-[1300px]:col-span-4" aria-labelledby="h-venir">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -166,7 +173,7 @@ export function Accueil() {
 
         {/* Toute la carte ouvre la séance, sauf les boutons */}
         <section className={`card min-[700px]:col-span-2 ${last ? "cursor-pointer" : ""}`} aria-labelledby="h-last"
-          onClick={last ? () => navigate(`/activites/${last.id}`) : undefined}>
+          onClick={last ? () => navigate(`/activites/${last.id}`, { state: DEPUIS_ACCUEIL }) : undefined}>
           <h2 className="title" id="h-last">Dernier fractionné</h2>
           {last ? (
             <>
@@ -178,7 +185,7 @@ export function Accueil() {
                 <div><b className="block whitespace-nowrap text-xl font-black">{analysis.globalAfter(last) ? `${fmtNum(analysis.globalAfter(last)?.total ?? 0)} / 20` : "–"}</b><span className="sub">charge globale</span></div>
               </div>
               <div className="flex flex-wrap gap-2.5">
-                <Link className="btn" to={`/activites/${last.id}`} onClick={(e) => e.stopPropagation()}>Voir la séance</Link>
+                <Link className="btn" to={`/activites/${last.id}`} state={DEPUIS_ACCUEIL} onClick={(e) => e.stopPropagation()}>Voir la séance</Link>
                 <button className="btn btn-main" onClick={(e) => { e.stopPropagation(); setRessenti(true); }}>{lastFeeling?.rpe ? `RPE ${lastFeeling.rpe} · modifier` : "Ressenti"}</button>
               </div>
             </>

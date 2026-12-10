@@ -13,6 +13,7 @@ export * from "./health";
 export * from "./zones";
 export * from "./sessionanalysis";
 export * from "./coaching";
+export * from "./recovery";
 export * from "./profile";
 export * from "./prompt";
 export { hillsTitle, climbs as hillClimbs, bestRun as hillBestRun, type Climb } from "./hills";

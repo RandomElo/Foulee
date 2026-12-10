@@ -28,10 +28,11 @@ export function reviewList(activities: ActivityRow[], hrMax: number, stravaOf: (
   const items: ReviewItem[] = [];
   for (const a of runs) {
     if (a.manualCategory !== null || a.distance === null || a.averageSpeed === null) continue;
-    const s = stravaOf(a) ?? (a.stravaLabels ? { name: "", description: "", labels: a.stravaLabels } : null);
-    const labelRace = s?.labels.some((l) => l.toLowerCase() === "race") ?? false;
-    // Une séance (fractionné, côtes, lue sur les tours ou le titre Strava) n'est pas proposée comme course, sauf s'il l'a étiquetée ainsi.
-    if (a.intervalTitle !== null && !labelRace) continue;
+    const s = stravaOf(a);
+    // Déjà classée en compétition par son label Strava « Race » : rien à vérifier.
+    if (detectedCategory(a) === "competition" || s?.labels.some((l) => l.toLowerCase() === "race")) continue;
+    // Une séance (fractionné, côtes, lue sur les tours ou le titre Strava) n'est pas proposée comme course.
+    if (a.intervalTitle !== null) continue;
     const d = a.distance;
     const reasons: string[] = [];
     let score = 0;
@@ -48,11 +49,8 @@ export function reviewList(activities: ActivityRow[], hrMax: number, stravaOf: (
     // Les noms par défaut de Garmin (« Paris Course à pied ») ne disent rien : seuls les mots typiques d'une course comptent.
     const nameSaysRace = hasRaceWords(a.name);
     if (nameSaysRace) { score += 1.5; reasons.push(`Nom : « ${a.name} »`); }
-    // Ce que Strava dit de la même sortie : ses propres labels et mots, un indice fort.
-    if (s) {
-      if (labelRace) { score += 2.5; reasons.push("Label Strava : Course"); }
-      if (hasRaceWords(`${s.name} ${s.description}`) && !nameSaysRace) { score += 1.5; reasons.push(`Strava : « ${s.name} »`); }
-    }
+    // Ce que Strava dit de la même sortie : ses propres mots, un indice fort.
+    if (s && hasRaceWords(`${s.name} ${s.description}`) && !nameSaysRace) { score += 1.5; reasons.push(`Strava : « ${s.name} »`); }
     if (a.intervalTitle === null && (a.aerobicTe ?? 0) >= 4.2) { score += 0.5; reasons.push(`Training Effect aérobie ${dec(a.aerobicTe as number, 1)}`); }
     const start = new Date(a.startLocal.replace(" ", "T"));
     const hour = start.getHours() + start.getMinutes() / 60;

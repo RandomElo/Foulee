@@ -76,6 +76,10 @@ describe("charge, forme et catégories : parité avec le Kotlin", () => {
     });
   });
 
+  it("catégories : label Strava, choix manuel, fractionné et longueur", () => {
+    for (const x of ref.categories as { activity: Record<string, unknown>; category: string }[]) expect([x.activity, categoryOf(toActivity(x.activity))]).toEqual([x.activity, x.category]);
+  });
+
   it("zones de charge", () => {
     for (const z of ref.zones as { v: number; label: string; index: number }[]) {
       const r = loadZoneOf(z.v);

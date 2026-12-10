@@ -10,10 +10,13 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tungstenite::{stream::MaybeTlsStream, Message, WebSocket};
+
+use crate::processus::{self, Navigateur, NAVIGATEURS};
 
 /// Chrome for Testing épinglé (stable au 2026-11-14). Mettre à jour avec l'appli : version, tailles et empreintes ensemble.
 pub const VERSION: &str = "157.0.8103.78";
@@ -211,7 +214,8 @@ pub fn installer_cft(dossier_app: &Path, progression: impl FnMut(u64, u64)) -> R
 // ---------- Lancement et DevTools Protocol ----------
 
 pub struct Session {
-    enfant: Child,
+    /// Tué s'il vit encore quand la session est abandonnée sans `fermer`.
+    enfant: Navigateur,
     ws: WebSocket<MaybeTlsStream<std::net::TcpStream>>,
     suivant: u64,
     profil: PathBuf,
@@ -244,6 +248,13 @@ pub fn lancer(exe: &Path, profil: &Path, visible: bool, url: &str) -> Result<Ses
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(profil, fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
     }
+    // Un seul lancement à la fois : deux demandes ne doivent pas se prendre l'une l'autre pour un orphelin.
+    static LANCEMENT: Mutex<()> = Mutex::new(());
+    let lancement = LANCEMENT.lock().unwrap_or_else(|e| e.into_inner());
+    if NAVIGATEURS.occupe(profil) {
+        return Err("Foulée utilise déjà ce navigateur : attends la fin de la tâche en cours".into());
+    }
+    let gene = processus::reprendre_profil(profil, processus::GRACE);
     let fichier_port = profil.join("DevToolsActivePort");
     let _ = fs::remove_file(&fichier_port);
     let mut cmd = Command::new(exe);
@@ -261,7 +272,11 @@ pub fn lancer(exe: &Path, profil: &Path, visible: bool, url: &str) -> Result<Ses
         cmd.arg("--headless=new").arg(url);
     }
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    let mut enfant = cmd.spawn().map_err(|e| format!("lancement du navigateur impossible : {e}"))?;
+    // Ni le dossier courant ni l'environnement ne doivent retenir le montage de l'AppImage.
+    cmd.current_dir(profil);
+    processus::quitter_l_appimage(&mut cmd);
+    let enfant = NAVIGATEURS.lancer(&mut cmd, profil)?;
+    drop(lancement);
 
     let debut = Instant::now();
     let (port, chemin) = loop {
@@ -270,19 +285,15 @@ pub fn lancer(exe: &Path, profil: &Path, visible: bool, url: &str) -> Result<Ses
                 break x;
             }
         }
-        if let Ok(Some(statut)) = enfant.try_wait() {
-            return Err(format!("le navigateur s'est arrêté au démarrage ({statut}) : déjà ouvert avec ce profil ?"));
+        if let Some(statut) = enfant.fini() {
+            return Err(gene.unwrap_or_else(|| format!("le navigateur s'est arrêté au démarrage ({statut}) : déjà ouvert avec ce profil ?")));
         }
         if debut.elapsed() > Duration::from_secs(30) {
-            let _ = enfant.kill();
-            return Err("le navigateur n'a pas démarré à temps".into());
+            return Err(gene.unwrap_or_else(|| "le navigateur n'a pas démarré à temps".into()));
         }
         std::thread::sleep(Duration::from_millis(100));
     };
-    let (ws, _) = tungstenite::connect(format!("ws://127.0.0.1:{port}{chemin}")).map_err(|e| {
-        let _ = enfant.kill();
-        format!("connexion au navigateur impossible : {e}")
-    })?;
+    let (ws, _) = tungstenite::connect(format!("ws://127.0.0.1:{port}{chemin}")).map_err(|e| format!("connexion au navigateur impossible : {e}"))?;
     if let MaybeTlsStream::Plain(s) = ws.get_ref() {
         let _ = s.set_read_timeout(Some(Duration::from_secs(60)));
     }
@@ -396,15 +407,11 @@ impl Session {
     pub fn fermer(mut self) {
         let _ = self.appeler("Browser.close", json!({}), None);
         let debut = Instant::now();
-        while debut.elapsed() < Duration::from_secs(10) {
-            if matches!(self.enfant.try_wait(), Ok(Some(_))) {
-                break;
-            }
+        while debut.elapsed() < Duration::from_secs(10) && self.enfant.fini().is_none() {
             std::thread::sleep(Duration::from_millis(100));
         }
-        let _ = self.enfant.kill();
-        let _ = self.enfant.wait();
         let _ = fs::remove_file(self.profil.join("DevToolsActivePort"));
+        // L'abandon de `self.enfant` tue le navigateur s'il n'a pas fini.
     }
 }
 
@@ -569,6 +576,42 @@ mod tests {
         let cookies = s2.evaluer(&page, "document.cookie").unwrap();
         s2.fermer();
         assert!(cookies.as_str().unwrap_or("").contains("foulee=session1"), "cookie perdu : {cookies}");
+    }
+
+    /// Vrai Chromium : un orphelin (lancé hors du registre, comme après un plantage) est repris ; une session abandonnée est tuée.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn un_chromium_orphelin_est_repris_et_une_session_abandonnee_est_tuee() {
+        let Some(nav) = detecter().into_iter().next() else {
+            assert!(std::env::var_os("FOULEE_EXIGER_NAVIGATEUR").is_none(), "aucun Chromium détecté alors qu'il est exigé");
+            return;
+        };
+        let profil = dossier_test("orphelin").join("profil");
+        fs::create_dir_all(&profil).unwrap();
+        let mut orphelin = Command::new(&nav.chemin)
+            .arg(format!("--user-data-dir={}", profil.display()))
+            .args(["--remote-debugging-port=0", "--no-first-run", "--headless=new"])
+            .args(options_de_test())
+            .arg("about:blank")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let debut = Instant::now();
+        while !profil.join("DevToolsActivePort").exists() && debut.elapsed() < Duration::from_secs(30) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let session = lancer(Path::new(&nav.chemin), &profil, false, "about:blank");
+        let arrete = matches!(orphelin.try_wait(), Ok(Some(_)));
+        let _ = orphelin.kill();
+        let _ = orphelin.wait();
+        assert!(arrete, "l'orphelin n'a pas été arrêté");
+        let session = session.unwrap();
+
+        assert!(lancer(Path::new(&nav.chemin), &profil, false, "about:blank").is_err(), "notre propre navigateur n'est pas un orphelin");
+        let pid = session.enfant.id();
+        drop(session);
+        assert!(!Path::new(&format!("/proc/{pid}")).exists(), "navigateur encore là après l'abandon de la session");
     }
 
     /// Manuel (télécharge ~200 Mo) : `cargo test installation_reelle -- --ignored`. Vérifie toute la chaîne sur le système courant :

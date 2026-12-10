@@ -84,8 +84,10 @@ object Review {
         val items = mutableListOf<ReviewItem>()
         for (a in runs) {
             if (a.manualCategory != null || a.distance == null || a.averageSpeed == null) continue
-            // A session (intervals, hills, read from the laps or from the Strava title) is not proposed as a race, unless he labelled it so
-            if (a.intervalTitle != null && a.strava?.hasLabel("Race") != true) continue
+            // Already a competition through its Strava label: nothing to check
+            if (Categories.detected(a) == "competition") continue
+            // A session (intervals, hills, read from the laps or from the Strava title) is not proposed as a race
+            if (a.intervalTitle != null) continue
             val d = a.distance
             val reasons = mutableListOf<String>()
             var score = 0.0
@@ -113,12 +115,8 @@ object Review {
                 score += 1.5
                 reasons += "Nom : « ${a.name} »"
             }
-            // What Strava says about the same outing (home server): Eloi's own label and words, strong evidence
+            // What Strava says about the same outing (home server): Eloi's own words, strong evidence
             a.strava?.let { s ->
-                if (s.hasLabel("Race")) {
-                    score += 2.5
-                    reasons += "Label Strava : Course"
-                }
                 if (hasRaceWords(s.name + " " + s.description) && !hasRaceWords(a.name)) {
                     score += 1.5
                     reasons += "Strava : « ${s.name} »"
@@ -140,6 +138,9 @@ object Review {
     }
 }
 
+/** The last list found, so that coming back from a run draws the whole page at once, at the same place. */
+private var lastFound: List<ReviewItem>? = null
+
 /** A square map with the run on it. null: the track is still loading. */
 @Composable
 private fun RouteThumb(track: List<Pair<Double, Double>>?, modifier: Modifier = Modifier) {
@@ -160,7 +161,15 @@ fun ReviewScreen(state: AppState, snap: Snapshot, onBack: () -> Unit, onOpen: (A
     // Settled runs leave the list at once, without waiting for the reload
     var done by remember { mutableStateOf(setOf<Long>()) }
     // The rules compare every run with the others: computed off the main thread, with a spinner meanwhile
-    val found by produceState<List<ReviewItem>?>(null, snap) { value = withContext(Dispatchers.Default) { Review.list(snap.activities, snap.analysis) } }
+    // Meanwhile the previous result is shown, without the runs classed since
+    val previous = remember {
+        val open = snap.activities.filter { it.manualCategory == null }.map { it.id }.toSet()
+        lastFound?.filter { it.activity.id in open }
+    }
+    val found by produceState(previous, snap) {
+        value = withContext(Dispatchers.Default) { Review.list(snap.activities, snap.analysis) }
+        lastFound = value
+    }
     val items = (found ?: emptyList()).filter { it.activity.id !in done }
     // GPS tracks: from the base, or fetched once for the runs that have none yet (null = still loading, empty = none)
     var tracks by remember { mutableStateOf(mapOf<Long, List<Pair<Double, Double>>>()) }

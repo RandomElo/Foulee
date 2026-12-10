@@ -808,6 +808,8 @@ fun ActivityDetailScreen(state: AppState, snap: Snapshot, opened: ActivityRow, o
 
 /** The title and description the app would put on Strava for this session, or null when it has none. */
 private fun buildText(a: ActivityRow, intervals: IntervalAnalysis?, analysis: Analysis, remark: String?, week: WeekReview?, raceDay: Boolean): StravaText? = when {
+    // Nothing is written on Strava for a race, even one with a session title: same as the PC
+    a.category == "competition" -> null
     a.intervalTitle != null -> intervals?.let { StravaTextBuilder.build(it, analysis.globalLoadOn(a), remark, a.speciality, week, (if (raceDay) null else RecoveryCheck.line(StravaTexts.readinessOf(a, analysis)))) }
     a.isRun && a.category in setOf("easy", "long") -> StravaTextBuilder.buildEasy(a, analysis.globalLoadOn(a), week, (if (raceDay) null else RecoveryCheck.line(StravaTexts.readinessOf(a, analysis))))
     else -> null
@@ -858,6 +860,7 @@ private fun InfoDialog(state: AppState, a: ActivityRow, detail: ActivityDetail?,
     val pal = LocalPal.current
     val journal by produceState(emptyList<Db.LogRow>(), a.id) { value = withContext(Dispatchers.IO) { state.db.logsMatching(a.id.toString()) } }
     val sent = remember(a.id) { state.db.stravaSent()["t${a.id}"]?.first }
+    val added = remember(a.id) { state.db.stravaSent()["f${a.id}"] != null }
     val text = remember(a.id, intervals) { textOf() }
     val hash = text?.let { (it.name + "\n" + it.description).hashCode().toString(16) }
     val strava = a.strava
@@ -870,7 +873,8 @@ private fun InfoDialog(state: AppState, a: ActivityRow, detail: ActivityDetail?,
         else {
             add(InfoLine("Reliée à « ${strava.name} ».", "ok"))
             add(if (strava.labels.isEmpty()) InfoLine("Aucun label sur Strava.", "info") else InfoLine("Label : ${strava.labels.joinToString(", ") { l -> StravaSync.labelFr(l) }}.", "info"))
-            if (text != null) add(when {
+            if (added) add(InfoLine("Ta description est gardée, la charge est ajoutée dessous.", "ok"))
+            else if (text != null) add(when {
                 identical -> InfoLine("Texte relu sur le serveur : identique à celui de l'appli.", "ok")
                 sent == hash -> InfoLine("Texte envoyé, pas encore relu à jour sur ce téléphone.", "warn")
                 else -> InfoLine("Texte pas encore envoyé (ou modifié depuis l'envoi).", "warn")

@@ -7,6 +7,7 @@ mod maj;
 mod mcp;
 mod navigateur;
 mod nolio;
+mod processus;
 mod secrets;
 mod strava;
 
@@ -14,7 +15,7 @@ use annulation::{Annule, Generation};
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 
 /// Connexion unique à la base chiffrée, partagée entre les commandes. Elle s'ouvre sur un fil à part, après la fenêtre.
 struct Base(base::Ouverture<Connection>);
@@ -626,7 +627,10 @@ fn maj_en_attente() -> bool {
 #[tauri::command]
 fn maj_relancer(app: AppHandle) -> Result<(), String> {
     let chemin = maj::chemin_installe().ok_or("fichier de l'application introuvable")?;
+    // La nouvelle instance ne doit pas nous trouver encore là, sinon elle quitterait aussitôt.
+    tauri_plugin_single_instance::destroy(&app);
     maj::lancer_nouvelle_instance(&chemin)?;
+    processus::NAVIGATEURS.fermer_tout();
     app.exit(0);
     Ok(())
 }
@@ -684,6 +688,14 @@ fn db_rouvrir(app: AppHandle) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // En premier : un second lancement montre la fenêtre déjà ouverte et quitte avant d'ouvrir quoi que ce soit.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _dossier| {
+            if let Some(f) = app.get_webview_window("main") {
+                let _ = f.unminimize();
+                let _ = f.show();
+                let _ = f.set_focus();
+            }
+        }))
         .setup(|app| {
             // Dossier de données propre à chaque système ; la clé vient du trousseau de l'OS.
             let dossier = app.path().app_data_dir()?;
@@ -716,8 +728,14 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![db_select, db_execute, db_batch, db_infos, db_rouvrir, secret_definir, secret_existe, secret_supprimer, navigateur_etat, navigateur_telecharger, navigateur_annuler, navigateur_tester, nolio_connecter, nolio_synchroniser, nolio_envoyer_rpe, nolio_annuler, strava_annuler, strava_connecter, strava_code, strava_abandonner, strava_synchroniser, garmin_connecter, garmin_code, garmin_connecte, garmin_deconnecter, garmin_synchroniser, garmin_annuler, garmin_parcours, garmin_parcours_annuler, maj_en_attente, maj_relancer])
-        .run(tauri::generate_context!())
-        .expect("erreur au lancement de Foulée");
+        .build(tauri::generate_context!())
+        .expect("erreur au lancement de Foulée")
+        // Aucun navigateur piloté ne survit à l'appli, même fermée en pleine synchronisation.
+        .run(|_app, evenement| match evenement {
+            RunEvent::ExitRequested { .. } | RunEvent::Exit => processus::NAVIGATEURS.fermer_tout(),
+            RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } if label == "main" => processus::NAVIGATEURS.fermer_tout(),
+            _ => {}
+        });
 }
 
 #[cfg(test)]

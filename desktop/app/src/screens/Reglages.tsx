@@ -8,6 +8,7 @@ import { TestRpeNolio } from "../components/TestRpeNolio";
 import { Link } from "react-router-dom";
 import { useData } from "../DataProvider";
 import { ProfilCoureur } from "../components/ProfilCoureur";
+import { MesZones } from "../components/MesZones";
 import { repo } from "../repo";
 import { useTheme } from "../theme/ThemeProvider";
 import { Navigateur } from "./Navigateur";
@@ -105,6 +106,7 @@ export function Reglages() {
           <Link className="btn btn-main" to="/prompt">Préparer</Link>
         </section>
         <References />
+        <MesZones />
 
         <section className="card" aria-labelledby="h-apparence">
           <h2 className="title" id="h-apparence">Apparence</h2>

@@ -106,10 +106,14 @@ class AppState(private val context: Context) {
     val reviewTicked = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
     val reviewChosen = androidx.compose.runtime.mutableStateMapOf<String, String>()
     val reviewRefused = androidx.compose.runtime.mutableStateListOf<String>()
+    /** Its scroll position, kept the same way: back from a session, the list is where it was. */
+    var reviewList = androidx.compose.foundation.lazy.LazyListState()
+        private set
 
     fun closeReview() {
         checkReport = null
         reviewTicked.clear(); reviewChosen.clear(); reviewRefused.clear()
+        reviewList = androidx.compose.foundation.lazy.LazyListState()
     }
 
     /** The race pace of the reps of one session: "5 km", "10 km", "semi", "marathon" or "none". The text follows at once. */
@@ -137,6 +141,7 @@ class AppState(private val context: Context) {
                     val report = StravaCheck.run(settings, db, items, apply = false)
                     stravaWorked()
                     reviewTicked.clear(); reviewChosen.clear(); reviewRefused.clear()
+                    reviewList = androidx.compose.foundation.lazy.LazyListState()
                     checkReport = report
                     ""
                 }
@@ -318,7 +323,7 @@ class AppState(private val context: Context) {
     /** The text of the latest session already matched with its Strava outing, for the test of the modification. Null when there is none. */
     fun textTestCandidate(): TextItem? {
         val snap = snapshot ?: return null
-        return snap.activities.filter { it.id > 0 && it.isRun && it.strava != null }.take(12).firstNotNullOfOrNull { StravaTexts.single(db, snap, it) }
+        return snap.activities.filter { it.id > 0 && it.isRun && it.strava != null }.take(12).firstNotNullOfOrNull { StravaTexts.single(db, snap, it)?.takeUnless { item -> item.addition } }
     }
 
     /** "Envoyer à Strava" on one session, whatever its date. */
@@ -329,7 +334,7 @@ class AppState(private val context: Context) {
             textStatus = try {
                 StravaSync.settingsLog = { db.addLog("W", "strava", it) }
                 // The outing may have appeared on Strava since the last sync: ask the server again before giving up
-                runCatching { StravaSync.run(settings, db) }
+                val read = runCatching { StravaSync.run(settings, db) }
                 val fresh = db.activities().firstOrNull { it.id == a.id } ?: a
                 val item = snapshot?.let { StravaTexts.single(db, it, fresh) }
                     ?: db.activities().firstOrNull { it.id == a.id }?.let { row -> StravaTexts.single(db, build(db.activities().sortedByDescending { it.startLocal }), row) }
@@ -337,7 +342,9 @@ class AppState(private val context: Context) {
                     if (fresh.strava == null) {
                         StravaFollowUp.start(context, listOf(a.id))
                         "Cette course n'est pas encore sur Strava : je réessaie chaque minute pendant 45 min et j'envoie le texte dès qu'elle y est."
-                    } else "Cette séance n'a pas de texte à envoyer (ni fractionné, ni footing, ni sortie longue)."
+                    } else "Rien à envoyer : pas de texte pour cette séance, ou tu as changé son titre ou sa description sur Strava."
+                } else if (item.addition && read.isFailure) {
+                    "Ta description n'a pas pu être relue sur le serveur : rien n'est envoyé."
                 } else {
                     val outcome = StravaTexts.send(settings, db, listOf(item)).also { stravaWorked() }
                     StravaTexts.summary(outcome) + StravaTexts.verifySummary(StravaTexts.verify(settings, db, outcome))

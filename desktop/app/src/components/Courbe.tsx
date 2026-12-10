@@ -44,8 +44,9 @@ const W = 300;
 export function Courbe({ serie, titre, band, inverted = false, hauteur = 56, domaine, pas = 1, curseur = null, onCurseur, format, clavier = false, bornes = false }: Props) {
   const [aLeFocus, setFocus] = useState(false);
   const valeurs = serie.map((p) => p[1]).filter((v): v is number => v !== null);
-  const lecture = format ? indexDeDate(serie, curseur, pas) : -1;
+  const lecture = indexDeDate(serie, curseur, pas);
   const point = lecture >= 0 ? serie[lecture] : undefined;
+  // Sans `format`, le jour survolé est marqué sur le tracé et sa valeur se lit ailleurs (à côté du titre).
   const ligne = format ? (
     <div className="h-5 truncate text-sm font-bold" aria-live={aLeFocus ? "polite" : "off"}>
       {point ? `${pas > 1 ? "Sem. du " : ""}${fmtDayMonth(point[0])} : ${point[1] === null ? "pas de donnée" : format(point[1], point[0])}` : ""}

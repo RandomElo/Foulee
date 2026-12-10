@@ -225,7 +225,8 @@ object StravaTitle {
 
     /** Null when the title is the app's own, is not a session, or cannot be read entirely. */
     fun parse(name: String, description: String, labels: List<String> = emptyList()): ParsedTitle? {
-        if (description.trim().endsWith(StravaTextBuilder.SIGNATURE)) return null
+        // Figures added under his own description leave the title his
+        if (description.trim().endsWith(StravaTextBuilder.SIGNATURE) && !description.contains(StravaTextBuilder.APPENDED)) return null
         if (labels.any { it.equals("LongRun", ignoreCase = true) }) return null
         val segments = segments(normalize(name))
         for ((index, segment) in segments.withIndex()) {

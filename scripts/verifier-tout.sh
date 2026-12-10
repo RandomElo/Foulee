@@ -25,6 +25,12 @@ if [ -x "$BANC/run.sh" ]; then
     echo "puis régénère : (cd $BANC && ./run.sh export-charge $RACINE/desktop/core/fixtures/charge.json)"
     rm -f "$TMP"; exit 1
   fi
+  (cd "$BANC" && ./run.sh export-recup "$TMP" >/dev/null)
+  if ! cmp -s "$TMP" "$RACINE/desktop/core/fixtures/recup.json"; then
+    echo "ÉCART : le calcul Kotlin de la récup sur 7 nuits a changé. Reporte-le dans desktop/core/src/recovery.ts,"
+    echo "puis régénère : (cd $BANC && ./run.sh export-recup $RACINE/desktop/core/fixtures/recup.json)"
+    rm -f "$TMP"; exit 1
+  fi
   rm -f "$TMP"
   if [ -f "$BANC/laps-reels.tsv" ]; then
     (cd "$BANC" && ./run.sh export-reels laps-reels.tsv "$RACINE/desktop/core/fixtures-locales/reels.json" >/dev/null)

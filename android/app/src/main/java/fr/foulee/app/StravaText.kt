@@ -12,6 +12,26 @@ object StravaTextBuilder {
     private const val SPE_MIN_REP_SECONDS = 150.0
     const val SIGNATURE = "🤖 Généré par Foulée"
 
+    /**
+     * The last line of the figures added under a description Eloi wrote: the same signature (the server refuses a text that does not end with it),
+     * after an invisible word joiner which tells his text apart from one the app wrote entirely.
+     */
+    const val APPENDED = "\u2060" + SIGNATURE
+    private val addedLine = Regex("^(Charge \\d+([,.]\\d+)?/20( \\(.*\\))?|Récupération faible ce matin \\(forme \\d+/100\\)\\.)$")
+
+    /** His own text of a description, without any block the app added in it. */
+    fun ownText(description: String): String {
+        val kept = mutableListOf<String>()
+        for (line in description.replace("\r\n", "\n").lines()) {
+            if (!line.trim().endsWith(SIGNATURE)) { kept += line; continue }
+            while (kept.isNotEmpty() && (kept.last().isBlank() || addedLine.matches(kept.last().trim()))) kept.removeAt(kept.lastIndex)
+        }
+        return kept.joinToString("\n").trim()
+    }
+
+    /** His text first, then the figures. */
+    fun append(description: String, figures: List<String>) = ownText(description) + "\n\n" + (figures + APPENDED).joinToString("\n")
+
     /** The proposal shown to Eloi, never applied alone: "5 km", "10 km", "semi" or "marathon" when the main reps run at that race pace (short reps never do). */
     fun proposedSpeciality(analysis: IntervalAnalysis): String? {
         val main = analysis.groups

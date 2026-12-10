@@ -15,7 +15,7 @@ export function stravaDe(strava: StravaAct[], s: Seance): StravaAct | null {
   return candidats[0] ?? null;
 }
 
-const NOMS: Record<string, string> = { Race: "Course", Workout: "Entraînement", LongRun: "Sortie longue" };
+const NOMS: Record<string, string> = { Race: "Compétition", Workout: "Entraînement", LongRun: "Sortie longue" };
 
 /** Les labels de Strava dans les mots de l'appli. */
 export const libelleLabel = (l: string): string => NOMS[l] ?? l;

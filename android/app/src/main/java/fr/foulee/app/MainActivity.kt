@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +64,15 @@ private val tabs = listOf(
 )
 
 private const val USER_TAB = 3
+
+private val screenKeys = listOf("home", "activities", "review", "user")
+
+private fun screenKey(tab: Int) = when (tab) {
+    0 -> "home"
+    1 -> "activities"
+    USER_TAB -> "user"
+    else -> null
+}
 
 class MainActivity : ComponentActivity() {
     private var appState: AppState? = null
@@ -111,12 +121,20 @@ private fun App(state: AppState) {
     var review by remember { mutableStateOf(false) }
     // The tab a session was opened from (the validation of the labels lives in the profile tab): back goes there, not to the list
     var openFrom by remember { mutableStateOf<Int?>(null) }
+    // Each screen a session can be opened from keeps its state (position, filter, open sections) while the session is shown
+    val screens = rememberSaveableStateHolder()
+    // A fresh visit starts at the top: the state of every screen is dropped, except [keep]
+    fun forget(keep: String? = null) = screenKeys.filter { it != keep }.forEach { screens.removeState(it) }
+    fun closeReview() {
+        review = false
+        screens.removeState("review")
+    }
     fun closeDetail() {
         open = null
         openFrom?.let { tab = it }
         openFrom = null
     }
-    BackHandler(open != null || review) { if (open != null) closeDetail() else review = false }
+    BackHandler(open != null || review) { if (open != null) closeDetail() else closeReview() }
     val snap = state.snapshot
     // A bad recovery is announced when the app opens, once a day
     val recovery = remember(snap) { snap?.let { RecoveryCheck.alert(it.analysis, it.activities) } }
@@ -133,7 +151,7 @@ private fun App(state: AppState) {
                     Image(painterResource(if (pal.neo) R.drawable.logo_neo else R.drawable.logo), null, Modifier.size(24.dp))
                     Text(if (pal.neo) "FOULÉE" else "Foulée", Modifier.padding(start = 8.dp).weight(1f).padding(end = 8.dp), fontWeight = if (pal.neo) FontWeight.Black else FontWeight.SemiBold, fontSize = 17.sp, color = onBar)
                     // A touch on the pill starts a sync; while one is running it opens the sync page to follow it
-                    if (state.loggedIn) SyncBadge(state) { if (SyncEngine.current == null) state.sync("today") else { tab = USER_TAB; open = null; openFrom = null } }
+                    if (state.loggedIn) SyncBadge(state) { if (SyncEngine.current == null) state.sync("today") else { if (tab != USER_TAB) forget(); tab = USER_TAB; open = null; openFrom = null } }
                 }
                 if (pal.neo) Box(Modifier.fillMaxWidth().height(pal.outline).background(pal.border))
             }
@@ -144,7 +162,11 @@ private fun App(state: AppState) {
             NavigationBar(containerColor = barColor) {
                 tabs.forEachIndexed { i, t ->
                     NavigationBarItem(
-                        selected = tab == i, onClick = { tab = i; open = null; openFrom = null; review = false }, icon = { Icon(t.icon, null) }, label = { Text(if (i == USER_TAB) state.firstName ?: t.label else t.label, fontSize = 11.sp, maxLines = 1) },
+                        selected = tab == i, onClick = {
+                            // Tapping the tab already on screen changes nothing; any other move is a fresh visit
+                            forget(keep = screenKey(i).takeIf { open == null && tab == i && !review })
+                            tab = i; open = null; openFrom = null; review = false
+                        }, icon = { Icon(t.icon, null) }, label = { Text(if (i == USER_TAB) state.firstName ?: t.label else t.label, fontSize = 11.sp, maxLines = 1) },
                         colors = if (pal.neo) NavigationBarItemDefaults.colors(selectedIconColor = pal.ink, selectedTextColor = onBar, indicatorColor = if (pal.dark) pal.yellow else Color.White, unselectedIconColor = if (pal.dark) pal.muted else pal.ink.copy(alpha = 0.7f), unselectedTextColor = if (pal.dark) pal.muted else pal.ink.copy(alpha = 0.7f))
                         else NavigationBarItemDefaults.colors(selectedIconColor = pal.accent, selectedTextColor = pal.accent, indicatorColor = pal.accent.copy(alpha = 0.1f), unselectedIconColor = pal.muted, unselectedTextColor = pal.muted),
                     )
@@ -155,12 +177,12 @@ private fun App(state: AppState) {
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             when {
-                tab == USER_TAB || !state.loggedIn -> SyncScreen(state, snap) { openFrom = USER_TAB; tab = 1; open = it }
+                tab == USER_TAB || !state.loggedIn -> screens.SaveableStateProvider("user") { SyncScreen(state, snap) { openFrom = USER_TAB; tab = 1; open = it } }
                 snap == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                 open != null && (tab == 0 || tab == 1) -> ActivityDetailScreen(state, snap, open!!) { closeDetail() }
-                tab == 0 -> HomeScreen(state, snap, { tab = 1 }) { open = it }
-                tab == 1 && review -> ReviewScreen(state, snap, { review = false }) { open = it }
-                tab == 1 -> ActivitiesScreen(snap, { review = true }) { open = it }
+                tab == 0 -> screens.SaveableStateProvider("home") { HomeScreen(state, snap, { screens.removeState("activities"); tab = 1 }) { open = it } }
+                tab == 1 && review -> screens.SaveableStateProvider("review") { ReviewScreen(state, snap, { closeReview() }) { open = it } }
+                tab == 1 -> screens.SaveableStateProvider("activities") { ActivitiesScreen(snap, { review = true }) { open = it } }
                 else -> FormeScreen(snap)
             }
         }

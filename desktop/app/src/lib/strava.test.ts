@@ -24,6 +24,6 @@ describe("rapprochement Strava", () => {
     expect(stravaDe(liste, seance("2026-11-04T07:29:00", 3000))).toBeNull();
   });
   it("donne aux labels les mots de l'appli", () => {
-    expect([libelleLabel("Race"), libelleLabel("Workout"), libelleLabel("LongRun"), libelleLabel("Autre")]).toEqual(["Course", "Entraînement", "Sortie longue", "Autre"]);
+    expect([libelleLabel("Race"), libelleLabel("Workout"), libelleLabel("LongRun"), libelleLabel("Autre")]).toEqual(["Compétition", "Entraînement", "Sortie longue", "Autre"]);
   });
 });

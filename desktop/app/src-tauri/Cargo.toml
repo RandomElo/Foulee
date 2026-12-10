@@ -32,6 +32,11 @@ hmac = "0.12"
 base64 = "0.22"
 tungstenite = "0.26"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+tauri-plugin-single-instance = "2"
+
+# `kill` et `gethostname` : reprise d'un Chrome orphelin et fermeture des navigateurs (processus.rs).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

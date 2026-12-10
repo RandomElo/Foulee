@@ -340,7 +340,7 @@ private fun LabelReviewDialog(state: AppState, report: CheckReport, onOpen: (Act
                         Chip("Tout décocher", false) { ticked.clear() }
                     }
                 }
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 190.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), state = state.reviewList, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 190.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (shown.isEmpty()) item { Muted("Rien à valider.", size = 14) }
                     items(shown, key = { it.item.key }) { r ->
                         val key = r.item.key

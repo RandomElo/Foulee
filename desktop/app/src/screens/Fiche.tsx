@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Squelette } from "../components/Squelette";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { addDays, categoryLabel, categoryOf, describeLaps, groupWeeks, jourDeCourse, porteLeBilan, recoveryLine, sessionRemark, sportLabel, weekReviewOf, weekLines, weekStart, dayOf } from "@foulee/core";
 import { useData } from "../DataProvider";
+import { CarteParcours } from "../components/Parcours";
 import { Depliable } from "../components/Depliable";
 import { PrevuModal } from "../components/PrevuModal";
 import { RessentiModal } from "../components/RessentiModal";
@@ -11,6 +12,7 @@ import { Empty, catVar } from "../components/ui";
 import { cap, fmtClock, fmtDayLong, fmtKm, fmtKmValue, fmtLong, fmtMeters, fmtNum, fmtPace, fmtSemaine, fmtTime } from "../lib/format";
 import { fmtAllure, positionSousLimite, prevuDe } from "../lib/nolio";
 import { libelleLabel, stravaDe } from "../lib/strava";
+import { origineDe } from "../lib/origine";
 import { doubtsOf, intervalFacts } from "../lib/stats";
 import { SeanceRow, titleOf } from "./Activites";
 import type { References } from "../lib/references";
@@ -20,6 +22,16 @@ import { proposedSpeciality, type IntervalAnalysis } from "@foulee/core";
 /** La spécialité que les allures suggèrent pour ce fractionné, ou null. */
 function stravaPropose(s: { intervalTitle: string | null }, analyse: IntervalAnalysis | null, refs: References): string | null {
   return s.intervalTitle !== null && analyse ? proposedSpeciality(analyse, refsNumeriques(refs)) : null;
+}
+
+/** Retour à l'écran d'où la fiche a été ouverte (sa position est rendue), sinon à Activités. */
+function Retour() {
+  const { key, state } = useLocation();
+  const navigate = useNavigate();
+  const { to, libelle, connue } = origineDe(state);
+  return (
+    <Link className="btn btn-main" to={to} onClick={(e) => { if (connue && key !== "default") { e.preventDefault(); void navigate(-1); } }}>← {libelle}</Link>
+  );
 }
 
 export function Fiche() {
@@ -32,7 +44,7 @@ export function Fiche() {
   const [avecSpe, setAvecSpe] = useState(false);
   const s = data.seances.find((x) => String(x.id) === id);
   if (loading) return <Squelette />;
-  if (!s) return <><Link className="btn btn-main" to="/activites">← Activités</Link><div className="mt-4"><Empty>Cette séance n'existe pas (ou plus).</Empty></div></>;
+  if (!s) return <><Retour /><div className="mt-4"><Empty>Cette séance n'existe pas (ou plus).</Empty></div></>;
 
   const feeling = data.feelings.find((f) => f.activityId === s.id);
   const facts = s.intervalTitle ? intervalFacts(s) : null;
@@ -148,7 +160,7 @@ export function Fiche() {
   return (
     <div className="grid grid-cols-1 items-start gap-5 min-[1100px]:grid-cols-[minmax(0,1fr)_300px]">
       <div className="grid min-w-0 grid-cols-1 items-start gap-4">
-        <div><Link className="btn btn-main" to="/activites">← Activités</Link></div>
+        <div><Retour /></div>
         <div className="card">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -162,6 +174,7 @@ export function Fiche() {
         </div>
         {numbers}
         {prevuCard}
+        <CarteParcours key={s.id} id={s.id} />
         {toursCard}
         {stravaCard}
         {analyseCard}

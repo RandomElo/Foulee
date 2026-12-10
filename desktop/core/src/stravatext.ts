@@ -15,6 +15,8 @@ const SPE_TOLERANCE = 0.025;
 const SPE_MIN_REP_METERS = 800;
 const SPE_MIN_REP_SECONDS = 150;
 export const SIGNATURE = "🤖 Généré par Foulée";
+/** Dernière ligne des chiffres ajoutés sous une description écrite par Eloi (voir StravaTextBuilder.APPENDED) : le titre reste le sien. */
+export const APPENDED = "\u2060" + SIGNATURE;
 
 /** La proposition faite à Eloi, jamais appliquée seule : « 5 km », « 10 km », « semi » ou « marathon » quand les répétitions principales courent à cette allure (jamais les courtes). */
 export function proposedSpeciality(analysis: IntervalAnalysis, refs: RefsNum): string | null {

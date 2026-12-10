@@ -1,9 +1,10 @@
 import { CircleUser, Footprints, HeartPulse, House, RefreshCw } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { PastilleSynchro } from "./components/PastilleSynchro";
 import { Demarrage, Logo } from "./components/Squelette";
-import { NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { NavLink, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 import { useData } from "./DataProvider";
+import { viderParcours } from "./lib/useParcours";
 import { relancer, useMiseAJour } from "./maj";
 import { Accueil } from "./screens/Accueil";
 import { Activites } from "./screens/Activites";
@@ -14,10 +15,22 @@ import { AClasser } from "./screens/AClasser";
 import { Prompt } from "./screens/Prompt";
 import { Reglages } from "./screens/Reglages";
 
-/** Un changement d'écran repart toujours du haut de la page (le retour arrière aussi : jamais un écran vu à mi-hauteur). */
-function ScrollToTop() {
-  const { pathname } = useLocation();
-  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+/** Un nouvel écran commence en haut ; le retour arrière rend la position où on l'avait laissé, une fois les données là. */
+function Defilement() {
+  const { key } = useLocation();
+  const type = useNavigationType();
+  const { loading } = useData();
+  const positions = useRef(new Map<string, number>());
+  useEffect(() => { window.history.scrollRestoration = "manual"; }, []);
+  useLayoutEffect(() => {
+    if (loading) return;
+    window.scrollTo(0, type === "POP" ? (positions.current.get(key) ?? 0) : 0);
+    // Notée à chaque défilement : au moment de partir, la page a déjà changé.
+    const noter = () => positions.current.set(key, window.scrollY);
+    noter();
+    window.addEventListener("scroll", noter, { passive: true });
+    return () => window.removeEventListener("scroll", noter);
+  }, [key, type, loading]);
   return null;
 }
 
@@ -31,6 +44,7 @@ export default function App() {
     { to: "/forme", label: "Forme", icon: HeartPulse, end: false },
     { to: "/reglages", label: prenom || "Profil", icon: CircleUser, end: false },
   ];
+  useEffect(() => { if (onboarde === false) viderParcours(); }, [onboarde]);
   // Tant que la base n'est pas lue : la même image qu'avant le JavaScript, rien d'autre.
   if (onboarde === null) return <Demarrage erreur={error} onReessayer={reessayer} />;
   if (onboarde === false) return <main className="flex min-h-full flex-col"><Onboarding /></main>;
@@ -50,7 +64,7 @@ export default function App() {
         </div>
       </header>
       <main className="flex-1 p-5 max-[700px]:p-3">
-        <ScrollToTop />
+        <Defilement />
         <Routes>
           <Route path="/" element={<Accueil />} />
           <Route path="/activites" element={<Activites />} />

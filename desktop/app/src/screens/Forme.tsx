@@ -1,13 +1,14 @@
 import { useCallback, useMemo, useState } from "react";
-import { donneesMontre, efPace, formatPoint, healthSummary, hours, hrZonesOf, progression, type HealthMetric, type MesureMontre } from "@foulee/core";
+import { donneesMontre, formatPoint, healthSummary, hours, indexDeDate, progression, type HealthMetric, type MesureMontre } from "@foulee/core";
 import { Squelette } from "../components/Squelette";
 import { useData } from "../DataProvider";
 import { BarresCharge } from "../components/BarresCharge";
-import { bougerCurseur, Courbe } from "../components/Courbe";
+import { CarteCourbe, valeurLue } from "../components/CarteCourbe";
+import { bougerCurseur, Courbe, type Serie } from "../components/Courbe";
 import { Depliable } from "../components/Depliable";
 import { Modal } from "../components/Modal";
 import { Empty } from "../components/ui";
-import { fmtNum, fmtPace } from "../lib/format";
+import { fmtDayMonth, fmtNum } from "../lib/format";
 
 const PERIODES = [[7, "7 j"], [30, "30 j"], [90, "3 mois"], [365, "1 an"]] as const;
 const PERIODES_CHARGE = [[30, "1 mois"], [90, "3 mois"], [180, "6 mois"]] as const;
@@ -30,6 +31,7 @@ function largeur(i: number, n: number): string {
 }
 
 function Indicateur({ m, className, onOpen, curseur, onCurseur }: { m: HealthMetric; className: string; onOpen: () => void } & Survol) {
+  const lu = m.series[indexDeDate(m.series, curseur)];
   return (
     <button className={`card flex flex-col text-left min-[1100px]:flex-1 min-[1100px]:basis-0 ${className}`} onClick={onOpen} aria-label={`${m.label} : ${m.value} ${m.unit ?? ""}, ${m.statusLabel}. Voir le détail`}
       onKeyDown={(e) => bougerCurseur(e, m.series, curseur, onCurseur)} onBlur={() => onCurseur(null)}>
@@ -37,11 +39,17 @@ function Indicateur({ m, className, onOpen, curseur, onCurseur }: { m: HealthMet
         <h2 className="title">{m.label}</h2>
         <span className="pill" style={{ background: COULEUR[m.status] }}>{m.statusLabel}</span>
       </div>
+      {/* Au survol, la ligne de la valeur dit le jour lu et sa valeur : rien ne s'ajoute ni ne bouge. */}
       <div className="mt-2 flex flex-wrap items-baseline gap-x-2">
-        <b className="whitespace-nowrap text-3xl font-black">{m.value}</b>
-        {m.unit ? <span className="sub">{m.unit}</span> : null}
+        {lu ? <>
+          <b className="whitespace-nowrap text-3xl font-black tabular-nums">{lu[1] === null ? "–" : formatPoint(m.key, lu[1])}</b>
+          <span className="sub">{fmtDayMonth(lu[0])}</span>
+        </> : <>
+          <b className="whitespace-nowrap text-3xl font-black">{m.value}</b>
+          {m.unit ? <span className="sub">{m.unit}</span> : null}
+        </>}
       </div>
-      <div className="mt-auto w-full pt-2"><Courbe serie={m.series} band={m.band} inverted={m.inverted} titre={`Tendance : ${m.label}`} curseur={curseur} onCurseur={onCurseur} format={(v) => formatPoint(m.key, v)} /></div>
+      <div className="mt-auto w-full pt-2"><Courbe serie={m.series} band={m.band} inverted={m.inverted} titre={`Tendance : ${m.label}`} curseur={curseur} onCurseur={onCurseur} /></div>
     </button>
   );
 }
@@ -72,43 +80,16 @@ function CartesCharge({ curseur, onCurseur }: Survol) {
   const globale = useMemo(() => progression(analysis, today, 28).map((j): [string, number | null] => [j.date, j.total]), [analysis, today]);
   const fatigue = useMemo(() => analysis.load.slice(-90).map((p): [string, number | null] => [p.date, p.fatigue]), [analysis]);
   const cartes = [
-    { titre: "Charge globale, 28 jours (sur 20)", serie: globale, max: 20 },
-    { titre: "Fatigue, 3 mois (sur 10)", serie: fatigue, max: 10 },
+    { titre: "Charge globale · 28 j", serie: globale, max: 20 },
+    { titre: "Fatigue · 3 mois", serie: fatigue, max: 10 },
   ];
   return (
-    <>
+    <div className="grid grid-cols-[minmax(0,1fr)] items-stretch gap-4 min-[900px]:grid-cols-[repeat(2,minmax(0,1fr))]">
       {cartes.map((c) => (
-        <section key={c.max} className="card" aria-label={c.titre}>
-          <h2 className="title mb-2">{c.titre}</h2>
-          <Courbe serie={c.serie} domaine={[0, c.max]} hauteur={100} titre={c.titre} curseur={curseur} onCurseur={onCurseur} format={(v) => `${fmtNum(v)} / ${c.max}`} clavier bornes />
-        </section>
+        <CarteCourbe key={c.max} className="card" titre={c.titre} aide={`Sur ${c.max}`} serie={c.serie} domaine={[0, c.max]} hauteur={100}
+          format={(v) => fmtNum(v)} formatSurvol={(v) => `${fmtNum(v)} / ${c.max}`} curseur={curseur} onCurseur={onCurseur} />
       ))}
-    </>
-  );
-}
-
-function MesZones() {
-  const { data, analysis, today } = useData();
-  const zones = hrZonesOf(analysis.refs);
-  const ef = efPace(data.seances, analysis.refs, today);
-  return (
-    <Depliable titre="Mes zones">
-      <ul className="m-0 mt-2.5 list-none p-0">
-        {zones.map((z) => (
-          <li key={z.number} className="flex justify-between gap-3 border-b-2 border-track py-1.5 last:border-b-0">
-            <span>Z{z.number} · {z.name}</span><b className="whitespace-nowrap">{z.from} à {z.to} bpm</b>
-          </li>
-        ))}
-      </ul>
-      <p className="sub mb-0 mt-2">Réserve cardiaque : {Math.round(analysis.refs.rest)} bpm au repos, {Math.round(analysis.refs.max)} bpm au maximum.</p>
-      <h3 className="mb-1 mt-4 text-[13px] font-black uppercase">Mon allure en EF</h3>
-      {ef ? (
-        <>
-          <b className="block text-2xl font-black">{fmtPace(ef.speed)}</b>
-          <span className="sub">{ef.runs} footing{ef.runs > 1 ? "s" : ""} en zone 2 sur 60 jours, FC moyenne {Math.round(ef.hr)} bpm</span>
-        </>
-      ) : <p className="sub m-0">Pas assez de footings en zone 2 sur les 60 derniers jours.</p>}
-    </Depliable>
+    </div>
   );
 }
 
@@ -118,35 +99,56 @@ const MONTRE: { cle: MesureMontre; titre: string; format: (v: number) => string 
   { cle: "fcRepos", titre: "FC au repos", format: (v) => `${entier(v)} bpm` },
   { cle: "vfc", titre: "VFC nocturne", format: (v) => `${entier(v)} ms` },
   { cle: "pas", titre: "Pas", format: (v) => `${entier(v)} pas` },
-  { cle: "bodyBattery", titre: "Body Battery maximale", format: (v) => `${entier(v)}/100` },
+  { cle: "bodyBattery", titre: "Body Battery max", format: (v) => `${entier(v)}/100` },
 ];
 
 function DonneesMontre({ jours, curseur, onCurseur }: { jours: number } & Survol) {
   const { data, today } = useData();
   const { pas, series } = useMemo(() => donneesMontre(data.daily, today, jours), [data.daily, today, jours]);
+  const [ouvert, setOuvert] = useState<MesureMontre | null>(null);
+  const fermer = useCallback(() => setOuvert(null), []);
   const scores = new Map(series.scoreSommeil);
+  const avecScore = (c: (typeof MONTRE)[number]) => (v: number, date: string) => {
+    const score = c.cle === "sommeil" ? scores.get(date) ?? null : null;
+    return `${c.format(v)}${score !== null ? ` · score ${entier(score)}` : ""}`;
+  };
+  const detail = MONTRE.find((c) => c.cle === ouvert);
   return (
-    <Depliable titre="Données de la montre">
-      {pas > 1 ? <p className="sub mb-0 mt-2">Moyennes par semaine.</p> : null}
-      {MONTRE.map((c) => (
-        <div key={c.cle} className="mt-4">
-          <h3 className="m-0 text-[13px] font-black uppercase">{c.titre}</h3>
-          <Courbe serie={series[c.cle]} pas={pas} titre={c.titre} curseur={curseur} onCurseur={onCurseur} clavier bornes
-            format={(v, date) => { const score = c.cle === "sommeil" ? scores.get(date) ?? null : null; return `${c.format(v)}${score !== null ? ` · score ${entier(score)}` : ""}`; }} />
+    <>
+      <Depliable titre="Données de la montre">
+        {pas > 1 ? <p className="sub mb-0 mt-2">Moyennes par semaine.</p> : null}
+        <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-3 min-[640px]:grid-cols-[repeat(2,minmax(0,1fr))] min-[1100px]:grid-cols-[repeat(3,minmax(0,1fr))]">
+          {MONTRE.map((c) => (
+            <CarteCourbe key={c.cle} className="border-2 border-track p-2.5" style={{ borderRadius: "calc(var(--radius) - 4px)" }} titre={c.titre} serie={series[c.cle]} pas={pas} hauteur={40}
+              format={c.format} curseur={curseur} onCurseur={onCurseur} onOpen={() => { onCurseur(null); setOuvert(c.cle); }} />
+          ))}
         </div>
-      ))}
-    </Depliable>
+      </Depliable>
+      {detail ? (
+        <Modal title={detail.titre} subtitle={valeurLue(series[detail.cle], null, pas, avecScore(detail))} onClose={fermer}>
+          {pas > 1 ? <p className="sub mb-0 mt-2">Moyennes par semaine.</p> : null}
+          <div className="mt-2"><CourbeMontre serie={series[detail.cle]} pas={pas} titre={detail.titre} format={avecScore(detail)} /></div>
+        </Modal>
+      ) : null}
+    </>
   );
 }
 
-/** Santé et charge : les indicateurs, la progression et les courbes de charge, puis les zones et les données brutes repliées. Le jour survolé est le même partout. */
+/** La courbe de la montre agrandie dans la fenêtre de détail, avec son propre survol. */
+function CourbeMontre({ serie, pas, titre, format }: { serie: Serie; pas: number; titre: string; format: (v: number, date: string) => string }) {
+  const [curseur, setCurseur] = useState<string | null>(null);
+  return <Courbe serie={serie} pas={pas} hauteur={120} titre={titre} curseur={curseur} onCurseur={setCurseur} format={format} clavier bornes />;
+}
+
+/** Santé et charge : les indicateurs, la progression et les courbes de charge, puis les données brutes repliées. Le jour survolé est le même partout. */
 export function Forme() {
   const { data, analysis, today, loading } = useData();
   const [jours, setJours] = useState<number>(30);
   const [ouvert, setOuvert] = useState<HealthMetric["key"] | null>(null);
   const [curseur, onCurseur] = useState<string | null>(null);
   const fermer = useCallback(() => setOuvert(null), []);
-  const metriques = useMemo(() => healthSummary(jours, data.seances, data.daily, analysis, today), [jours, data, analysis, today]);
+  // « Condition » n'est pas affichée, par choix, comme sur le téléphone.
+  const metriques = useMemo(() => healthSummary(jours, data.seances, data.daily, analysis, today).filter((x) => x.key !== "fitness"), [jours, data, analysis, today]);
   if (loading) return <Squelette />;
   const m = metriques.find((x) => x.key === ouvert) ?? null;
   const survol = { curseur, onCurseur };
@@ -167,7 +169,6 @@ export function Forme() {
           ) : null}
           <Progression {...survol} />
           <CartesCharge {...survol} />
-          <MesZones />
           <DonneesMontre jours={jours} {...survol} />
         </div>
       )}
