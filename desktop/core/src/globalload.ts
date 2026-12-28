@@ -93,7 +93,11 @@ export class GlobalLoadModel {
     if (this.first === null) return null;
     const i = daysBetween(this.first, date);
     if (i < MIN_DAYS || i >= this.days) return null;
-    let sw = this.shortW[i] as number, lw = this.longW[i] as number, sk = this.shortK[i] as number, lk = this.longK[i] as number;
+    // Un seul jour de repos après un jour d'entraînement garde les ratios de la veille : un repos par semaine fait partie de l'entraînement, et la
+    // seule baisse de la moyenne courte (environ 13 %) changeait la zone d'une semaine normale. Dès le 2e jour de repos, la valeur redevient celle du modèle.
+    const repos = upTo === null && this.trimpDay[i] === 0 && this.kmDay[i] === 0 && ((this.trimpDay[i - 1] as number) > 0 || (this.kmDay[i - 1] as number) > 0);
+    const j = repos ? i - 1 : i;
+    let sw = this.shortW[j] as number, lw = this.longW[j] as number, sk = this.shortK[j] as number, lk = this.longK[j] as number;
     if (upTo !== null) {
       const sameDay = (this.byDay.get(date) ?? []).filter((x) => x.startLocal <= upTo.startLocal);
       const w = sum(sameDay.map((x) => this.trimps.get(x.id) ?? 0));

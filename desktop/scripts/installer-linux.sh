@@ -6,7 +6,9 @@ ici="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ici"
 
 if [[ "${1:-}" != "--sans-build" ]]; then
-  (cd app && NO_STRIP=1 npx tauri build --bundles appimage)
+  # Version automatique : MAJEUR.MINEUR fixe (0.1) + nombre de commits, sans toucher aux fichiers suivis
+  version="${VERSION_FOULEE:-0.1.$(git rev-list --count HEAD)}"
+  (cd app && NO_STRIP=1 npx tauri build --bundles appimage --config "{\"version\":\"$version\"}")
 fi
 
 source_appimage="$(ls -t app/src-tauri/target/release/bundle/appimage/*.AppImage 2>/dev/null | head -n 1 || true)"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Seance, StravaAct } from "../repo/types";
-import { libelleLabel, stravaDe } from "./strava";
+import { libelleLabel, sortiesSeulementStrava, stravaDe } from "./strava";
 
 const a = (id: string, debutLocal: string, dureeTotaleS: number): StravaAct => ({ id, sport: "Run", nom: id, description: "", labels: [], debutLocal, dureeTotaleS });
 const seance = (startLocal: string, duration: number | null) => ({ startLocal, duration } as unknown as Seance);
@@ -25,5 +25,14 @@ describe("rapprochement Strava", () => {
   });
   it("donne aux labels les mots de l'appli", () => {
     expect([libelleLabel("Race"), libelleLabel("Workout"), libelleLabel("LongRun"), libelleLabel("Autre")]).toEqual(["Compétition", "Entraînement", "Sortie longue", "Autre"]);
+  });
+});
+
+describe("sorties seulement sur Strava", () => {
+  it("garde la musculation sans séance de la montre et écarte la course rapprochée", () => {
+    const muscu = { ...a("17", "2026-12-08T18:00:00", 2700), sport: "WeightTraining" };
+    const run = a("18", "2026-12-07T15:25:00", 3794);
+    const r = sortiesSeulementStrava([muscu, run], [seance("2026-12-07 15:25:00", 3794)]);
+    expect(r.map((x) => [x.id, x.type, x.startLocal])).toEqual([[-17, "strength_training", "2026-12-08 18:00:00"]]);
   });
 });

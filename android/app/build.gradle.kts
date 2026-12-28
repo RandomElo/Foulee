@@ -1,3 +1,12 @@
+fun git(vararg args: String): String = ProcessBuilder("git", *args)
+    .directory(rootDir).redirectErrorStream(true).start()
+    .let { p -> p.inputStream.bufferedReader().readText().trim().also { p.waitFor() } }
+
+// Version automatique : MAJEUR.MINEUR fixe + nombre de commits ; code = minutes depuis 2026-01-01 UTC
+val versionMajeurMineur = "1.0"
+val versionAuto = "$versionMajeurMineur.${git("rev-list", "--count", "HEAD")}"
+val codeAuto = ((System.currentTimeMillis() / 1000 - 1767225600) / 60).toInt()
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -9,11 +18,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "fr.foulee.app"
+        applicationId = "fr.eloi.foulee"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = codeAuto
+        versionName = versionAuto
     }
 
     buildTypes {

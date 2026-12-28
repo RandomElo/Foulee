@@ -95,7 +95,11 @@ class GlobalLoadModel(activities: List<ActivityRow>, daily: List<DailyRow>, refs
         val i = ChronoUnit.DAYS.between(f, d).toInt()
         // Not enough history for a long average of 6 weeks
         if (i < MIN_DAYS || i >= days) return null
-        var sw = shortW[i]; var lw = longW[i]; var sk = shortK[i]; var lk = longK[i]
+        // A single rest day after a training day keeps the ratios of the day before: one day off a week is part of training, and the drop of the
+        // short average alone (about 13 %) would swap the zone of a normal week. From the second day of rest on, the value is the model's again.
+        val restAfterTraining = upTo == null && trimpDay[i] == 0.0 && kmDay[i] == 0.0 && (trimpDay[i - 1] > 0 || kmDay[i - 1] > 0)
+        val j = if (restAfterTraining) i - 1 else i
+        var sw = shortW[j]; var lw = longW[j]; var sk = shortK[j]; var lk = longK[j]
         if (upTo != null) {
             val sameDay = byDay[date].orEmpty().filter { it.startLocal <= upTo.startLocal }
             val w = sameDay.sumOf { trimps[it.id] ?: 0.0 }
