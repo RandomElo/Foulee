@@ -742,6 +742,17 @@ pub fn run() {
 mod tests {
     use super::*;
 
+    /// La commande demande un `AppHandle` : on vérifie le texte, faute de pouvoir provoquer la sortie anticipée sans toucher au code.
+    #[test]
+    #[ignore = "bug M3 (audit) : le verrou de téléchargement du navigateur reste pris après une sortie anticipée (`?` avant le store(false), sans garde Drop)"]
+    fn le_verrou_de_telechargement_est_libere_apres_une_sortie_anticipee() {
+        let source = include_str!("lib.rs");
+        let corps = &source[source.find("async fn navigateur_telecharger").unwrap()..source.find("fn navigateur_annuler").unwrap()];
+        let pris = corps.split_once("TELECHARGEMENT_EN_COURS.swap").unwrap().1;
+        let avant_liberation = pris.split("TELECHARGEMENT_EN_COURS.store").next().unwrap();
+        assert!(!avant_liberation.contains('?'), "une erreur peut sortir sans libérer le verrou");
+    }
+
     #[test]
     fn l_import_ne_cree_ni_cle_ni_base() {
         let d = std::env::temp_dir().join(format!("foulee-sans-base-{}", std::process::id()));

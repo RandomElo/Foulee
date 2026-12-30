@@ -40,6 +40,11 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    // Tests locaux (Robolectric) : ressources Android et fuseau fixe pour des dates reproductibles
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { it.systemProperty("user.timezone", "Europe/Paris") }
+    }
 }
 
 dependencies {
@@ -53,4 +58,6 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("org.osmdroid:osmdroid-android:6.1.20")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.16.1")
 }

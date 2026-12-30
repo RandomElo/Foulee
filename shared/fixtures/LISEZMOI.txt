@@ -1,0 +1,2 @@
+Jeux de données synthétiques lus par les tests des trois langages (Vitest, JUnit, cargo test).
+Aucune donnée réelle : ni Garmin, ni Strava, ni clé.

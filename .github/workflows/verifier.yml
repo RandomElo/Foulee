@@ -50,4 +50,4 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - run: ./gradlew --console=plain compileDebugKotlin
+      - run: ./gradlew --console=plain compileDebugKotlin testDebugUnitTest

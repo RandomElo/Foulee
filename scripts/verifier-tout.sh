@@ -4,8 +4,8 @@
 set -euo pipefail
 RACINE="$(cd "$(dirname "$0")/.." && pwd)"
 
-echo "== Mobile : compilation Kotlin (Android) =="
-(cd "$RACINE/android" && ./gradlew --console=plain compileDebugKotlin)
+echo "== Mobile : compilation Kotlin et tests (Android) =="
+(cd "$RACINE/android" && ./gradlew --console=plain compileDebugKotlin testDebugUnitTest)
 
 BANC="$HOME/demo-claude/foulee/detection"
 if [ -x "$BANC/run.sh" ]; then

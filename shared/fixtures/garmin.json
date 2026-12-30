@@ -1,0 +1,32 @@
+{
+  "activities": [
+    { "activityId": 9001, "activityName": "Tempo inventé", "startTimeLocal": "2026-11-12 07:00:00", "activityType": { "typeKey": "running" },
+      "distance": 10000.0, "duration": 2400.0, "averageSpeed": 4.1666, "averageHR": 160.0, "maxHR": 175.0, "activityTrainingLoad": 120.0, "elevationGain": 45.0,
+      "minTemperature": 8.5, "aerobicTrainingEffect": 3.9, "anaerobicTrainingEffect": 1.1, "trainingEffectLabel": "TEMPO", "averageRunningCadenceInStepsPerMinute": 182.0, "avgStrideLength": 137.0, "vO2MaxValue": 60.0,
+      "hrTimeInZone_1": 60.0, "hrTimeInZone_2": 1200.0, "hrTimeInZone_3": 900.0, "hrTimeInZone_4": 240.0, "hrTimeInZone_5": 0.0 },
+    { "activityId": 9002, "activityName": "Musculation", "startTimeLocal": "2026-11-13 18:30:00", "activityType": { "typeKey": "strength_training" },
+      "distance": 0.0, "duration": 3600.0, "averageHR": 105.0 },
+    { "activityId": 9003, "startTimeLocal": "2026-11-14 09:00:00" }
+  ],
+  "expected": [
+    { "id": 9001, "start": "2026-11-12 07:00:00", "type": "running", "name": "Tempo inventé", "distance": 10000.0, "duration": 2400.0, "speed": 4.1666, "hr": 160.0, "maxHr": 175.0, "load": 120.0, "elevation": 45.0 },
+    { "id": 9002, "start": "2026-11-13 18:30:00", "type": "strength_training", "name": "Musculation", "distance": 0.0, "duration": 3600.0, "speed": null, "hr": 105.0, "maxHr": null, "load": null, "elevation": null },
+    { "id": 9003, "start": "2026-11-14 09:00:00", "type": "other", "name": "Activité", "distance": null, "duration": null, "speed": null, "hr": null, "maxHr": null, "load": null, "elevation": null }
+  ],
+  "splits": { "lapDTOs": [
+    { "distance": 1000.0, "duration": 240.0, "averageSpeed": 4.1666, "averageHR": 155.0, "maxHR": 162.0, "elevationGain": 3.0, "intensityType": "ACTIVE", "wktStepIndex": 1 },
+    { "distance": 200.0, "duration": 90.0, "averageSpeed": 2.22, "averageHR": 140.0, "maxHR": 150.0, "elevationGain": 0.0, "intensityType": "REST" }
+  ] },
+  "expectedLaps": [
+    { "distance": 1000.0, "duration": 240.0, "intensity": "ACTIVE", "step": 1 },
+    { "distance": 200.0, "duration": 90.0, "intensity": "REST", "step": null }
+  ],
+  "day": {
+    "date": "2026-11-13",
+    "summary": { "restingHeartRate": 46, "averageStressLevel": 28, "bodyBatteryHighestValue": 88, "bodyBatteryLowestValue": 12, "totalSteps": 9500 },
+    "sleep": { "dailySleepDTO": { "sleepTimeSeconds": 27000, "deepSleepSeconds": 5400, "lightSleepSeconds": 16200, "remSleepSeconds": 5400, "awakeSleepSeconds": 600, "sleepScores": { "overall": { "value": 81 } } }, "avgOvernightHrv": 55 },
+    "hrv": { "hrvSummary": { "lastNightAvg": 62 } },
+    "expected": { "restingHr": 46, "stress": 28, "battery": 88, "sleep": 27000, "score": 81, "hrv": 62, "steps": 9500 }
+  },
+  "dayStressNegative": { "date": "2026-11-12", "summary": { "restingHeartRate": 47, "averageStressLevel": -1 }, "sleep": { "avgOvernightHrv": 57 }, "hrv": {}, "expected": { "restingHr": 47, "stress": null, "hrv": 57 } }
+}

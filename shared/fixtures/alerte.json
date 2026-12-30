@@ -1,0 +1,8 @@
+{
+  "commentaire": "40 jours réguliers puis un dernier matin mauvais ; dates relatives à aujourd'hui (J-n). Séance dure la veille.",
+  "jours": 40,
+  "normal": { "restingHr": 48, "avgStress": 30, "bodyBatteryHigh": 80, "sleepSeconds": 27000, "sleepScore": 80, "hrvNight": 60 },
+  "mauvais": { "restingHr": 62, "avgStress": 60, "bodyBatteryHigh": 30, "sleepSeconds": 14400, "sleepScore": 40, "hrvNight": 35 },
+  "seanceDureIlYA": 1,
+  "titreSeance": "6 × 1000 m (r : 200 m)"
+}

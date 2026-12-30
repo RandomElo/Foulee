@@ -1,0 +1,15 @@
+[
+  { "name": "moins de deux points", "samples": [[0, 0, null, null]], "splits": [] },
+  { "name": "vide", "samples": [], "splits": [] },
+  { "name": "temps interpolé aux bornes", "samples": [[0, 0, null, null], [2000, 600, null, null]],
+    "splits": [ { "km": 1, "distance": 1000, "duration": 300, "hr": null, "gain": 0 }, { "km": 2, "distance": 1000, "duration": 300, "hr": null, "gain": 0 } ] },
+  { "name": "reste de 100 m ou moins écarté", "samples": [[0, 0, null, null], [1100, 330, null, null]], "splits": [ { "km": 1, "distance": 1000, "duration": 300, "hr": null, "gain": 0 } ] },
+  { "name": "reste de plus de 100 m gardé, FC et dénivelé positif", "samples": [[0, 0, 100, 10], [500, 150, 150, 20], [1000, 300, 160, 15], [1500, 450, 171, 18]],
+    "splits": [ { "km": 1, "distance": 1000, "duration": 300, "hr": 155, "gain": 10 }, { "km": 2, "distance": 500, "duration": 150, "hr": 171, "gain": 3 } ] },
+  { "name": "distance qui ne progresse pas", "samples": [[0, 0, null, null], [500, 100, null, null], [500, 200, null, null]],
+    "splits": [ { "km": 1, "distance": 500, "duration": 200, "hr": null, "gain": 0 } ] },
+  { "name": "départ au milieu d'un kilomètre", "samples": [[500, 0, null, null], [2500, 600, null, null]],
+    "splits": [ { "km": 1, "distance": 500, "duration": 150, "hr": null, "gain": 0 }, { "km": 2, "distance": 1000, "duration": 300, "hr": null, "gain": 0 }, { "km": 3, "distance": 500, "duration": 150, "hr": null, "gain": 0 } ] },
+  { "name": "points sans distance ou sans temps ignorés", "samples": [[0, 0, null, null], [null, 10, 200, null], [700, null, 200, null], [1000, 300, null, null]],
+    "splits": [ { "km": 1, "distance": 1000, "duration": 300, "hr": null, "gain": 0 } ] }
+]

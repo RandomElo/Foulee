@@ -1,0 +1,22 @@
+{
+  "commun": [
+    { "name": "même départ, même durée", "seance": ["2026-11-10 07:00:00", 3600], "strava": [["1", "2026-11-10T07:00:00", 3600]], "match": "1" },
+    { "name": "départ à 120 s", "seance": ["2026-11-10 07:00:00", 3600], "strava": [["1", "2026-11-10T07:02:00", 3600]], "match": "1" },
+    { "name": "départ à 121 s", "seance": ["2026-11-10 07:00:00", 3600], "strava": [["1", "2026-11-10T07:02:01", 3600]], "match": null },
+    { "name": "la plus proche en départ l'emporte", "seance": ["2026-11-10 07:00:00", 3600], "strava": [["1", "2026-11-10T07:01:40", 3600], ["2", "2026-11-10T07:00:10", 3600]], "match": "2" },
+    { "name": "durée absurde refusée", "seance": ["2026-11-10 07:00:00", 3600], "strava": [["1", "2026-11-10T07:00:00", 120]], "match": null },
+    { "name": "départ 120 s avant", "seance": ["2026-11-10 07:00:00", 3600], "strava": [["1", "2026-11-10T06:58:00", 3600]], "match": "1" },
+    { "name": "départ 121 s avant", "seance": ["2026-11-10 07:00:00", 3600], "strava": [["1", "2026-11-10T06:57:59", 3600]], "match": null },
+    { "name": "durée à 3 % pile", "seance": ["2026-11-10 07:00:00", 3600], "strava": [["1", "2026-11-10T07:00:00", 3708]], "match": "1" },
+    { "name": "doublon Strava identique : le premier", "seance": ["2026-11-10 07:00:00", 3600], "strava": [["1", "2026-11-10T07:00:00", 3600], ["2", "2026-11-10T07:00:00", 3600]], "match": "1" },
+    { "name": "à cheval sur minuit", "seance": ["2026-11-10 23:59:00", 3600], "strava": [["1", "2026-11-11T00:00:30", 3600]], "match": "1" },
+    { "name": "nuit du changement d'heure", "seance": ["2026-10-25 02:30:00", 3600], "strava": [["1", "2026-10-25T02:31:00", 3600]], "match": "1" }
+  ],
+  "divergences": [
+    { "name": "durée à 10 %", "seance": ["2026-11-10 07:00:00", 3600], "strava": [["1", "2026-11-10T07:00:00", 3960]], "kotlin": "1", "ts": null },
+    { "name": "décalage d'une heure pile", "seance": ["2026-11-10 07:00:00", 3600], "strava": [["1", "2026-11-10T08:00:00", 3600]], "kotlin": "1", "ts": null },
+    { "name": "durée juste au-delà de 3 %", "seance": ["2026-11-10 07:00:00", 3600], "strava": [["1", "2026-11-10T07:00:00", 3709]], "kotlin": "1", "ts": null },
+    { "name": "décalage d'une heure, durée à 2 %", "seance": ["2026-11-10 07:00:00", 3672], "strava": [["1", "2026-11-10T08:00:00", 3600]], "kotlin": "1", "ts": null },
+    { "name": "décalage d'une heure, durée au-delà de 2 %", "seance": ["2026-11-10 07:00:00", 3673], "strava": [["1", "2026-11-10T08:00:00", 3600]], "kotlin": null, "ts": null }
+  ]
+}

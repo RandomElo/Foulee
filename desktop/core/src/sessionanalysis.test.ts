@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { addDays, analyzeLoad, SessionHistory, seedOf, pick, sessionRemark, type ActivityRow, type DailyRow, type Lap } from "./index";
 
@@ -67,5 +68,20 @@ describe("analyse d'une séance de fractionné", () => {
     const h = new SessionHistory(activites, lapsById, analyzeLoad(activites, daily, AUJOURDHUI), { vma: 0, rec5: 0, rec10: 0, recHalf: 0 });
     const a = h.analyze(8, [], lapsById.get(8) as Lap[]);
     expect(a?.score).not.toBeNull();
+  });
+});
+
+// Commentaires de séance figés, rejoués à l'identique par FixturesCommunesTest.kt.
+describe("commentaires de séance partagés avec le Kotlin", () => {
+  const f = JSON.parse(readFileSync(new URL("../../../shared/fixtures/seances.json", import.meta.url), "utf8"));
+  const h = new SessionHistory(f.activities, new Map<number, Lap[]>(f.activities.map((a: ActivityRow, i: number) => [a.id, f.laps[i]])), analyzeLoad(f.activities, f.daily, f.today), f.refs);
+  it.each(f.attendu as { id: number; remark: string | null }[])("séance $id", (x: any) => {
+    const a = h.analyze(x.id, [], f.laps[x.id - 1])!;
+    const obtenu = { id: x.id, remark: sessionRemark(a), verdict: a.verdict, paceIndex: a.paceIndex, paceDelta: a.paceDeltaSecPerKm, hrDelta: a.hrDelta, fade: a.fadePct, score: a.score, summary: a.summary, paragraphs: a.paragraphs };
+    // Aller-retour JSON : -0 et 0 sont la même valeur dans le fichier.
+    expect(JSON.parse(JSON.stringify(obtenu))).toEqual(x);
+  });
+  it.skip("bug : « à cause de une VFC basse » devrait s'écrire « à cause d'une VFC basse » (identique côté Kotlin)", () => {
+    expect((f.attendu as { remark: string | null }[]).some((x) => x.remark?.includes("cause de une"))).toBe(false);
   });
 });
