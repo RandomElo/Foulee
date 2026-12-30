@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Clear text only for the home Strava server (plain HTTP on the home network or the VPN). Everything else stays HTTPS. -->
+<!-- HTTPS everywhere. The home Strava server has a certificate from the local authority of Caddy: its root certificate, installed on the phone
+     by its owner, is trusted for that name only. -->
 <network-security-config>
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="true">strava.home</domain>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">strava.home</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
     </domain-config>
 </network-security-config>

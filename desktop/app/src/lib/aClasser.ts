@@ -1,6 +1,6 @@
 import { reviewList, type ReviewItem } from "@foulee/core";
 import type { Donnees } from "../repo";
-import { stravaDe } from "./strava";
+import { stravaDe } from "./appariementStrava";
 
 /** Les sorties à classer, avec ce que Strava dit de chacune : le même calcul pour la liste de la page et pour le compte annoncé dans Activités. */
 export function sortiesAClasser(data: Pick<Donnees, "seances" | "strava">, hrMax: number): ReviewItem[] {

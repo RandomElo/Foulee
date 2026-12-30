@@ -5,6 +5,8 @@
 //! Les adresses internes viennent de l'observation d'une session réelle (docs/notes/nolio-points-d-acces.md) : elles ne sont pas
 //! documentées par Nolio et peuvent changer, d'où des erreurs lisibles plutôt que des données devinées.
 
+use crate::dates::{date_depuis_jours, jour_de};
+use crate::json::nombre_souple;
 use crate::navigateur::Session;
 use rusqlite::{params, Connection};
 use serde::Deserialize;
@@ -17,55 +19,6 @@ use std::time::Duration;
 pub const ORIGINE: &str = "https://www.nolio.io";
 /// Une fenêtre de lecture couvre au plus 14 jours : une réponse courte, et un point d'étape après chacune.
 const JOURS_PAR_FENETRE: i64 = 14;
-
-// ---------- Dates (sans dépendance : algorithmes de Howard Hinnant) ----------
-
-pub(crate) fn jours_depuis_epoque(a: i64, m: i64, j: i64) -> i64 {
-    let a = if m <= 2 { a - 1 } else { a };
-    let ere = a.div_euclid(400);
-    let aj = a - ere * 400;
-    let mp = (m + 9) % 12;
-    let jda = (153 * mp + 2) / 5 + j - 1;
-    let jdp = aj * 365 + aj / 4 - aj / 100 + jda;
-    ere * 146097 + jdp - 719468
-}
-
-pub(crate) fn date_depuis_jours(z: i64) -> String {
-    let z = z + 719468;
-    let ere = z.div_euclid(146097);
-    let jde = z - ere * 146097;
-    let ae = (jde - jde / 1460 + jde / 36524 - jde / 146096) / 365;
-    let a = ae + ere * 400;
-    let jda = jde - (365 * ae + ae / 4 - ae / 100);
-    let mp = (5 * jda + 2) / 153;
-    let j = jda - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    format!("{:04}-{:02}-{:02}", if m <= 2 { a + 1 } else { a }, m, j)
-}
-
-/// « AAAA-MM-JJ » valide (jour réel du calendrier) → jours depuis 1970.
-pub fn jour_de(date: &str) -> Result<i64, String> {
-    let b = date.as_bytes();
-    let ok = b.len() == 10 && b[4] == b'-' && b[7] == b'-' && b.iter().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit());
-    if !ok {
-        return Err(format!("date invalide : {date}"));
-    }
-    let (a, m, j): (i64, i64, i64) = (date[0..4].parse().unwrap(), date[5..7].parse().unwrap(), date[8..10].parse().unwrap());
-    let n = jours_depuis_epoque(a, m, j);
-    if !(1..=12).contains(&m) || date_depuis_jours(n) != date {
-        return Err(format!("date invalide : {date}"));
-    }
-    Ok(n)
-}
-
-/// Le jour d'aujourd'hui à l'heure de l'ordinateur (en UTC, ce serait encore la veille entre minuit et 2 h à Paris).
-pub fn aujourd_hui() -> String {
-    chrono::Local::now().format("%Y-%m-%d").to_string()
-}
-
-pub fn decaler(date: &str, jours: i64) -> Result<String, String> {
-    Ok(date_depuis_jours(jour_de(date)? + jours))
-}
 
 /// Découpe [debut, fin] en fenêtres de 14 jours au plus, sans trou ni recouvrement.
 pub fn fenetres(debut: &str, fin: &str) -> Result<Vec<(String, String)>, String> {
@@ -136,20 +89,8 @@ pub struct Evenement {
     pub structure: Option<String>,
 }
 
-fn nombre(v: &Value) -> Option<f64> {
-    match v {
-        Value::Number(n) => n.as_f64(),
-        Value::String(s) => {
-            let t = s.trim().replace(',', ".");
-            if t.is_empty() { None } else { t.parse().ok() }
-        }
-        _ => None,
-    }
-    .filter(|x| x.is_finite())
-}
-
 fn entier_positif(v: &Value) -> Option<i64> {
-    nombre(v).map(|x| x.round() as i64).filter(|&n| n > 0)
+    nombre_souple(v).map(|x| x.round() as i64).filter(|&n| n > 0)
 }
 
 /// « 4:55 » → 295 secondes au kilomètre. Vide, « - » ou illisible → rien.
@@ -179,7 +120,7 @@ pub fn normaliser(b: Brut) -> Result<Evenement, String> {
     };
     let date = b.start.get(..10).ok_or_else(|| format!("date illisible : {}", b.start))?;
     jour_de(date)?;
-    let metres = match (b.distance_unit.as_deref().unwrap_or("km").trim(), nombre(&b.distance)) {
+    let metres = match (b.distance_unit.as_deref().unwrap_or("km").trim(), nombre_souple(&b.distance)) {
         ("km", Some(d)) => Some(d * 1000.0),
         ("mi", Some(d)) => Some(d * 1609.344),
         _ => None,
@@ -192,9 +133,9 @@ pub fn normaliser(b: Brut) -> Result<Evenement, String> {
         heure: texte_non_vide(&b.hour_start),
         titre: b.title.as_deref().unwrap_or("").trim().to_string(),
         sport: texte_non_vide(&b.sport),
-        duree_s: nombre(&b.duration).map(|x| x.round() as i64).filter(|&n| n > 0),
+        duree_s: nombre_souple(&b.duration).map(|x| x.round() as i64).filter(|&n| n > 0),
         distance_m: metres.filter(|&m| m > 0.0),
-        deniv_m: nombre(&b.deniv),
+        deniv_m: nombre_souple(&b.deniv),
         allure_s_km: allure(&b.pace),
         allure_plafond: b.plafond,
         // Sur le prévu, rpe_value est l'effort estimé par le coach ; sur le réalisé, c'est ce que l'athlète a répondu (0 = pas de réponse).
@@ -546,6 +487,7 @@ pub fn synchroniser(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dates::{aujourd_hui, decaler};
     use std::sync::atomic::AtomicBool;
     use serde_json::json;
     use std::io::{Read, Write};

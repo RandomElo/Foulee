@@ -121,8 +121,12 @@ class GarminAuth(context: Context) {
     @Synchronized
     private fun consumer(): Pair<String, String> {
         cachedConsumer?.let { return it }
-        val json = JSONObject(Http.request("GET", CONSUMER_URL).body)
-        return (json.getString("consumer_key") to json.getString("consumer_secret")).also { cachedConsumer = it }
+        val fetched = runCatching {
+            val json = JSONObject(Http.request("GET", CONSUMER_URL).body)
+            json.getString("consumer_key") to json.getString("consumer_secret")
+        }.onSuccess { settings.garminConsumer = it }
+        // The host of this public key is not Garmin's: when it does not answer, the last known key serves
+        return (fetched.getOrNull() ?: settings.garminConsumer ?: fetched.getOrThrow()).also { cachedConsumer = it }
     }
 
     private fun prefetchConsumer() {

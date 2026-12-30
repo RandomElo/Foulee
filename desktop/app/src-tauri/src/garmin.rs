@@ -6,7 +6,8 @@
 //! Adresses et jeton repérés le 2026-11-14 sur une session réelle : elles ne sont pas documentées par Garmin et peuvent changer, d'où des erreurs lisibles.
 
 use crate::garmin_api::{Client, ErreurGarmin};
-use crate::nolio::{decaler, jour_de};
+use crate::json::nombre;
+use crate::dates::{decaler, jour_de};
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 use crate::annulation::Annule;
@@ -20,12 +21,33 @@ const JOURS_FENETRE: i64 = 90;
 const MAX_ACTIVITES: i64 = 2000;
 const MAX_TOURS_PASSAGE_COURANT: i64 = 30;
 const MAX_TOURS_COMPLET: i64 = 800;
+const ACTIVITES_PASSAGE_COURANT: i64 = 20;
+/// Jours de santé rattrapés à une lecture courante (une lecture complète reprend toute la fenêtre).
+const JOURS_PASSAGE_COURANT: usize = 30;
+/// Cadence des appels à Garmin.
+pub const PAUSE_ENTRE_APPELS: Duration = Duration::from_millis(150);
+/// Échecs de suite au-delà desquels la lecture des parcours s'arrête.
+const ECHECS_DE_SUITE: u32 = 3;
+
+/// L'accès à la base pendant une lecture : ouvert le temps d'une écriture, jamais pendant un appel réseau.
+pub trait AccesBase {
+    fn avec<R>(&mut self, f: impl FnOnce(&Connection) -> Result<R, String>) -> Result<R, String>;
+}
+
+impl<T: FnMut(&mut dyn FnMut(&Connection) -> Result<(), String>) -> Result<(), String>> AccesBase for T {
+    fn avec<R>(&mut self, f: impl FnOnce(&Connection) -> Result<R, String>) -> Result<R, String> {
+        let mut f = Some(f);
+        let mut sortie = None;
+        self(&mut |c| {
+            let f = f.take().ok_or("accès à la base déjà utilisé")?;
+            sortie = Some(f(c)?);
+            Ok(())
+        })?;
+        sortie.ok_or_else(|| "la base n'a pas répondu".to_string())
+    }
+}
 
 // ---------- Ce que Garmin renvoie, mis en forme pour les lecteurs ci-dessous ----------
-
-fn nombre(v: &Value) -> Option<f64> {
-    v.as_f64().filter(|x| x.is_finite())
-}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Activite {
@@ -248,21 +270,20 @@ pub fn enregistrer_prenom(conn: &Connection, nom_complet: &str) -> Result<(), St
 
 /// La photo de profil, rangée en `data:` dans les réglages et retéléchargée seulement quand son adresse change. Un refus laisse l'initiale
 /// (et efface une ancienne photo : elle n'est plus celle du compte) ; une panne passagère sera retentée à la lecture suivante.
-fn lire_photo(client: &Client, profil: &Value, avec_base: &mut impl FnMut(&mut dyn FnMut(&Connection) -> Result<(), String>) -> Result<(), String>) -> Result<(), String> {
+fn lire_photo(client: &Client, profil: &Value, base: &mut impl AccesBase) -> Result<(), String> {
     let url = profil["profileImageUrlMedium"].as_str().unwrap_or("");
-    let mut deja = false;
-    avec_base(&mut |c| {
-        deja = c.query_row("SELECT 1 FROM reglages u, reglages p WHERE u.cle = 'photo_url' AND u.valeur = ?1 AND p.cle = 'photo'", [url], |_| Ok(())).is_ok();
+    let deja = base.avec(|c| {
+        let deja = c.query_row("SELECT 1 FROM reglages u, reglages p WHERE u.cle = 'photo_url' AND u.valeur = ?1 AND p.cle = 'photo'", [url], |_| Ok(())).is_ok();
         if !deja {
             c.execute("DELETE FROM reglages WHERE cle = 'photo' AND NOT EXISTS (SELECT 1 FROM reglages WHERE cle = 'photo_url' AND valeur = ?1)", [url]).map_err(|e| e.to_string())?;
         }
-        Ok(())
+        Ok(deja)
     })?;
     if deja {
         return Ok(());
     }
     let Some(photo) = client.photo(url) else { return Ok(()) };
-    avec_base(&mut |c| {
+    base.avec(|c| {
         for (cle, valeur) in [("photo", photo.as_str()), ("photo_url", url)] {
             c.execute("INSERT INTO reglages (cle, valeur) VALUES (?1, ?2) ON CONFLICT (cle) DO UPDATE SET valeur = excluded.valeur", [cle, valeur]).map_err(|e| e.to_string())?;
         }
@@ -292,19 +313,13 @@ pub fn parcours(
     ids: &[i64],
     pause: Duration,
     annule: &dyn Fn() -> bool,
-    mut avec_base: impl FnMut(&mut dyn FnMut(&Connection) -> Result<(), String>) -> Result<(), String>,
+    mut base: impl FnMut(&mut dyn FnMut(&Connection) -> Result<(), String>) -> Result<(), String>,
     mut donner: impl FnMut(i64, Points),
 ) -> Result<(), String> {
+    let mut connus = base.avec(|c| traces_connues(c, ids))?;
     let mut manquants: Vec<(i64, i64)> = Vec::new();
     for &id in ids {
-        let mut connu: Option<String> = None;
-        let mut garmin: Option<String> = None;
-        avec_base(&mut |c| {
-            connu = c.query_row("SELECT points FROM traces WHERE activity_id = ?1", [id], |r| r.get(0)).ok();
-            garmin = c.query_row("SELECT external_id FROM activities WHERE id = ?1 AND source = 'garmin'", [id], |r| r.get(0)).ok();
-            Ok(())
-        })?;
-        match (connu, garmin.and_then(|g| g.parse::<i64>().ok())) {
+        match connus.remove(&id).unwrap_or((None, None)) {
             (Some(texte), _) => donner(id, serde_json::from_str(&texte).unwrap_or_default()),
             (None, Some(g)) => manquants.push((id, g)),
             (None, None) => donner(id, Vec::new()),
@@ -321,13 +336,13 @@ pub fn parcours(
                 echecs = 0;
                 let points = points_depuis(&v);
                 let texte = serde_json::to_string(&points).map_err(|e| e.to_string())?;
-                avec_base(&mut |c| c.execute("INSERT OR REPLACE INTO traces (activity_id, points) VALUES (?1, ?2)", params![id, texte]).map(|_| ()).map_err(|e| e.to_string()))?;
+                base.avec(|c| c.execute("INSERT OR REPLACE INTO traces (activity_id, points) VALUES (?1, ?2)", params![id, texte]).map_err(|e| e.to_string()))?;
                 donner(id, points);
             }
             Err(ErreurGarmin::Auth(m)) => return Err(m),
             Err(e) => {
                 echecs += 1;
-                if echecs >= 3 {
+                if echecs >= ECHECS_DE_SUITE {
                     return Err(e.to_string());
                 }
             }
@@ -335,6 +350,18 @@ pub fn parcours(
         std::thread::sleep(pause);
     }
     Ok(())
+}
+
+/// Parcours gardé et identifiant Garmin de chacune de ces séances, en une seule requête.
+type Traces = std::collections::HashMap<i64, (Option<String>, Option<i64>)>;
+
+fn traces_connues(c: &Connection, ids: &[i64]) -> Result<Traces, String> {
+    let liste = serde_json::to_string(ids).map_err(|e| e.to_string())?;
+    let mut st = c
+        .prepare("SELECT a.id, t.points, CASE WHEN a.source = 'garmin' THEN a.external_id END FROM activities a LEFT JOIN traces t ON t.activity_id = a.id WHERE a.id IN (SELECT value FROM json_each(?1))")
+        .map_err(|e| e.to_string())?;
+    let lignes = st.query_map([liste], |r| Ok((r.get::<_, i64>(0)?, (r.get::<_, Option<String>>(1)?, r.get::<_, Option<String>>(2)?.and_then(|g| g.parse().ok()))))).map_err(|e| e.to_string())?;
+    lignes.collect::<Result<_, _>>().map_err(|e| e.to_string())
 }
 
 // ---------- Lecture de l'API ----------
@@ -389,98 +416,118 @@ pub fn synchroniser(
     complet: bool,
     pause: Duration,
     annule: &dyn Annule,
-    mut avec_base: impl FnMut(&mut dyn FnMut(&Connection) -> Result<(), String>) -> Result<(), String>,
+    mut base: impl FnMut(&mut dyn FnMut(&Connection) -> Result<(), String>) -> Result<(), String>,
     mut progression: impl FnMut(&str, usize, usize),
 ) -> Result<Bilan, String> {
-    let verifier = || if annule.load(Ordering::SeqCst) { Err("synchronisation annulée".to_string()) } else { Ok(()) };
-    let mut bilan = Bilan::default();
-    verifier()?;
-    progression("Profil", 0, 1);
-    let profil = client.get("/userprofile-service/socialProfile")?;
-    let nom_affichage = profil["displayName"].as_str().filter(|n| !n.is_empty()).ok_or("Garmin n'a pas donné le nom du profil")?.to_string();
-    if let Some(nom_complet) = profil["fullName"].as_str() {
-        avec_base(&mut |c| enregistrer_prenom(c, nom_complet))?;
-    }
-    lire_photo(client, &profil, &mut avec_base)?;
+    let mut lecture = Lecture { client, complet, pause, annule, progression: &mut progression, bilan: Bilan::default() };
+    let nom_affichage = lecture.profil(&mut base)?;
+    lecture.activites(&mut base)?;
+    lecture.tours(&mut base)?;
+    lecture.sante(&mut base, &nom_affichage)?;
+    Ok(lecture.bilan)
+}
 
-    // Activités
-    let voulu = if complet { facultatif(client, "/activitylist-service/activities/count")?["totalCount"].as_i64().unwrap_or(0).clamp(1, MAX_ACTIVITES) } else { 20 };
-    let limite = if complet { PAR_PAGE } else { 20 };
-    let mut debut: u32 = 0;
-    loop {
-        verifier()?;
-        let page = client.get(&format!("/activitylist-service/activities/search/activities?start={debut}&limit={limite}"))?;
-        let items = page.as_array().cloned().unwrap_or_default();
-        let mut acts = Vec::new();
-        for it in &items {
-            match activite_depuis(&activite_brute(it)) {
-                Ok(a) => acts.push(a),
-                Err(e) => bilan.ignorees.push(e),
-            }
-        }
-        let (mut n, mut m) = (0, 0);
-        avec_base(&mut |c| {
-            let (a, b) = enregistrer_activites(c, &acts)?;
-            n = a;
-            m = b;
-            Ok(())
-        })?;
-        bilan.nouvelles += n;
-        bilan.modifiees += m;
-        let recues = debut as usize + items.len();
-        progression("Activités", recues.min(voulu as usize), voulu as usize);
-        if !complet || (items.len() as u32) < limite || recues as i64 >= voulu {
-            break;
-        }
-        debut += limite;
-        std::thread::sleep(pause);
+/// Une lecture en cours : ses réglages et son bilan, partagés par les étapes.
+struct Lecture<'a> {
+    client: &'a mut Client,
+    complet: bool,
+    pause: Duration,
+    annule: &'a dyn Annule,
+    progression: &'a mut dyn FnMut(&str, usize, usize),
+    bilan: Bilan,
+}
+
+impl Lecture<'_> {
+    fn verifier(&self) -> Result<(), String> {
+        if self.annule.load(Ordering::SeqCst) { Err("synchronisation annulée".to_string()) } else { Ok(()) }
     }
 
-    // Tours des courses qui n'en ont pas
-    let mut ids = Vec::new();
-    avec_base(&mut |c| {
-        ids = sans_tours(c, if complet { MAX_TOURS_COMPLET } else { MAX_TOURS_PASSAGE_COURANT })?;
-        Ok(())
-    })?;
-    for (i, id) in ids.iter().enumerate() {
-        verifier()?;
-        let j = facultatif(client, &format!("/activity-service/activity/{id}/splits"))?;
-        if !j.is_null() {
-            let tours = tours_depuis(&tours_bruts(&j));
-            avec_base(&mut |c| enregistrer_tours(c, *id, &tours))?;
-            bilan.tours += 1;
+    /// Prénom et photo ; rend le nom de profil, demandé par les services de santé.
+    fn profil(&mut self, base: &mut impl AccesBase) -> Result<String, String> {
+        self.verifier()?;
+        (self.progression)("Profil", 0, 1);
+        let profil = self.client.get("/userprofile-service/socialProfile")?;
+        let nom_affichage = profil["displayName"].as_str().filter(|n| !n.is_empty()).ok_or("Garmin n'a pas donné le nom du profil")?.to_string();
+        if let Some(nom_complet) = profil["fullName"].as_str() {
+            base.avec(|c| enregistrer_prenom(c, nom_complet))?;
         }
-        progression("Tours", i + 1, ids.len());
-        std::thread::sleep(pause);
+        lire_photo(self.client, &profil, base)?;
+        Ok(nom_affichage)
     }
 
-    // Santé des jours
-    let aujourdhui = crate::nolio::aujourd_hui();
-    let mut jours = Vec::new();
-    avec_base(&mut |c| {
-        jours = jours_a_lire(c, &aujourdhui, if complet { JOURS_FENETRE as usize } else { 30 })?;
-        Ok(())
-    })?;
-    for (i, jour) in jours.iter().enumerate() {
-        verifier()?;
-        let resume = facultatif(client, &format!("/usersummary-service/usersummary/daily/{nom_affichage}?calendarDate={jour}"))?;
-        let sommeil = facultatif(client, &format!("/sleep-service/sleep/dailySleepData?date={jour}"))?;
-        let vfc = facultatif(client, &format!("/hrv-service/hrv/{jour}"))?;
-        // Rien du tout (panne réseau) : pas de ligne vide, elle ne serait jamais relue.
-        if !(resume.is_null() && sommeil.is_null() && vfc.is_null()) {
-            match jour_depuis(&jour_brut(jour, &resume, &sommeil, &vfc)) {
-                Ok(Some(x)) => {
-                    avec_base(&mut |c| enregistrer_jours(c, std::slice::from_ref(&x)).map(|_| ()))?;
-                    bilan.jours += 1;
+    fn activites(&mut self, base: &mut impl AccesBase) -> Result<(), String> {
+        let complet = self.complet;
+        let voulu = if complet { facultatif(self.client, "/activitylist-service/activities/count")?["totalCount"].as_i64().unwrap_or(0).clamp(1, MAX_ACTIVITES) } else { ACTIVITES_PASSAGE_COURANT };
+        let limite = if complet { PAR_PAGE } else { ACTIVITES_PASSAGE_COURANT as u32 };
+        let mut debut: u32 = 0;
+        loop {
+            self.verifier()?;
+            let page = self.client.get(&format!("/activitylist-service/activities/search/activities?start={debut}&limit={limite}"))?;
+            let items = page.as_array().cloned().unwrap_or_default();
+            let mut acts = Vec::new();
+            for it in &items {
+                match activite_depuis(&activite_brute(it)) {
+                    Ok(a) => acts.push(a),
+                    Err(e) => self.bilan.ignorees.push(e),
                 }
-                Ok(None) => {}
-                Err(e) => bilan.ignorees.push(e),
             }
+            let (nouvelles, modifiees) = base.avec(|c| enregistrer_activites(c, &acts))?;
+            self.bilan.nouvelles += nouvelles;
+            self.bilan.modifiees += modifiees;
+            let recues = debut as usize + items.len();
+            (self.progression)("Activités", recues.min(voulu as usize), voulu as usize);
+            if !complet || (items.len() as u32) < limite || recues as i64 >= voulu {
+                return Ok(());
+            }
+            debut += limite;
+            std::thread::sleep(self.pause);
         }
-        progression("Santé", i + 1, jours.len());
-        std::thread::sleep(pause);
     }
-    Ok(bilan)
+
+    /// Les tours des courses qui n'en ont pas.
+    fn tours(&mut self, base: &mut impl AccesBase) -> Result<(), String> {
+        let limite = if self.complet { MAX_TOURS_COMPLET } else { MAX_TOURS_PASSAGE_COURANT };
+        let ids = base.avec(|c| sans_tours(c, limite))?;
+        for (i, id) in ids.iter().enumerate() {
+            self.verifier()?;
+            let j = facultatif(self.client, &format!("/activity-service/activity/{id}/splits"))?;
+            if !j.is_null() {
+                let tours = tours_depuis(&tours_bruts(&j));
+                base.avec(|c| enregistrer_tours(c, *id, &tours))?;
+                self.bilan.tours += 1;
+            }
+            (self.progression)("Tours", i + 1, ids.len());
+            std::thread::sleep(self.pause);
+        }
+        Ok(())
+    }
+
+    /// La santé des jours récents et des jours manquants.
+    fn sante(&mut self, base: &mut impl AccesBase, nom_affichage: &str) -> Result<(), String> {
+        let aujourdhui = crate::dates::aujourd_hui();
+        let rattrapage = if self.complet { JOURS_FENETRE as usize } else { JOURS_PASSAGE_COURANT };
+        let jours = base.avec(|c| jours_a_lire(c, &aujourdhui, rattrapage))?;
+        for (i, jour) in jours.iter().enumerate() {
+            self.verifier()?;
+            let resume = facultatif(self.client, &format!("/usersummary-service/usersummary/daily/{nom_affichage}?calendarDate={jour}"))?;
+            let sommeil = facultatif(self.client, &format!("/sleep-service/sleep/dailySleepData?date={jour}"))?;
+            let vfc = facultatif(self.client, &format!("/hrv-service/hrv/{jour}"))?;
+            // Rien du tout (panne réseau) : pas de ligne vide, elle ne serait jamais relue.
+            if !(resume.is_null() && sommeil.is_null() && vfc.is_null()) {
+                match jour_depuis(&jour_brut(jour, &resume, &sommeil, &vfc)) {
+                    Ok(Some(x)) => {
+                        base.avec(|c| enregistrer_jours(c, std::slice::from_ref(&x)))?;
+                        self.bilan.jours += 1;
+                    }
+                    Ok(None) => {}
+                    Err(e) => self.bilan.ignorees.push(e),
+                }
+            }
+            (self.progression)("Santé", i + 1, jours.len());
+            std::thread::sleep(self.pause);
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -544,7 +591,7 @@ mod tests {
         let (hotes, _) = crate::garmin_api::faux::lancer(Mode::Normal);
         let origine = hotes.api.clone();
         let client = Client::nouveau(hotes, None).unwrap();
-        let lire = |chemin: &str| lire_photo(&client, &json!({ "profileImageUrlMedium": format!("{origine}{chemin}") }), &mut |f| f(&c)).unwrap();
+        let lire = |chemin: &str| lire_photo(&client, &json!({ "profileImageUrlMedium": format!("{origine}{chemin}") }), &mut |f: &mut dyn FnMut(&Connection) -> Result<(), String>| f(&c)).unwrap();
         let photo = || c.query_row("SELECT valeur FROM reglages WHERE cle = 'photo'", [], |r| r.get::<_, String>(0)).ok();
         lire("/photos/moi.png");
         assert!(photo().unwrap().starts_with("data:image/png;base64,"));
@@ -561,7 +608,7 @@ mod tests {
         effacer_photo(&c).unwrap();
         assert_eq!(photo(), None);
         // Profil sans photo : rien à faire, pas d'erreur.
-        lire_photo(&client, &json!({}), &mut |f| f(&c)).unwrap();
+        lire_photo(&client, &json!({}), &mut |f: &mut dyn FnMut(&Connection) -> Result<(), String>| f(&c)).unwrap();
         assert_eq!(photo(), None);
     }
 

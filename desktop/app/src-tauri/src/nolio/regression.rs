@@ -1,5 +1,6 @@
 //! Calculs de dates : mêmes cas que le noyau TS (shared/fixtures/dates.json).
 use super::*;
+use crate::dates::{aujourd_hui, decaler};
 
 #[test]
 fn decaler_et_compter_les_jours_comme_le_noyau() {

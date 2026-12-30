@@ -9,6 +9,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import javax.net.ssl.SSLSocketFactory
 import kotlin.math.abs
 
 /** An activity as the home Strava server knows it: Strava's own name, description and labels, which Garmin does not have. */
@@ -43,11 +44,11 @@ object StravaSync {
     private const val HOUR_SHIFT_DURATION = 0.02
     private val localFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 
-    /** "strava.home" becomes "http://strava.home". Null for an empty field. */
+    /** "strava.home" becomes "https://strava.home", and so does an old "http://" address: the key never travels in clear. Null for an empty field. */
     fun normalize(url: String?): String? {
         val trimmed = url?.trim()?.trimEnd('/') ?: return null
         if (trimmed.isEmpty()) return null
-        return if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) trimmed else "http://$trimmed"
+        return "https://" + trimmed.removePrefix("http://").removePrefix("https://")
     }
 
     /** Set by the engine to write in the journal. */
@@ -88,12 +89,12 @@ object StravaSync {
         phase?.invoke("${callName(path).replaceFirstChar { it.uppercase() }} : attente de $host ($limit)")
         val response = try {
             try {
-                Http.request(method, base + path, headers, body, readTimeoutMs).also { rememberAddress(base) }
+                Http.request(method, base + path, headers, body, readTimeoutMs, followRedirects = false).also { rememberAddress(base) }
             } catch (e: java.net.UnknownHostException) {
-                // The system resolver gave up: ask the DNS servers of the network directly, then talk to the address (plain http only).
+                // The system resolver gave up: ask the DNS servers of the network directly, then talk to the address. TLS still demands the
+                // certificate of the name, so a hostile network that answers with its own address gets nothing.
                 // Failing that, the last address this name had (a VPN address does not change) is used.
                 val url = java.net.URL(base)
-                if (url.protocol != "http") throw e
                 settingsLog?.invoke("le système ne trouve pas ${url.host} : résolution directe auprès des DNS du réseau")
                 phase?.invoke("Le système ne trouve pas $host : recherche auprès des DNS du réseau")
                 val direct = NetworkDiagnostic.resolveDirect(url.host)
@@ -101,13 +102,14 @@ object StravaSync {
                 if (ip == null) throw e
                 if (direct == null) settingsLog?.invoke("aucun DNS ne connaît ${url.host} : j'utilise la dernière adresse connue, $ip")
                 phase?.invoke("${callName(path).replaceFirstChar { it.uppercase() }} : attente de $ip ($limit)")
-                Http.rawRequest(ip, if (url.port != -1) url.port else 80, url.host, method, path, headers, body, readTimeoutMs)
+                Http.rawRequest(ip, if (url.port != -1) url.port else 443, url.host, method, path, headers, body, readTimeoutMs, SSLSocketFactory.getDefault() as SSLSocketFactory)
             }
         } catch (e: IOException) {
             throw StravaError(
                 when (e) {
                     is java.net.UnknownHostException -> "Le téléphone ne trouve pas « $host » : son DNS ne le connaît pas. Vérifie le DNS du Wi-Fi (un seul serveur, celui d'AdGuard) et le DNS privé d'Android."
                     is java.net.SocketTimeoutException -> "« $host » ne répond pas (délai dépassé). Le téléphone est-il sur le Wi-Fi de la maison ou en VPN ?"
+                    is javax.net.ssl.SSLException -> "Certificat de « $host » refusé : installe sur le téléphone le certificat racine de Caddy (Réglages, Sécurité, Installer un certificat CA)."
                     is java.net.ConnectException -> "Connexion refusée par « $host » : le serveur est éteint ou le port est bloqué."
                     else -> "Serveur Strava injoignable (${e.message ?: e.javaClass.simpleName})."
                 },

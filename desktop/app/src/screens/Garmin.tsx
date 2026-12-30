@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useData } from "../DataProvider";
 import { SourceLigne } from "../components/SourceLigne";
 import { texteErreur } from "../lib/format";
-import { garmin, type EtatGarmin } from "../garmin";
+import { garmin, type EtatGarmin } from "../ipc/garmin";
 import { useSynchro } from "../lib/useSynchro";
 import { enCoursDe, synchro } from "../synchro";
 

@@ -1,4 +1,4 @@
-import type { Point } from "../garmin";
+import type { Point } from "../ipc/garmin";
 
 /** Le parcours dans un carré de `cote`, proportions gardées (la longitude est resserrée selon la latitude), nord en haut. null : rien à dessiner. */
 export function tracer(points: Point[], cote = 100, marge = 6): [number, number][] | null {

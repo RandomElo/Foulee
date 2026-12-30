@@ -285,11 +285,11 @@ class AppState(private val context: Context) {
         refreshTitles()
         publish(mine)
         pushTexts()
-        if (settings.diagnostic) runCatching { logDiagnostic(snapshot!!) }
+        snapshot?.takeIf { settings.diagnostic }?.let { runCatching { logDiagnostic(it) } }
     }
 
     /** One line per interval session (score and its parts) and per day (global load and its parts), in the journal under "diag". */
-    private fun logDiagnostic(snap: Snapshot) {
+    private fun logDiagnostic(snap: Snapshot) = db.inTransaction {
         val sessions = snap.activities.filter { it.intervalTitle != null }.sortedByDescending { it.startLocal }.take(60)
         val laps = db.lapsOf(sessions.map { it.id })
         for (a in sessions) {
@@ -335,9 +335,9 @@ class AppState(private val context: Context) {
                 StravaSync.settingsLog = { db.addLog("W", "strava", it) }
                 // The outing may have appeared on Strava since the last sync: ask the server again before giving up
                 val read = runCatching { StravaSync.run(settings, db) }
-                val fresh = db.activities().firstOrNull { it.id == a.id } ?: a
+                val fresh = db.activity(a.id) ?: a
                 val item = snapshot?.let { StravaTexts.single(db, it, fresh) }
-                    ?: db.activities().firstOrNull { it.id == a.id }?.let { row -> StravaTexts.single(db, build(db.activities().sortedByDescending { it.startLocal }), row) }
+                    ?: db.activity(a.id)?.let { row -> StravaTexts.single(db, build(db.activities().sortedByDescending { it.startLocal }), row) }
                 if (item == null) {
                     if (fresh.strava == null) {
                         StravaFollowUp.start(context, listOf(a.id))
@@ -361,14 +361,19 @@ class AppState(private val context: Context) {
     private fun refreshTitles() {
         if (settings.titlesVersion >= TITLES_VERSION) return
         // Version 12 cut an effort too short on one session: its laps are fetched again from Garmin by the next sync
-        if (settings.titlesVersion == 12) for (id in db.detailIds()) if (db.detail(id)?.laps?.any { it.stepIndex == Intervals.APP_SPLIT } == true) db.deleteDetail(id)
+        if (settings.titlesVersion == 12) {
+            val split = db.lapsOf(db.detailIds()).filterValues { laps -> laps.any { it.stepIndex == Intervals.APP_SPLIT } }.keys
+            db.inTransaction { split.forEach { db.deleteDetail(it) } }
+        }
         // Sessions already on the phone: cut the efforts the watch did not split, once
-        for (id in db.detailIds()) {
-            val d = db.detail(id) ?: continue
-            Intervals.repairLaps(d.laps, d.samples)?.let { db.saveLaps(id, it) }
+        db.inTransaction {
+            for (id in db.detailIds()) {
+                val d = db.detail(id) ?: continue
+                Intervals.repairLaps(d.laps, d.samples)?.let { db.saveLaps(id, it) }
+            }
         }
         // Every session with laps, and those only Strava describes (treadmill, no laps)
-        for (id in db.lapIds() + db.stravaTitleSources().keys) db.refreshTitle(id)
+        db.refreshTitles(db.lapIds() + db.stravaTitleSources().keys)
         settings.titlesVersion = TITLES_VERSION
     }
 
@@ -382,10 +387,13 @@ class AppState(private val context: Context) {
             val list = between(start, start.plusDays(6))
             Week(start, list.sumOf { it.distance ?: 0.0 }, list.sumOf { it.duration ?: 0.0 }, list.sumOf { it.elevation ?: 0.0 }, list.size)
         }
-        val analysis = Insights.analyze(db)
+        // Read once: the analysis, the history and the screens share these lists
+        val oldestFirst = activities.sortedBy { it.startLocal }
+        val daily = db.dailyRows()
+        val analysis = Insights.analyze(oldestFirst, daily)
         return Snapshot(
-            activities, db.dailyRows(), analysis, weeks, weeks.last().distance / 1000, weeks[weeks.size - 2].distance / 1000, weeks.last().count,
-            db.runs(), settings.garminTotal, SessionHistory(activities.sortedBy { it.startLocal }, db, analysis), LoadCompare.compute(activities, analysis), db.fitnessRows(),
+            activities, daily, analysis, weeks, weeks.last().distance / 1000, weeks[weeks.size - 2].distance / 1000, weeks.last().count,
+            db.runs(), settings.garminTotal, SessionHistory(oldestFirst, db, analysis), LoadCompare.compute(activities, analysis), db.fitnessRows(),
             db.stravaOnlyRows(),
         )
     }

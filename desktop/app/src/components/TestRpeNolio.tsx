@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { isRun } from "@foulee/core";
 import { useData } from "../DataProvider";
 import { fmtDayShort, fmtTime, texteErreur } from "../lib/format";
-import { envoiPassable, nolio } from "../nolio";
+import { envoiPassable, nolio } from "../ipc/nolio";
 import { titleOf } from "../screens/Activites";
 
 const CHAMP = "rounded-lg border-[length:var(--outline)] border-line bg-card px-2.5 py-1.5";

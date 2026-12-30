@@ -8,6 +8,7 @@ cd "$ici"
 if [[ "${1:-}" != "--sans-build" ]]; then
   # Version automatique : MAJEUR.MINEUR fixe (0.1) + nombre de commits, sans toucher aux fichiers suivis
   version="${VERSION_FOULEE:-0.1.$(git rev-list --count HEAD)}"
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.]+)?$ ]] || { echo "Version invalide : $version" >&2; exit 1; }
   (cd app && NO_STRIP=1 npx tauri build --bundles appimage --config "{\"version\":\"$version\"}")
 fi
 
@@ -28,12 +29,14 @@ for taille in 32 128; do
 done
 
 mkdir -p "$HOME/.local/share/applications"
+# Dans une valeur Exec entre guillemets, la spécification demande d'échapper \ " ` $ et de doubler %
+exec_dest="$(printf '%s' "$dest" | sed -e 's/[\\"`$]/\\&/g' -e 's/%/%%/g')"
 cat > "$HOME/.local/share/applications/foulee.desktop" <<LANCEUR
 [Desktop Entry]
 Type=Application
 Name=Foulée
 Comment=Ton entraînement de course à pied
-Exec="$dest" %U
+Exec="$exec_dest" %U
 Icon=foulee-eloi
 Terminal=false
 Categories=Sports;

@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
+import { dansTauri } from "./runtime";
 import { listen } from "@tauri-apps/api/event";
-import { select } from "./db";
-import { repo } from "./repo";
+import { etatSource } from "./base";
+import { repo } from "../repo";
 
 export interface BilanNolio { fenetres: number; nouveaux: number; modifies: number; erreurs: string[] }
 export interface EtatNolio { total: number; dernier: string | null }
@@ -17,10 +18,7 @@ interface Api {
 }
 
 const tauri: Api = {
-  async etat() {
-    const [l] = await select<{ n: number; dernier: string | null }>("SELECT count(*) AS n, max(lu_le) AS dernier FROM nolio_evenements");
-    return { total: l?.n ?? 0, dernier: l?.dernier ?? null };
-  },
+  etat: () => etatSource("nolio"),
   connecter: (email, motDePasse) => invoke<void>("nolio_connecter", { email, motDePasse }),
   async synchroniser(onProgress) {
     const off = await listen<{ recus: number; total: number }>("nolio-progression", (e) => onProgress(e.payload.recus, e.payload.total));
@@ -39,8 +37,7 @@ const absent: Api = {
   envoyerRpe: async () => { throw new Error("disponible seulement dans l'application"); },
 };
 
-const dansTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-export const nolio: Api = dansTauri ? tauri : import.meta.env.DEV ? absent : tauri;
+export const nolio: Api = dansTauri || !import.meta.env.DEV ? tauri : absent;
 
 /** Une phrase pour le bilan d'une lecture (les erreurs de fiches isolées sont comptées, pas listées). */
 export function resumeBilan(b: BilanNolio): string {

@@ -167,6 +167,8 @@ pub struct Client {
     agent: ureq::Agent,
     hotes: Hotes,
     consommateur: Option<(String, String)>,
+    /// La dernière clé connue, pour le jour où le fichier public ne répond plus.
+    pub repli: Option<(String, String)>,
     jetons: Option<Jetons>,
     /// Jeton d'accès OAuth2 et son échéance (secondes Unix) : gardé en mémoire seulement, renouvelé à partir du jeton OAuth1.
     acces: Option<(String, i64)>,
@@ -178,7 +180,7 @@ pub struct Client {
 impl Client {
     pub fn nouveau(hotes: Hotes, jetons: Option<Jetons>) -> Result<Self, ErreurGarmin> {
         let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).timeout_global(Some(Duration::from_secs(30))).build().into();
-        Ok(Client { agent, hotes, consommateur: None, jetons, acces: None, methode_mfa: "email".into(), attente: Duration::from_secs(2) })
+        Ok(Client { agent, hotes, consommateur: None, repli: None, jetons, acces: None, methode_mfa: "email".into(), attente: Duration::from_secs(2) })
     }
 
     /// La photo de profil en `data:`, ou rien : adresse hors de la liste, redirection, image trop grosse ou qui n'est ni un JPEG ni un PNG.
@@ -231,18 +233,31 @@ impl Client {
         Ok((code, texte))
     }
 
+    /// La clé utilisée par ce client, à garder pour la prochaine fois.
+    pub fn cle_utilisee(&self) -> Option<&(String, String)> {
+        self.consommateur.as_ref()
+    }
+
     fn consommateur(&mut self) -> Result<(String, String), ErreurGarmin> {
         if let Some(c) = &self.consommateur {
             return Ok(c.clone());
         }
-        let (code, texte) = self.requete("GET", &self.hotes.consommateur.clone(), &[("User-Agent", UA_APP.into())], None)?;
+        let c = match self.lire_consommateur() {
+            Ok(c) => c,
+            Err(e) => self.repli.clone().ok_or(e)?,
+        };
+        self.consommateur = Some(c.clone());
+        Ok(c)
+    }
+
+    fn lire_consommateur(&self) -> Result<(String, String), ErreurGarmin> {
+        let (code, texte) = self.requete("GET", &self.hotes.consommateur, &[("User-Agent", UA_APP.into())], None)?;
         if code != 200 {
             return Err(autre(format!("clé de l'appli Garmin introuvable (HTTP {code})")));
         }
-        let j: Value = serde_json::from_str(&texte).map_err(|_| autre("clé de l'appli Garmin illisible"))?;
-        let c = (j["consumer_key"].as_str().ok_or_else(|| autre("clé de l'appli Garmin illisible"))?.to_string(), j["consumer_secret"].as_str().ok_or_else(|| autre("clé de l'appli Garmin illisible"))?.to_string());
-        self.consommateur = Some(c.clone());
-        Ok(c)
+        let illisible = || autre("clé de l'appli Garmin illisible");
+        let j: Value = serde_json::from_str(&texte).map_err(|_| illisible())?;
+        Ok((j["consumer_key"].as_str().ok_or_else(illisible)?.to_string(), j["consumer_secret"].as_str().ok_or_else(illisible)?.to_string()))
     }
 
     fn en_tetes_page() -> Vec<(&'static str, String)> {
@@ -699,5 +714,16 @@ mod tests {
         let mut revoque = Client::nouveau(hotes, Some(Jetons { oauth1_token: faux::jeton_test(), oauth1_secret: faux::secret_test() })).unwrap();
         let e = revoque.get("/userprofile-service/socialProfile").unwrap_err();
         assert!(matches!(&e, ErreurGarmin::Auth(m) if m.contains("renouvellement")), "{e}");
+    }
+
+    #[test]
+    fn la_derniere_cle_connue_sert_quand_le_fichier_public_ne_repond_pas() {
+        let mut hotes = Hotes::reels();
+        hotes.consommateur = "http://127.0.0.1:1/absent".into();
+        let mut client = Client::nouveau(hotes.clone(), None).unwrap();
+        assert!(client.consommateur().is_err(), "sans clé connue, l'erreur remonte");
+        client.repli = Some(("cle-connue".into(), "secret-connu".into()));
+        assert_eq!(client.consommateur().unwrap().0, "cle-connue");
+        assert_eq!(client.cle_utilisee().unwrap().1, "secret-connu");
     }
 }

@@ -6,14 +6,41 @@ const TOLERANCE_DUREE = 0.03;
 
 const secondes = (local: string) => Date.parse(`${local.slice(0, 19)}Z`) / 1000;
 
+interface Depart { debut: number; rang: number; sortie: StravaAct }
+const departs = new WeakMap<StravaAct[], Depart[]>();
+
+/** Les sorties triées par heure de départ, calculées une fois par liste (la liste n'est jamais modifiée après lecture). */
+function triees(strava: StravaAct[]): Depart[] {
+  let t = departs.get(strava);
+  if (!t) {
+    t = strava.map((sortie, rang) => ({ debut: secondes(sortie.debutLocal), rang, sortie })).filter((d) => !Number.isNaN(d.debut)).sort((a, b) => a.debut - b.debut);
+    departs.set(strava, t);
+  }
+  return t;
+}
+
 /** L'activité Strava d'une séance de la montre : départ à 2 minutes près et durée à 3 % près (comme l'ancien serveur Strava). La plus proche si plusieurs. */
 export function stravaDe(strava: StravaAct[], s: Seance): StravaAct | null {
   if (s.duration === null || s.duration <= 0) return null;
   const debut = secondes(s.startLocal);
-  const candidats = strava
-    .filter((a) => Math.abs(secondes(a.debutLocal) - debut) <= TOLERANCE_DEBUT_S && Math.abs(a.dureeTotaleS - s.duration!) <= s.duration! * TOLERANCE_DUREE)
-    .sort((a, b) => Math.abs(secondes(a.debutLocal) - debut) - Math.abs(secondes(b.debutLocal) - debut));
-  return candidats[0] ?? null;
+  const liste = triees(strava);
+  // Recherche dichotomique du premier départ dans la tolérance, puis parcours de la seule fenêtre.
+  let bas = 0;
+  let haut = liste.length;
+  while (bas < haut) {
+    const m = (bas + haut) >> 1;
+    if (liste[m]!.debut < debut - TOLERANCE_DEBUT_S) bas = m + 1;
+    else haut = m;
+  }
+  let mieux: Depart | null = null;
+  let ecart = Infinity;
+  for (let i = bas; i < liste.length && liste[i]!.debut <= debut + TOLERANCE_DEBUT_S; i++) {
+    const d = liste[i]!;
+    if (Math.abs(d.sortie.dureeTotaleS - s.duration) > s.duration * TOLERANCE_DUREE) continue;
+    const e = Math.abs(d.debut - debut);
+    if (e < ecart || (e === ecart && d.rang < mieux!.rang)) [mieux, ecart] = [d, e];
+  }
+  return mieux?.sortie ?? null;
 }
 
 /** Le sport de Strava en type Garmin, pour que la liste et les couleurs le traitent comme les autres activités (comme StravaSync.garminType d'Android). */

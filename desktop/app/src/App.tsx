@@ -5,7 +5,7 @@ import { Demarrage, Logo } from "./components/Squelette";
 import { NavLink, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 import { useData } from "./DataProvider";
 import { viderParcours } from "./lib/useParcours";
-import { relancer, useMiseAJour } from "./maj";
+import { relancer, useMiseAJour } from "./ipc/maj";
 import { Accueil } from "./screens/Accueil";
 import { Activites } from "./screens/Activites";
 import { Fiche } from "./screens/Fiche";

@@ -1,7 +1,6 @@
 package fr.foulee.app
 
 import org.junit.Assert.*
-import org.junit.Ignore
 import org.junit.Test
 import java.io.IOException
 import java.net.ServerSocket
@@ -47,10 +46,8 @@ class HttpTest {
     @Test(expected = IOException::class) fun `reponse sans entete terminee refusee`() { appel("n'importe quoi") }
     @Test(expected = IOException::class) fun `ligne d'etat illisible refusee`() { appel("HTTP\r\n\r\n") }
 
-    @Ignore("Bug connu (audit, Http.kt chunked) : un morceau tronqué lève IndexOutOfBoundsException au lieu d'IOException")
     @Test(expected = IOException::class) fun `morceau tronque refuse proprement`() { appel("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nff\r\ncourt") }
 
-    @Ignore("Bug connu (audit, Http.kt chunked) : une taille illisible lève NumberFormatException au lieu d'IOException")
     @Test(expected = IOException::class) fun `taille de morceau illisible`() { appel("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\ncourt") }
 
     @Test fun `encodage OAuth et chaine de requete`() {
@@ -59,13 +56,80 @@ class HttpTest {
         assertEquals(mapOf("a" to "1 2", "b" to "x=y"), Http.parseQuery("a=1%202&b=x=y&vide"))
     }
 
-    @Ignore("Fonction absente : rawRequest lit la réponse sans aucune limite de taille (audit V2)")
     @Test(expected = IOException::class) fun `reponse trop grosse refusee`() { appel("HTTP/1.1 200 OK\r\n\r\n" + "x".repeat(20_000_000)) }
 
-    @Ignore("Fonction absente : rawRequest ne vérifie pas Content-Length, une réponse tronquée passe pour complète")
     @Test(expected = IOException::class) fun `Content-Length incoherent refuse`() { appel("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\ncourt") }
 
     @Test(expected = java.net.SocketTimeoutException::class) fun `un serveur muet ne bloque pas au-dela du delai`() {
         ServerSocket(0).use { s -> Http.rawRequest("127.0.0.1", s.localPort, "strava.test", "GET", "/", emptyMap(), null, 300) }
+    }
+
+    /** Un serveur TLS local avec un certificat auto-signé au nom de strava.home, fabriqué pour le test. */
+    private fun certificat(): java.security.KeyStore {
+        val dossier = java.nio.file.Files.createTempDirectory("tls").toFile()
+        val fichier = java.io.File(dossier, "k.p12")
+        val mdp = "x".repeat(8)
+        val keytool = java.io.File(System.getProperty("java.home"), "bin/keytool").path
+        val p = ProcessBuilder(keytool, "-genkeypair", "-alias", "k", "-keyalg", "RSA", "-keysize", "2048", "-dname", "CN=strava.home", "-ext", "SAN=dns:strava.home",
+            "-validity", "2", "-storetype", "PKCS12", "-keystore", fichier.path, "-storepass", mdp, "-keypass", mdp).redirectErrorStream(true).start()
+        p.inputStream.readBytes(); assertEquals(0, p.waitFor())
+        return java.security.KeyStore.getInstance("PKCS12").apply { fichier.inputStream().use { load(it, mdp.toCharArray()) } }.also { dossier.deleteRecursively() }
+    }
+
+    /** Le TLS de la JVM, pas celui que Robolectric installe pour les tests voisins. */
+    private fun contexteTls() = javax.net.ssl.SSLContext.getInstance("TLS", "SunJSSE")
+
+    private fun appelTls(hote: String, confiance: Boolean): Pair<Result<Http.Response>, String> {
+        val magasin = certificat()
+        val cles = javax.net.ssl.KeyManagerFactory.getInstance("SunX509", "SunJSSE").apply { init(magasin, "x".repeat(8).toCharArray()) }
+        val serveur = contexteTls().apply { init(cles.keyManagers, null, null) }
+        val client = if (!confiance) contexteTls().apply { init(null, null, null) }.socketFactory else {
+            val ancres = java.security.KeyStore.getInstance("PKCS12").apply { load(null, null); setCertificateEntry("k", magasin.getCertificate("k")) }
+            val tm = javax.net.ssl.TrustManagerFactory.getInstance("PKIX", "SunJSSE").apply { init(ancres) }
+            contexteTls().apply { init(null, tm.trustManagers, null) }.socketFactory
+        }
+        var recu = ""
+        return serveur.serverSocketFactory.createServerSocket(0).use { s ->
+            val fil = thread {
+                runCatching {
+                    s.accept().use { c ->
+                        val entree = c.getInputStream()
+                        val tampon = ByteArray(8192)
+                        var n = 0
+                        while (!String(tampon, 0, n).contains("\r\n\r\n")) {
+                            val lus = entree.read(tampon, n, tampon.size - n)
+                            if (lus < 0) break
+                            n += lus
+                        }
+                        recu = String(tampon, 0, n)
+                        c.getOutputStream().apply { write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".toByteArray()); flush() }
+                        // Fermeture propre : attendre celle du client, sinon une coupure brutale peut lui faire perdre la réponse
+                        c.shutdownOutput()
+                        entree.read()
+                    }
+                }
+            }
+            val r = runCatching { Http.rawRequest("127.0.0.1", s.localPort, hote, "GET", "/", mapOf("Authorization" to "Bearer faux"), null, 5000, client) }
+            fil.join(5000)
+            r to recu
+        }
+    }
+
+    @Test fun `en TLS, certificat du nom reconnu`() {
+        val (r, recu) = appelTls("strava.home", confiance = true)
+        assertEquals("ok", r.getOrThrow().body)
+        assertTrue(recu.contains("Bearer faux"))
+    }
+
+    @Test fun `en TLS, un certificat inconnu ne recoit jamais la cle`() {
+        val (r, recu) = appelTls("strava.home", confiance = false)
+        assertTrue(r.exceptionOrNull() is IOException)
+        assertEquals("", recu)
+    }
+
+    @Test fun `en TLS, un certificat d'un autre nom ne recoit jamais la cle`() {
+        val (r, recu) = appelTls("autre.home", confiance = true)
+        assertTrue(r.exceptionOrNull() is IOException)
+        assertEquals("", recu)
     }
 }

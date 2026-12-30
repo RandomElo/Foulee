@@ -3,7 +3,7 @@ import { Modal } from "./Modal";
 import { repo, type Feeling, type Seance } from "../repo";
 import { useData } from "../DataProvider";
 import { fmtDayLong, cap, texteErreur } from "../lib/format";
-import { nolio, optionRpe } from "../nolio";
+import { nolio, optionRpe } from "../ipc/nolio";
 
 const RPE_LABELS = ["", "Très facile", "Facile", "Modéré", "Un peu dur", "Dur", "Difficile", "Très difficile", "Très très dur", "Presque maximal", "Maximal"];
 

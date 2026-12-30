@@ -14,10 +14,19 @@ SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
 CACHE="$HOME/.cache/foulee"
 CMDLINE_TOOLS_URL="https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
 GRADLE_VERSION="8.9"
+# Sommes de contrôle des téléchargements : à changer avec la version
+CMDLINE_TOOLS_SHA256="2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258"
+GRADLE_SHA256="d725d707bfabd4dfdc958c624003b3c80accc03f7037b5122c4b1d0ef15cecab"
 ADB="$SDK/platform-tools/adb"
 
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nErreur : %b\n' "$*" >&2; exit 1; }
+
+# HTTPS seulement, et le fichier reçu doit être exactement celui attendu
+fetch() {
+  curl -fL --proto '=https' --tlsv1.2 -o "$2" "$1"
+  echo "$3  $2" | sha256sum -c - >/dev/null || { rm -f "$2"; die "somme de contrôle inattendue pour $1"; }
+}
 
 need() { command -v "$1" >/dev/null 2>&1 || die "'$1' est introuvable, installe-le d'abord ($2)."; }
 
@@ -33,7 +42,7 @@ setup_sdk() {
     need curl "sudo apt install curl"; need unzip "sudo apt install unzip"
     say "Téléchargement des outils en ligne de commande Android (dl.google.com)"
     mkdir -p "$CACHE" "$SDK/cmdline-tools"
-    curl -fL -o "$CACHE/cmdline-tools.zip" "$CMDLINE_TOOLS_URL"
+    fetch "$CMDLINE_TOOLS_URL" "$CACHE/cmdline-tools.zip" "$CMDLINE_TOOLS_SHA256"
     rm -rf "$CACHE/cmdline-extract" && mkdir -p "$CACHE/cmdline-extract"
     unzip -q "$CACHE/cmdline-tools.zip" -d "$CACHE/cmdline-extract"
     rm -rf "$SDK/cmdline-tools/latest"
@@ -53,7 +62,7 @@ setup_wrapper() {
   say "Génération du wrapper Gradle $GRADLE_VERSION (services.gradle.org)"
   mkdir -p "$CACHE"
   if [ ! -x "$CACHE/gradle-$GRADLE_VERSION/bin/gradle" ]; then
-    curl -fL -o "$CACHE/gradle.zip" "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip"
+    fetch "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip" "$CACHE/gradle.zip" "$GRADLE_SHA256"
     unzip -q -o "$CACHE/gradle.zip" -d "$CACHE"
   fi
   (cd "$APP_DIR" && "$CACHE/gradle-$GRADLE_VERSION/bin/gradle" wrapper --gradle-version "$GRADLE_VERSION" --no-daemon)

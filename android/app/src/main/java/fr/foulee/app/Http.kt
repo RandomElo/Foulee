@@ -1,12 +1,15 @@
 package fr.foulee.app
 
+import java.io.IOException
 import java.net.CookieHandler
 import java.net.CookieManager
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 
-/** Plain HttpURLConnection wrapper. The cookie jar matters: the Garmin login is a few requests in one session. */
+/** HttpURLConnection wrapper. The cookie jar matters: the Garmin login is a few requests in one session. */
 object Http {
     class Response(val code: Int, val body: String)
 
@@ -14,9 +17,25 @@ object Http {
         if (CookieHandler.getDefault() == null) CookieHandler.setDefault(CookieManager())
     }
 
-    fun request(method: String, url: String, headers: Map<String, String> = emptyMap(), body: String? = null, readTimeoutMs: Int = 30_000): Response {
+    /** More than any real answer of Garmin or of the home server: past it, the answer is refused instead of filling the memory. */
+    private const val MAX_BYTES = 16 * 1024 * 1024
+
+    private fun java.io.InputStream.readBounded(): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        while (true) {
+            val n = read(buffer)
+            if (n < 0) return out.toByteArray()
+            if (out.size() + n > MAX_BYTES) throw IOException("Réponse HTTP trop grosse")
+            out.write(buffer, 0, n)
+        }
+    }
+
+    /** [followRedirects] is off for the home server: its key must never follow a redirect to somewhere else. */
+    fun request(method: String, url: String, headers: Map<String, String> = emptyMap(), body: String? = null, readTimeoutMs: Int = 30_000, followRedirects: Boolean = true): Response {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
+            connection.instanceFollowRedirects = followRedirects
             connection.requestMethod = method
             connection.connectTimeout = 15_000
             connection.readTimeout = readTimeoutMs
@@ -27,47 +46,66 @@ object Http {
             }
             val code = connection.responseCode
             val stream = if (code >= 400) connection.errorStream else connection.inputStream
-            return Response(code, stream?.bufferedReader()?.use { it.readText() } ?: "")
+            return Response(code, stream?.use { String(it.readBounded(), Charsets.UTF_8) } ?: "")
         } finally {
             connection.disconnect()
         }
     }
 
     /**
-     * Plain HTTP straight to an IP address, with the real name in the Host header. For when the system resolver cannot find the name but the
-     * DNS servers can: HttpURLConnection would refuse clear text to a bare address, a socket does not care. Only for http, never for https.
+     * HTTP straight to an IP address, with the real name in the Host header. For when the system resolver cannot find the name but the DNS
+     * servers can. With [tls] (always, in the app) the certificate must be the one of [host]: nothing, key included, is sent before that.
      */
-    fun rawRequest(ip: String, port: Int, host: String, method: String, path: String, headers: Map<String, String>, body: String?, readTimeoutMs: Int): Response {
-        java.net.Socket().use { socket ->
-            socket.connect(java.net.InetSocketAddress(ip, port), 15_000)
-            socket.soTimeout = readTimeoutMs
+    fun rawRequest(
+        ip: String, port: Int, host: String, method: String, path: String, headers: Map<String, String>, body: String?, readTimeoutMs: Int,
+        tls: SSLSocketFactory? = null,
+    ): Response {
+        java.net.Socket().use { plain ->
+            plain.connect(java.net.InetSocketAddress(ip, port), 15_000)
+            plain.soTimeout = readTimeoutMs
+            val socket = if (tls == null) plain else secure(tls, plain, host, port)
             val payload = body?.toByteArray()
             val head = StringBuilder("$method $path HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n")
             headers.forEach { (k, v) -> head.append("$k: $v\r\n") }
             if (payload != null) head.append("Content-Length: ${payload.size}\r\n")
             head.append("\r\n")
             socket.getOutputStream().apply { write(head.toString().toByteArray()); if (payload != null) write(payload); flush() }
-            val raw = socket.getInputStream().readBytes()
-            val split = String(raw, Charsets.ISO_8859_1).indexOf("\r\n\r\n")
-            if (split < 0) throw java.io.IOException("Réponse HTTP illisible")
-            val lines = String(raw, 0, split, Charsets.ISO_8859_1).split("\r\n")
-            val code = lines.first().split(" ").getOrNull(1)?.toIntOrNull() ?: throw java.io.IOException("Réponse HTTP illisible")
-            var bytes = raw.copyOfRange(split + 4, raw.size)
-            if (lines.any { it.startsWith("Transfer-Encoding:", ignoreCase = true) && it.contains("chunked", ignoreCase = true) }) {
-                val out = java.io.ByteArrayOutputStream()
-                var pos = 0
-                while (pos < bytes.size) {
-                    val eol = String(bytes, pos, bytes.size - pos, Charsets.ISO_8859_1).indexOf("\r\n")
-                    if (eol < 0) break
-                    val size = String(bytes, pos, eol, Charsets.ISO_8859_1).trim().substringBefore(';').toInt(16)
-                    if (size == 0) break
-                    out.write(bytes, pos + eol + 2, size)
-                    pos += eol + 2 + size + 2
-                }
-                bytes = out.toByteArray()
-            }
-            return Response(code, String(bytes, Charsets.UTF_8))
+            return parse(socket.getInputStream().readBounded())
         }
+    }
+
+    private fun secure(factory: SSLSocketFactory, plain: java.net.Socket, host: String, port: Int): java.net.Socket {
+        val socket = factory.createSocket(plain, host, port, true) as SSLSocket
+        socket.sslParameters = socket.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
+        socket.startHandshake()
+        return socket
+    }
+
+    private fun unreadable() = IOException("Réponse HTTP illisible")
+
+    private fun parse(raw: ByteArray): Response {
+        val text = String(raw, Charsets.ISO_8859_1)
+        val split = text.indexOf("\r\n\r\n")
+        if (split < 0) throw unreadable()
+        val lines = text.substring(0, split).split("\r\n")
+        val code = lines.first().split(" ").getOrNull(1)?.toIntOrNull() ?: throw unreadable()
+        fun header(name: String) = lines.drop(1).firstOrNull { it.startsWith("$name:", ignoreCase = true) }?.substringAfter(':')?.trim()
+        var from = split + 4
+        if (header("Transfer-Encoding")?.contains("chunked", ignoreCase = true) == true) {
+            val out = java.io.ByteArrayOutputStream()
+            while (true) {
+                val eol = text.indexOf("\r\n", from)
+                if (eol < 0) throw IOException("Réponse HTTP tronquée")
+                val size = text.substring(from, eol).substringBefore(';').trim().toIntOrNull(16)?.takeIf { it >= 0 } ?: throw unreadable()
+                if (size == 0) return Response(code, String(out.toByteArray(), Charsets.UTF_8))
+                if (size > raw.size - eol - 2) throw IOException("Réponse HTTP tronquée")
+                out.write(raw, eol + 2, size)
+                from = eol + 2 + size + 2
+            }
+        }
+        val announced = header("Content-Length")?.let { it.toLongOrNull() ?: throw unreadable() }
+        if (announced != null && announced != (raw.size - from).toLong()) throw IOException("Réponse HTTP tronquée ou incohérente")
+        return Response(code, String(raw, from, raw.size - from, Charsets.UTF_8))
     }
 
     /** RFC 3986 percent-encoding, as OAuth 1.0 requires. */

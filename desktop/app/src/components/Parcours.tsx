@@ -1,5 +1,5 @@
 import { LoaderCircle } from "lucide-react";
-import type { Point } from "../garmin";
+import type { Point } from "../ipc/garmin";
 import { tracer } from "../lib/parcours";
 import { DELAI_MAX, useParcours } from "../lib/useParcours";
 import { duree } from "../synchro";

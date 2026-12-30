@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
+import { dansTauri } from "./runtime";
 import { listen } from "@tauri-apps/api/event";
-import { select } from "./db";
-import { repo } from "./repo";
+import { etatSource } from "./base";
+import { repo } from "../repo";
 
 export interface BilanGarmin { nouvelles: number; modifiees: number; tours: number; jours: number; ignorees: string[] }
 /** [latitude, longitude] */
@@ -31,10 +32,7 @@ const CHAMPS_V6 = "garmin-champs-v6";
 export const rattrapageGarmin = async (): Promise<boolean> => (await repo.getSetting(CHAMPS_V6).catch(() => null)) !== "1";
 
 const tauri: Api = {
-  async etat() {
-    const [l] = await select<{ n: number; dernier: string | null }>("SELECT count(*) AS n, max(start_local) AS dernier FROM activities WHERE source = 'garmin'");
-    return { total: l?.n ?? 0, dernier: l?.dernier ?? null };
-  },
+  etat: () => etatSource("garmin"),
   connecte: () => invoke<boolean>("garmin_connecte"),
   async connecter(email, motDePasse) {
     const r = await invoke<string>("garmin_connecter", { email, motDePasse });
@@ -73,8 +71,7 @@ const absent: Api = {
   annulerParcours: async () => undefined,
 };
 
-const dansTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-export const garmin: Api = dansTauri ? tauri : import.meta.env.DEV ? absent : tauri;
+export const garmin: Api = dansTauri || !import.meta.env.DEV ? tauri : absent;
 
 const pluriel = (n: number, un: string, plusieurs: string) => `${n} ${n > 1 ? plusieurs : un}`;
 

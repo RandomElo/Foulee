@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { envoiPassable, resumeBilan } from "./nolio";
+import { envoiPassable, resumeBilan } from "./ipc/nolio";
 
 describe("resumeBilan", () => {
   it("dit « à jour » quand rien n'a changé", () => {
@@ -17,7 +17,7 @@ describe("resumeBilan", () => {
 
 describe("option d'envoi du RPE", () => {
   it("est éteinte par défaut puis garde le choix", async () => {
-    const { optionRpe } = await import("./nolio");
+    const { optionRpe } = await import("./ipc/nolio");
     expect(await optionRpe.lire()).toBe(false);
     await optionRpe.ecrire(true);
     expect(await optionRpe.lire()).toBe(true);

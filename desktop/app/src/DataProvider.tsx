@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { analyzeLoad, SessionHistory, type Analysis } from "@foulee/core";
 import { repo, type Donnees } from "./repo";
-import { garmin } from "./garmin";
+import { garmin } from "./ipc/garmin";
 import { synchro } from "./synchro";
 import { sequence } from "./lib/sequence";
 import { localToday } from "./lib/format";

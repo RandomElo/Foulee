@@ -108,10 +108,10 @@ object NetworkDiagnostic {
     }
 
     fun run(context: Context, address: String?): DiagReport {
-        val url = StravaSync.normalize(address) ?: "http://strava.home"
+        val url = StravaSync.normalize(address) ?: "https://strava.home"
         val uri = runCatching { java.net.URI(url) }.getOrNull()
         val host = uri?.host ?: "strava.home"
-        val port = if (uri != null && uri.port != -1) uri.port else if (uri?.scheme == "https") 443 else 80
+        val port = if (uri != null && uri.port != -1) uri.port else 443
         val lines = mutableListOf<DiagLine>()
 
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -195,10 +195,10 @@ object NetworkDiagnostic {
                 false
             }
             lines += DiagLine(tcpOk, "Connexion à $target:$port", if (tcpOk) "le serveur accepte la connexion" else "refusée ou sans réponse : serveur éteint, mauvais port ou pare-feu")
-            // By name, like the app does: a call by address would be refused by Android's clear text rule, which only knows the name
+            // By name, like the app does: the certificate is checked against the name
             if (tcpOk && systemError == null) {
                 httpOk = try {
-                    val connection = network.openConnection(URL("${if (uri?.scheme == "https") "https" else "http"}://$host:$port/api/activites")) as HttpURLConnection
+                    val connection = network.openConnection(URL("https://$host:$port/api/activites")) as HttpURLConnection
                     connection.connectTimeout = 4000
                     connection.readTimeout = 4000
                     // A 401 without a key is the good answer: the server is there and wants its key

@@ -1,8 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
-
-const dansTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+import { dansTauri } from "./runtime";
 
 /** Relance l'appli sur le fichier installé (la nouvelle version). */
 export const relancer = () => invoke<void>("maj_relancer");

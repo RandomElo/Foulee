@@ -6,6 +6,7 @@ The db is the app database of a debug build: adb exec-out "run-as fr.foulee.app 
 Keep the rule here and the one in Intervals.kt (isMeasuredGroup) identical.
 """
 import json, math, re, sqlite3, sys
+from pathlib import Path
 from statistics import mean, median
 
 MIN_GAP = 1.12
@@ -330,7 +331,7 @@ def app_kinds(a):
 
 
 def main():
-    db = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
+    db = sqlite3.connect(Path(sys.argv[1]).resolve().as_uri() + "?mode=ro", uri=True)
     verbose = "--verbose" in sys.argv
     rows = db.execute(
         "select a.id,a.start_local,s.name,a.interval_title,d.laps from activities a "

@@ -1,8 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
-import { batch, execute, select } from "../db";
 import type { DailyRow, Lap, LapRole, RoleOverrides } from "@foulee/core";
 import { toSeance } from "./enrich";
-import { stravaDe } from "../lib/strava";
+import { stravaDe } from "../lib/appariementStrava";
 import { localToday } from "../lib/format";
 import type { Donnees, Feeling, NolioEvt, Repo, Seance, StravaAct } from "./types";
 
@@ -23,17 +22,14 @@ const lap = (r: Ligne): Lap => ({
 
 export const tauriRepo: Repo = {
   async load(): Promise<Donnees> {
-    const [acts, laps, roles, daily, feel, nolio, strava] = await Promise.all([
-      select("SELECT * FROM activities ORDER BY start_local, id"),
-      select("SELECT * FROM laps ORDER BY activity_id, idx"),
-      select("SELECT activity_id, idx, role FROM lap_roles"),
-      select("SELECT * FROM daily ORDER BY date"),
-      select("SELECT * FROM feelings"),
-      select("SELECT * FROM nolio_evenements ORDER BY date, heure, id"),
-      select("SELECT * FROM strava_activites ORDER BY debut_local, id"),
-    ]);
+    const { activities: acts, laps, roles, daily, feelings: feel, nolio, strava } = await invoke<Record<"activities" | "laps" | "roles" | "daily" | "feelings" | "nolio" | "strava", Ligne[]>>("depot_charger");
     const lapsDe = new Map<number, Lap[]>();
-    for (const r of laps) lapsDe.set(r.activity_id as number, [...(lapsDe.get(r.activity_id as number) ?? []), lap(r)]);
+    for (const r of laps) {
+      const id = r.activity_id as number;
+      const l = lapsDe.get(id);
+      if (l) l.push(lap(r));
+      else lapsDe.set(id, [lap(r)]);
+    }
     const rolesDe = new Map<number, RoleOverrides>();
     for (const r of roles) {
       const id = r.activity_id as number;
@@ -71,60 +67,25 @@ export const tauriRepo: Repo = {
     };
   },
 
-  async setRole(activityId, idx, role) {
-    if (role === null) await execute("DELETE FROM lap_roles WHERE activity_id = ? AND idx = ?", [activityId, idx]);
-    else await execute("INSERT INTO lap_roles (activity_id, idx, role) VALUES (?, ?, ?) ON CONFLICT (activity_id, idx) DO UPDATE SET role = excluded.role", [activityId, idx, role]);
-  },
-  async setCategory(activityId, category) {
-    await execute("UPDATE activities SET manual_category = ? WHERE id = ?", [category, activityId]);
-  },
-  async clearRoles(activityId) {
-    await execute("DELETE FROM lap_roles WHERE activity_id = ?", [activityId]);
-  },
-  async saveFeeling(f) {
-    await execute(
-      "INSERT INTO feelings (activity_id, rpe, legs, pain, note, answered_at) VALUES (?,?,?,?,?,?) ON CONFLICT (activity_id) DO UPDATE SET rpe = excluded.rpe, legs = excluded.legs, pain = excluded.pain, note = excluded.note, answered_at = excluded.answered_at",
-      [f.activityId, f.rpe, f.legs, f.pain, f.note, f.answeredAt],
-    );
-  },
-  async getSetting(key) {
-    const r = await select("SELECT valeur FROM reglages WHERE cle = ?", [key]);
-    return r[0] ? String(r[0].valeur) : null;
-  },
-  async setSetting(key, value) {
-    await execute("INSERT INTO reglages (cle, valeur) VALUES (?, ?) ON CONFLICT (cle) DO UPDATE SET valeur = excluded.valeur", [key, value]);
-  },
+  setRole: (activityId, idx, role) => invoke<void>("depot_role_definir", { activityId, idx, role }),
+  setCategory: (activityId, category) => invoke<void>("depot_categorie_definir", { activityId, categorie: category }),
+  clearRoles: (activityId) => invoke<void>("depot_roles_effacer", { activityId }),
+  saveFeeling: (f) => invoke<void>("depot_ressenti_enregistrer", { ressenti: f }),
+  getSetting: (key) => invoke<string | null>("depot_reglage_lire", { cle: key }),
+  setSetting: (key, value) => invoke<void>("depot_reglage_ecrire", { cle: key, valeur: value }),
   rouvrir: () => invoke<void>("db_rouvrir"),
-  async resetAll() {
-    // Les tables enfants d'abord ; tout dans une transaction.
-    const tables = ["lap_roles", "laps", "feelings", "daily", "nolio_evenements", "strava_activites", "activities", "reglages"];
-    await batch(tables.map((t) => ({ sql: `DELETE FROM ${t}`, params: [] })));
-  },
+  resetAll: () => invoke<void>("depot_tout_effacer"),
   async loadDemo() {
     // Les données de démonstration n'existent que dans les builds de développement (le bloc disparaît du build final).
     if (!import.meta.env.DEV) return 0;
     const { buildDemo } = await import("./demo");
     const { activities, daily, feelings } = await buildDemo(localToday());
-    const lot: { sql: string; params: (string | number | null)[] }[] = [];
-    for (const a of activities) {
-      lot.push({
-        sql: "INSERT OR IGNORE INTO activities (id, source, external_id, start_local, type, distance, duration, avg_speed, avg_hr, max_hr, training_load, name, elevation, manual_category, trimp) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        params: [a.id, "demo", String(a.id), a.startLocal, a.type, a.distance, a.duration, a.averageSpeed, a.averageHr, a.maxHr, a.trainingLoad, a.name, a.elevation, a.manualCategory, a.trimp],
-      });
-      a.laps.forEach((l, idx) => lot.push({
-        sql: "INSERT OR IGNORE INTO laps (activity_id, idx, distance, duration, avg_speed, avg_hr, max_hr, elevation_gain, intensity_type, step_index) VALUES (?,?,?,?,?,?,?,?,?,?)",
-        params: [a.id, idx, l.distance, l.duration, l.averageSpeed, l.averageHr, l.maxHr, l.elevationGain, l.intensityType, l.stepIndex],
-      }));
-    }
-    for (const d of daily) lot.push({
-      sql: "INSERT OR IGNORE INTO daily (date, resting_hr, avg_stress, body_battery_high, sleep_seconds, sleep_score, hrv_night, steps) VALUES (?,?,?,?,?,?,?,?)",
-      params: [d.date, d.restingHr, d.avgStress, d.bodyBatteryHigh, d.sleepSeconds, d.sleepScore, d.hrvNight, d.steps],
-    });
-    for (const f of feelings) lot.push({
-      sql: "INSERT OR IGNORE INTO feelings (activity_id, rpe, legs, pain, note, answered_at) VALUES (?,?,?,?,?,?)",
-      params: [f.activityId, f.rpe, f.legs, f.pain, f.note, f.answeredAt],
-    });
-    for (let i = 0; i < lot.length; i += 400) await batch(lot.slice(i, i + 400));
+    // Les valeurs suivent l'ordre des colonnes des requêtes DEMO_* de depot.rs.
+    const seances = activities.map((a) => [a.id, "demo", String(a.id), a.startLocal, a.type, a.distance, a.duration, a.averageSpeed, a.averageHr, a.maxHr, a.trainingLoad, a.name, a.elevation, a.manualCategory, a.trimp]);
+    const tours = activities.flatMap((a) => a.laps.map((l, idx) => [a.id, idx, l.distance, l.duration, l.averageSpeed, l.averageHr, l.maxHr, l.elevationGain, l.intensityType, l.stepIndex]));
+    const jours = daily.map((d) => [d.date, d.restingHr, d.avgStress, d.bodyBatteryHigh, d.sleepSeconds, d.sleepScore, d.hrvNight, d.steps]);
+    const ressentis = feelings.map((f) => [f.activityId, f.rpe, f.legs, f.pain, f.note, f.answeredAt]);
+    await invoke<void>("depot_demo_charger", { demo: { seances, tours, jours, ressentis } });
     return activities.length;
   },
 };

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { SourceLigne } from "../components/SourceLigne";
 import { texteErreur } from "../lib/format";
 import { phraseAttente, useNavigateurPris } from "../lib/navigateurAttente";
-import { strava, type EtatStrava } from "../strava";
+import { strava, type EtatStrava } from "../ipc/strava";
 import { useSynchro } from "../lib/useSynchro";
 import { enCoursDe, synchro } from "../synchro";
 

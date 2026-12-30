@@ -1,8 +1,8 @@
 // L'orchestrateur des lectures (Garmin, Nolio, Strava), sans React : au lancement en fond, et pour les boutons de Profil.
 // Chaque source dit ce qu'on attend et depuis quand, a un délai maximum, et peut être passée. Jamais deux lectures de la même source.
-import { garmin, rattrapageGarmin, resumeBilanGarmin } from "./garmin";
-import { nolio, resumeBilan } from "./nolio";
-import { resumeBilanStrava, strava } from "./strava";
+import { garmin, rattrapageGarmin, resumeBilanGarmin } from "./ipc/garmin";
+import { nolio, resumeBilan } from "./ipc/nolio";
+import { resumeBilanStrava, strava } from "./ipc/strava";
 import { texteErreur } from "./lib/format";
 
 export const SOURCES = ["garmin", "nolio", "strava"] as const;
@@ -57,6 +57,26 @@ export function creerSynchro(sources: Record<SourceId, Source>) {
   /** Avancée par « Tout effacer » : une décision de lancement prise avant ne démarre plus rien. */
   let generation = 0;
 
+  /** Des sources qui finissent ensemble ne relisent pas la base chacune : une relecture à la fois, et une dernière si besoin. */
+  let relecture: Promise<void> | null = null;
+  let encore = false;
+  /** Vrai pendant que « Tout effacer » coupe les lectures : rien à relire. */
+  let muet = false;
+  const relire = (): void => {
+    if (muet) return;
+    if (relecture) {
+      encore = true;
+      return;
+    }
+    relecture = apres().catch(() => undefined).then(() => {
+      relecture = null;
+      if (encore) {
+        encore = false;
+        relire();
+      }
+    });
+  };
+
   const poser = (id: SourceId, e: Partial<EtatSource>) => {
     etats = { ...etats, [id]: { ...etats[id], ...e } };
     abonnes.forEach((f) => f());
@@ -80,7 +100,7 @@ export function creerSynchro(sources: Record<SourceId, Source>) {
         poser(id, { phase, message, fin: Date.now() });
         resoudre(etats[id]);
         // Même après un échec : ce qui a été lu avant est déjà en base.
-        if (commencee) void apres().catch(() => undefined);
+        if (commencee) relire();
       };
     });
     /** Coupe vraiment la lecture côté Rust, sans attendre qu'elle s'en aperçoive : la suivante peut démarrer. */
@@ -130,10 +150,10 @@ export function creerSynchro(sources: Record<SourceId, Source>) {
     /** « Tout effacer » : plus rien en cours ni à l'écran. Rend la main quand plus aucune lecture n'écrit, sinon échoue. */
     async reinitialiser(): Promise<void> {
       generation++;
-      const relire = apres;
-      apres = async () => undefined;
+      muet = true;
+      encore = false;
       [...actives.values()].reverse().forEach((a) => a.passer());
-      apres = relire;
+      muet = false;
       etats = aucun();
       abonnes.forEach((f) => f());
       arret = true;

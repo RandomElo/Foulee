@@ -3,7 +3,7 @@ import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { Squelette } from "../components/Squelette";
 import { categoryOf, groupWeeks, sportLabel } from "@foulee/core";
 import { sortiesAClasser } from "../lib/aClasser";
-import { sortiesSeulementStrava, type SortieStrava } from "../lib/strava";
+import { sortiesSeulementStrava, type SortieStrava } from "../lib/appariementStrava";
 import { useData } from "../DataProvider";
 import { Dot, Empty } from "../components/ui";
 import { fmtDayShort, fmtKmOuHeure, fmtKmValue, fmtSemaine, fmtTime, localToday } from "../lib/format";

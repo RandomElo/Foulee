@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { nolio, optionRpe, type EtatNolio } from "../nolio";
+import { nolio, optionRpe, type EtatNolio } from "../ipc/nolio";
 import { useSynchro } from "../lib/useSynchro";
 import { enCoursDe, synchro } from "../synchro";
 import { SourceLigne } from "../components/SourceLigne";

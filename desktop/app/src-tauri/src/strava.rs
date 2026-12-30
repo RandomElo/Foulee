@@ -8,7 +8,8 @@
 //!
 //! Format repéré le 2026-11-14 sur une session réelle (et par l'ancien serveur Strava d'Eloi) : voir docs/notes/nolio-points-d-acces.md pour la méthode.
 
-use crate::nolio::{date_depuis_jours, jour_de};
+use crate::dates::{date_depuis_jours, jour_de};
+use crate::json::nombre;
 use rusqlite::{params, Connection};
 use serde::Deserialize;
 use serde_json::Value;
@@ -39,10 +40,6 @@ pub struct Activite {
     pub duree_mouvement_s: Option<i64>,
     pub distance_m: Option<f64>,
     pub denivele_m: Option<f64>,
-}
-
-fn nombre(v: &Value) -> Option<f64> {
-    v.as_f64().filter(|x| x.is_finite())
 }
 
 /// 1793687340 (heure locale encodée comme si c'était de l'UTC) → « 2026-11-03T07:29:00 ».

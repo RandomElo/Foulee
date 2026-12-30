@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Seance, StravaAct } from "../repo/types";
-import { libelleLabel, sortiesSeulementStrava, stravaDe } from "./strava";
+import { libelleLabel, sortiesSeulementStrava, stravaDe } from "./appariementStrava";
 
 const a = (id: string, debutLocal: string, dureeTotaleS: number): StravaAct => ({ id, sport: "Run", nom: id, description: "", labels: [], debutLocal, dureeTotaleS });
 const seance = (startLocal: string, duration: number | null) => ({ startLocal, duration } as unknown as Seance);

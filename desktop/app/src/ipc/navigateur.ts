@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { dansTauri } from "./runtime";
 import { listen } from "@tauri-apps/api/event";
 
 export interface Detecte { nom: string; chemin: string }
@@ -35,5 +36,4 @@ const absent: Api = {
   tester: async () => { throw new Error("disponible seulement dans l'application"); },
 };
 
-const dansTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-export const navigateur: Api = dansTauri ? tauri : import.meta.env.DEV ? absent : tauri;
+export const navigateur: Api = dansTauri || !import.meta.env.DEV ? tauri : absent;

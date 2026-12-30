@@ -1,5 +1,5 @@
 //! Base locale chiffrée (SQLCipher). Le webview n'ouvre jamais le fichier : il passe par les
-//! commandes `db_select` et `db_execute`, la clé reste côté Rust (trousseau de l'OS).
+//! commandes métier (`depot.rs`), la clé reste côté Rust (trousseau de l'OS).
 
 use rusqlite::types::{Value, ValueRef};
 use rusqlite::{params_from_iter, Connection};
@@ -226,6 +226,7 @@ pub fn executer(conn: &Connection, sql: &str, params: &[Json]) -> Result<usize, 
     conn.execute(sql, params_from_iter(valeurs)).map_err(|e| e.to_string())
 }
 
+#[cfg(test)]
 /// Plusieurs écritures en une seule transaction : tout passe ou rien (import, synchro).
 pub fn executer_lot(conn: &Connection, lot: &[(String, Vec<Json>)]) -> Result<usize, String> {
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;

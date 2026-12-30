@@ -1,17 +1,9 @@
 // « Tout effacer » vide toutes les tables du schéma réel (migrations de base.rs), traces comprise.
-import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, vi } from "vitest";
+import { baseNeuve, commande } from "./fauxDepot";
 
-const rust = readFileSync(new URL("../../src-tauri/src/base.rs", import.meta.url), "utf8");
-const bloc = rust.slice(rust.indexOf("const MIGRATIONS"), rust.indexOf("];", rust.indexOf("const MIGRATIONS")));
-const db = new DatabaseSync(":memory:");
-db.exec("PRAGMA foreign_keys = ON");
-for (const m of bloc.matchAll(/"((?:[^"\\]|\\.)*)"\s*,/g)) db.exec(m[1] as string);
-
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: async (_: string, args: { lot: { sql: string; params: [] }[] }) => { for (const o of args.lot) db.prepare(o.sql).run(...o.params); return 0; },
-}));
+const db = baseNeuve();
+vi.mock("@tauri-apps/api/core", () => ({ invoke: async (cmd: string, args: unknown) => commande(db, cmd, args) }));
 const { tauriRepo } = await import("./tauri");
 
 const tables = () => db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map((r) => r.name as string);

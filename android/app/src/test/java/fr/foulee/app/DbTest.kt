@@ -265,4 +265,45 @@ class DbTest {
         db.clear()
         assertTrue(db.logs().isEmpty())
     }
+
+    @Test fun `tout effacer couvre toutes les tables de la base`() {
+        val tables = db.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('android_metadata', 'sqlite_sequence')", null)
+            .use { c -> generateSequence { if (c.moveToNext()) c.getString(0) else null }.toList() }
+        assertTrue(tables.size >= 10)
+        for (t in tables) {
+            val colonnes = db.readableDatabase.rawQuery("PRAGMA table_info($t)", null).use { c -> generateSequence { if (c.moveToNext()) Triple(c.getString(1), c.getString(2), c.getInt(3)) else null }.toList() }
+            val obligatoires = colonnes.filter { it.third == 1 || it.first == "id" || it.first == "date" || it.first == "key" || it.first == "activity_id" || it.first == "strava_id" }
+            db.writableDatabase.execSQL("INSERT OR REPLACE INTO $t (${obligatoires.joinToString { it.first }}) VALUES (${obligatoires.joinToString { "1" }})")
+        }
+        db.clear()
+        for (t in tables) assertEquals(t, 0, db.readableDatabase.rawQuery("SELECT COUNT(*) FROM $t", null).use { it.moveToFirst(); it.getInt(0) })
+    }
+
+    @Test fun `une transaction interrompue n'ecrit rien`() {
+        assertThrows(IllegalStateException::class.java) { db.inTransaction { db.addCheck(1, "t", "rien", 0, 0); error("panne") } }
+        assertTrue(db.checks().isEmpty())
+    }
+}
+
+/** Secret.kt : ce qui n'est pas chiffré ou ne s'ouvre plus est refusé, sans jamais écrire la valeur. */
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+class SecretTest {
+    @Test fun `une valeur en clair est refusee apres la migration, les anciennes sont chiffrees une fois`() {
+        cleDeTest()
+        val prefs = contexte.getSharedPreferences("foulee", android.content.Context.MODE_PRIVATE)
+        prefs.edit().putString("oauth1Token", "ancien-jeton").commit()
+        assertEquals("ancien-jeton", Settings(contexte).oauth1Token)
+        assertTrue(Secret.isEncrypted(prefs.getString("oauth1Token", "")!!))
+        prefs.edit().putString("oauth1Token", "pose-en-clair").commit()
+        assertNull(Settings(contexte).oauth1Token)
+        assertTrue(Db(contexte).logs().any { it.msg.contains("oauth1Token") && it.msg.contains("en clair") && !it.msg.contains("pose-en-clair") })
+    }
+
+    @Test fun `une valeur que la cle n'ouvre plus est nulle et notee`() {
+        cleDeTest()
+        val illisible = "enc:" + android.util.Base64.encodeToString(ByteArray(40), android.util.Base64.NO_WRAP)
+        var raison = ""
+        assertNull(Secret.decrypt(illisible) { raison = it })
+        assertTrue(raison.startsWith("illisible"))
+    }
 }

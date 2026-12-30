@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resumeBilanGarmin } from "./garmin";
+import { resumeBilanGarmin } from "./ipc/garmin";
 
 describe("resumeBilanGarmin", () => {
   it("dit que tout est à jour quand rien n'a changé", () => {

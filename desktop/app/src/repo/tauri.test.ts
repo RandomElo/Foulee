@@ -1,39 +1,16 @@
-import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// La base de test applique les VRAIES migrations de src-tauri/src/base.rs (lues dans le source Rust) : les requêtes de tauri.ts sont ainsi
-// vérifiées contre le schéma réel. SQLite simple à la place de SQLCipher : le dialecte SQL est le même.
-const rust = readFileSync(new URL("../../src-tauri/src/base.rs", import.meta.url), "utf8");
-const bloc = rust.slice(rust.indexOf("const MIGRATIONS"), rust.indexOf("];", rust.indexOf("const MIGRATIONS")));
-const MIGRATIONS = [...bloc.matchAll(/"((?:[^"\\]|\\.)*)"\s*,/g)].map((m) => m[1] as string);
+import { baseNeuve, commande, MIGRATIONS } from "./fauxDepot";
 
 let db: DatabaseSync;
-type P = (string | number | null)[];
 
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: async (cmd: string, args: { sql?: string; params?: P; lot?: { sql: string; params: P }[] }) => {
-    if (cmd === "db_select") return db.prepare(args.sql as string).all(...(args.params as P)).map((r) => ({ ...r }));
-    if (cmd === "db_execute") return Number(db.prepare(args.sql as string).run(...(args.params as P)).changes);
-    if (cmd === "db_batch") {
-      db.exec("BEGIN");
-      try {
-        let n = 0;
-        for (const o of args.lot ?? []) n += Number(db.prepare(o.sql).run(...o.params).changes);
-        db.exec("COMMIT");
-        return n;
-      } catch (e) { db.exec("ROLLBACK"); throw e; }
-    }
-    throw new Error(`commande inconnue : ${cmd}`);
-  },
-}));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: async (cmd: string, args: unknown) => commande(db, cmd, args) }));
 
 const { tauriRepo } = await import("./tauri");
 
 beforeEach(() => {
-  db = new DatabaseSync(":memory:");
-  db.exec("PRAGMA foreign_keys = ON");
-  for (const sql of MIGRATIONS) db.exec(sql);
+  db = baseNeuve();
 });
 
 describe("dépôt Tauri contre le schéma réel", () => {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { navigateur, type EtatNavigateur } from "../navigateur";
+import { navigateur, type EtatNavigateur } from "../ipc/navigateur";
 import { texteErreur } from "../lib/format";
 
 const mo = (o: number) => `${Math.round(o / 1e6)} Mo`;

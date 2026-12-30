@@ -3,7 +3,7 @@ package fr.foulee.app
 import android.content.Context
 
 /** Garmin tokens (encrypted with the Android Keystore; the password is never stored) and the runs already notified. */
-class Settings(context: Context) {
+class Settings(private val context: Context) {
     private val prefs = context.getSharedPreferences("foulee", Context.MODE_PRIVATE)
 
     init {
@@ -12,6 +12,7 @@ class Settings(context: Context) {
         if (!prefs.contains("ref_vma") && loggedIn) {
             prefs.edit().putFloat("ref_vma", 19.2f).putFloat("ref_5k", 16 * 60 + 48f).putFloat("ref_10k", 37 * 60 + 2f).putFloat("ref_half", 83 * 60 + 48f).apply()
         }
+        encryptOldValues()
         UserRefs.load(prefs)
         AppStyle.family = style
         AppStyle.mode = prefs.getString("mode", "auto") ?: "auto"
@@ -38,9 +39,32 @@ class Settings(context: Context) {
 
     private fun string(key: String) = prefs.getString(key, null)
 
-    var oauth1Token: String? get() = Secret.decrypt(string("oauth1Token")); set(v) = prefs.edit().putString("oauth1Token", v?.let(Secret::encrypt)).apply()
-    var oauth1Secret: String? get() = Secret.decrypt(string("oauth1Secret")); set(v) = prefs.edit().putString("oauth1Secret", v?.let(Secret::encrypt)).apply()
-    var accessToken: String? get() = Secret.decrypt(string("accessToken")); set(v) = prefs.edit().putString("accessToken", v?.let(Secret::encrypt)).apply()
+    /** Once: what an earlier version stored in clear is encrypted. After that, a value in clear is refused. */
+    private fun encryptOldValues() {
+        if (prefs.getBoolean("secretsEncrypted", false)) return
+        runCatching {
+            val edit = prefs.edit()
+            for (name in SECRETS) string(name)?.takeUnless { Secret.isEncrypted(it) }?.let { edit.putString(name, Secret.encrypt(it)) }
+            edit.putBoolean("secretsEncrypted", true).apply()
+        }.onFailure { note("chiffrement des anciennes valeurs impossible (${it.javaClass.simpleName}), nouvel essai au prochain lancement") }
+    }
+
+    private fun secret(name: String) = Secret.decrypt(string(name)) { note("$name : $it") }
+    private fun setSecret(name: String, value: String?) = prefs.edit().putString(name, value?.let(Secret::encrypt)).apply()
+
+    /** In the journal, once per run of the app: these values are read very often. */
+    private fun note(message: String) {
+        if (noted.add(message)) Db(context).addLog("W", "secret", message)
+    }
+
+    var oauth1Token: String? get() = secret("oauth1Token"); set(v) = setSecret("oauth1Token", v)
+    var oauth1Secret: String? get() = secret("oauth1Secret"); set(v) = setSecret("oauth1Secret", v)
+    var accessToken: String? get() = secret("accessToken"); set(v) = setSecret("accessToken", v)
+
+    /** The last known public consumer key of Garmin's app, for the day its host does not answer. */
+    var garminConsumer: Pair<String, String>?
+        get() = secret("garminConsumerKey")?.let { key -> secret("garminConsumerSecret")?.let { key to it } }
+        set(v) { setSecret("garminConsumerKey", v?.first); setSecret("garminConsumerSecret", v?.second) }
 
     /** Epoch seconds */
     var accessExpiresAt: Long get() = prefs.getLong("accessExpiresAt", 0); set(v) = prefs.edit().putLong("accessExpiresAt", v).apply()
@@ -72,7 +96,7 @@ class Settings(context: Context) {
 
     /** The home Strava server: address, key (encrypted like the Garmin tokens) and where the last fetch stopped. Both fields are optional. */
     var stravaUrl: String? get() = string("stravaUrl"); set(v) = prefs.edit().putString("stravaUrl", v).apply()
-    var stravaKey: String? get() = Secret.decrypt(string("stravaKey")); set(v) = prefs.edit().putString("stravaKey", v?.let(Secret::encrypt)).apply()
+    var stravaKey: String? get() = secret("stravaKey"); set(v) = setSecret("stravaKey", v)
     /** Local start ("yyyy-MM-dd HH:mm:ss") after which interval runs get their title and description written on Strava; set when the feature first runs. */
     /** Runs waiting to show up on Strava, as "activityId:detectedAtMillis" (see [StravaFollowUp]). */
     var stravaWaiting: Set<String> get() = prefs.getStringSet("stravaWaiting", emptySet()) ?: emptySet(); set(v) = prefs.edit().putStringSet("stravaWaiting", v).apply()
@@ -92,4 +116,9 @@ class Settings(context: Context) {
     val loggedIn: Boolean get() = oauth1Token != null && oauth1Secret != null
 
     fun clear() = prefs.edit().clear().apply()
+
+    private companion object {
+        val SECRETS = listOf("oauth1Token", "oauth1Secret", "accessToken", "stravaKey")
+        val noted: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+    }
 }

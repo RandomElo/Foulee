@@ -86,15 +86,17 @@ object Insights {
     private const val WEEK = 7
     private const val MONTH = 28
 
-    fun analyze(db: Db, today: LocalDate = LocalDate.now()): Analysis {
-        val daily = db.dailyRows()
-        val model = LoadModel(db.activities(), daily, today)
+    fun analyze(db: Db, today: LocalDate = LocalDate.now()): Analysis = analyze(db.activities(), db.dailyRows(), today)
+
+    /** [activities] oldest first, as [Db.activities] gives them: whoever already holds them does not read them again. */
+    fun analyze(activities: List<ActivityRow>, daily: List<DailyRow>, today: LocalDate = LocalDate.now()): Analysis {
+        val model = LoadModel(activities, daily, today)
         val load = model.points()
         val last = load.size - 1
         val before = (1..3).mapNotNull { k -> model.week.getOrNull(last - WEEK * k)?.let { on20(it, model.weekRef) } }
         val byDate = daily.associateBy { it.date }
         val readinessAt = { date: String, stressDay: String -> readinessOn(byDate, model, date, stressDay) }
-        val global = GlobalLoadModel(db.activities(), daily, model.refs, today)
+        val global = GlobalLoadModel(activities, daily, model.refs, today)
         fun parts(core: GlobalCore?, date: String): GlobalParts? = core?.let {
             val i = model.index[date]
             GlobalParts(it.note, it.trainingRatio, it.volumeRatio, it.ratio, it.deficit, it.unfavorable, it.hasNight, it.hasWatch, i?.let { k -> model.weekKm[k] } ?: 0.0, i?.let { k -> model.weekSessions[k] } ?: 0,

@@ -35,6 +35,9 @@ pub fn cle_existante() -> Result<String, String> {
 /// le webview ne voit jamais une valeur, seul le code Rust (futurs clients Garmin et Nolio) les lit.
 pub const NOMS: &[&str] = &["garmin-email", "garmin-motdepasse", "nolio-cle", "garmin-oauth1-token", "garmin-oauth1-secret"];
 
+/// Écrits et lus par le code Rust seulement, jamais par l'interface : la dernière clé publique connue de l'appli Garmin.
+const NOMS_INTERNES: &[&str] = &["garmin-consommateur-cle", "garmin-consommateur-secret"];
+
 fn valider(nom: &str) -> Result<(), String> {
     if NOMS.contains(&nom) { Ok(()) } else { Err(format!("secret inconnu : {nom}")) }
 }
@@ -76,10 +79,20 @@ pub fn supprimer(nom: &str) -> Result<(), String> {
     }
 }
 
+pub fn garder_interne(nom: &str, valeur: &str) -> Result<(), String> {
+    if !NOMS_INTERNES.contains(&nom) {
+        return Err(format!("secret inconnu : {nom}"));
+    }
+    valider_valeur(valeur)?;
+    entree(nom)?.set_password(valeur).map_err(|e| format!("écriture dans le trousseau : {e}"))
+}
+
 /// Lecture réservée au code Rust (clients des sources). Jamais exposée au webview.
 #[allow(dead_code)]
 pub fn lire(nom: &str) -> Result<Option<String>, String> {
-    valider(nom)?;
+    if !NOMS_INTERNES.contains(&nom) {
+        valider(nom)?;
+    }
     match entree(nom)?.get_password() {
         Ok(v) => Ok(Some(v)),
         Err(keyring::Error::NoEntry) => Ok(None),

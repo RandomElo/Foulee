@@ -169,6 +169,17 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
         if (oldVersion < 13) createLog(db)
     }
 
+    /** Every write of [block] in one transaction: one commit instead of one per line, and all of them or none. */
+    fun <T> inTransaction(block: () -> T): T {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            return block().also { db.setTransactionSuccessful() }
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     /** Updates what the Garmin list sends and keeps the locally computed columns (interval title, manual kind, TRIMP). */
     fun upsert(a: ActivityRow) {
         val values = ContentValues().apply {
@@ -215,9 +226,9 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
     fun stravaActivities(where: String? = null, args: Array<String>? = null): List<StravaActivity> = readableDatabase.query("strava_activities", null, where, args, null, null, "start_local ASC").use { c ->
         generateSequence {
             if (!c.moveToNext()) null else StravaActivity(
-                c.str("strava_id")!!, c.str("sport") ?: "", c.str("name") ?: "", c.str("description") ?: "",
+                requireNotNull(c.str("strava_id")), c.str("sport") ?: "", c.str("name") ?: "", c.str("description") ?: "",
                 c.str("labels")?.let { l -> JSONArray(l).let { a -> (0 until a.length()).map { a.getString(it) } } } ?: emptyList(),
-                c.str("start_local")!!, c.dbl("total_s"), c.dbl("moving_s"), c.dbl("distance"), c.dbl("elevation"), c.str("modified_at"),
+                requireNotNull(c.str("start_local")), c.dbl("total_s"), c.dbl("moving_s"), c.dbl("distance"), c.dbl("elevation"), c.str("modified_at"),
                 c.getColumnIndexOrThrow("garmin_id").let { if (c.isNull(it)) null else c.getLong(it) },
             )
         }.toList()
@@ -248,7 +259,9 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
     fun stravaOnlyRows(): List<ActivityRow> = stravaActivities().filter { it.garminId == null }.mapNotNull { s ->
         val id = s.id.toLongOrNull() ?: return@mapNotNull null
         val seconds = s.totalSeconds ?: s.movingSeconds
-        val speed = if ((s.distance ?: 0.0) > 0 && (s.movingSeconds ?: s.totalSeconds ?: 0.0) > 0) s.distance!! / (s.movingSeconds ?: s.totalSeconds!!) else null
+        val moving = s.movingSeconds ?: s.totalSeconds
+        val distance = s.distance
+        val speed = if (distance != null && distance > 0 && moving != null && moving > 0) distance / moving else null
         ActivityRow(-id, s.startLocal, StravaSync.garminType(s.sport), s.distance, seconds, speed, null, null, null, s.name, s.elevation, strava = s)
     }
 
@@ -262,19 +275,40 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
      * Computes and stores the title of one activity: the laps (in the order of the Strava title when it agrees), else the hills of the
      * elevation curve (runs only), else the title Eloi wrote on Strava (runs only).
      */
-    fun refreshTitle(id: Long) {
-        val run = readableDatabase.rawQuery("SELECT type FROM activities WHERE id = ?", arrayOf(id.toString())).use { it.moveToFirst() && it.getString(0).contains("running") }
-        val laps = lapsOf(listOf(id))[id]?.let { Intervals.analyze(it, recoveryModesOf(id)) }
-        val hills = if (laps == null && run) detail(id)?.samples?.let { Hills.title(it) } else null
-        val parsed = if (run) stravaMatched(id)?.let { StravaTitle.parse(it.name, it.description, it.labels) } else null
-        setIntervalTitle(id, StravaTitle.resolve(laps, hills, parsed))
+    fun refreshTitle(id: Long) = refreshTitles(listOf(id))
+
+    /** The titles of many activities: what they are computed from is read once, and they are written in one transaction. */
+    fun refreshTitles(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        val runs = HashSet<Long>()
+        val modes = HashMap<Long, Map<String, Boolean>>()
+        readableDatabase.rawQuery("SELECT id, type, recovery_modes FROM activities WHERE id IN (${ids.joinToString(",")})", null).use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                if (c.getString(1).contains("running")) runs += id
+                modes[id] = parseModes(c.str("recovery_modes"))
+            }
+        }
+        val laps = lapsOf(ids)
+        // Ordered by start: the last outing of an activity wins, as when they are read one by one
+        val matched = stravaByGarminId()
+        inTransaction {
+            for (id in ids) {
+                val run = id in runs
+                val fromLaps = laps[id]?.let { Intervals.analyze(it, modes[id] ?: emptyMap()) }
+                val hills = if (fromLaps == null && run) detail(id)?.samples?.let { Hills.title(it) } else null
+                val parsed = if (run) matched[id]?.let { StravaTitle.parse(it.name, it.description, it.labels) } else null
+                setIntervalTitle(id, StravaTitle.resolve(fromLaps, hills, parsed))
+            }
+        }
     }
 
-    private fun stravaMatched(garminId: Long): StravaActivity? = stravaActivities("garmin_id = ?", arrayOf(garminId.toString())).lastOrNull()
+    private fun stravaByGarminId(): Map<Long, StravaActivity> =
+        stravaActivities("garmin_id IS NOT NULL").mapNotNull { s -> s.garminId?.let { it to s } }.toMap()
 
     /** What the title reads of each matched outing: compared before and after a Strava reading. */
     fun stravaTitleSources(): Map<Long, Triple<String, String, List<String>>> =
-        stravaActivities("garmin_id IS NOT NULL").associate { it.garminId!! to Triple(it.name, it.description, it.labels) }
+        stravaByGarminId().mapValues { (_, s) -> Triple(s.name, s.description, s.labels) }
 
     fun setTrimp(id: Long, trimp: Double?) {
         writableDatabase.update("activities", ContentValues().apply { put("trimp", trimp) }, "id = ?", arrayOf(id.toString()))
@@ -317,18 +351,47 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
     private fun Cursor.dbl(name: String): Double? = getColumnIndexOrThrow(name).let { if (isNull(it)) null else getDouble(it) }
     private fun Cursor.str(name: String): String? = getColumnIndexOrThrow(name).let { if (isNull(it)) null else getString(it) }
 
-    fun activities(): List<ActivityRow> = activitiesWith(stravaActivities().filter { it.garminId != null }.associateBy { it.garminId!! })
+    fun activities(): List<ActivityRow> = activitiesWhere(null, stravaByGarminId())
 
-    private fun activitiesWith(strava: Map<Long, StravaActivity>): List<ActivityRow> = readableDatabase.query("activities", null, null, null, null, null, "start_local ASC").use { c ->
-        generateSequence {
-            if (!c.moveToNext()) null else ActivityRow(
-                c.getLong(c.getColumnIndexOrThrow("id")), c.str("start_local")!!, c.str("type")!!, c.dbl("distance"), c.dbl("duration"), c.dbl("avg_speed"), c.dbl("avg_hr"), c.dbl("max_hr"),
-                c.dbl("training_load"), c.str("name") ?: "", c.dbl("elevation"),
-                c.str("hr_zones")?.let { z -> JSONArray(z).let { a -> (0 until a.length()).map { a.getDouble(it) } } },
-                c.dbl("aerobic_te"), c.dbl("anaerobic_te"), c.str("te_label"), c.dbl("cadence"), c.dbl("stride"), c.str("interval_title")?.takeIf { c.str("type")!!.contains("running") }, c.str("manual_category"), c.dbl("trimp"), c.dbl("tmin"), c.dbl("vo2"),
-                strava[c.getLong(c.getColumnIndexOrThrow("id"))], parseModes(c.str("recovery_modes")), c.str("speciality"),
-            )
-        }.toList()
+    /** One activity, without reading the others. */
+    fun activity(id: Long): ActivityRow? =
+        activitiesWhere("id = $id", stravaActivities("garmin_id = $id").associateBy { id }).firstOrNull()
+
+    private fun activitiesWhere(where: String?, strava: Map<Long, StravaActivity>): List<ActivityRow> =
+        readableDatabase.query("activities", null, where, null, null, null, "start_local ASC").use { c ->
+            generateSequence { if (c.moveToNext()) c.toActivityRow(strava) else null }.toList()
+        }
+
+    private fun Cursor.toActivityRow(strava: Map<Long, StravaActivity>): ActivityRow {
+        val id = getLong(getColumnIndexOrThrow("id"))
+        val type = requireNotNull(str("type"))
+        return ActivityRow(
+            id = id,
+            startLocal = requireNotNull(str("start_local")),
+            type = type,
+            distance = dbl("distance"),
+            duration = dbl("duration"),
+            averageSpeed = dbl("avg_speed"),
+            averageHr = dbl("avg_hr"),
+            maxHr = dbl("max_hr"),
+            trainingLoad = dbl("training_load"),
+            name = str("name") ?: "",
+            elevation = dbl("elevation"),
+            hrZones = str("hr_zones")?.let { z -> JSONArray(z).let { a -> (0 until a.length()).map { a.getDouble(it) } } },
+            aerobicTe = dbl("aerobic_te"),
+            anaerobicTe = dbl("anaerobic_te"),
+            teLabel = str("te_label"),
+            cadence = dbl("cadence"),
+            strideLength = dbl("stride"),
+            intervalTitle = str("interval_title")?.takeIf { type.contains("running") },
+            manualCategory = str("manual_category"),
+            trimp = dbl("trimp"),
+            minTemperature = dbl("tmin"),
+            vo2Max = dbl("vo2"),
+            strava = strava[id],
+            recoveryModes = parseModes(str("recovery_modes")),
+            speciality = str("speciality"),
+        )
     }
 
     fun dailyRows(): List<DailyRow> = readableDatabase.query("daily", null, null, null, null, null, "date ASC").use { c ->
@@ -442,24 +505,14 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
     fun fitnessRows(): List<FitnessRow> = readableDatabase.query("fitness", null, null, null, null, null, "date ASC").use { c ->
         generateSequence {
             if (!c.moveToNext()) null else FitnessRow(
-                c.str("date")!!, c.dbl("vo2"), c.str("status"), c.dbl("acute"), c.dbl("chronic"), c.dbl("cmin"), c.dbl("cmax"), c.dbl("acwr"), c.str("acwr_status"),
+                requireNotNull(c.str("date")), c.dbl("vo2"), c.str("status"), c.dbl("acute"), c.dbl("chronic"), c.dbl("cmin"), c.dbl("cmax"), c.dbl("acwr"), c.str("acwr_status"),
                 c.dbl("lb_low"), c.dbl("lb_high"), c.dbl("lb_an"), c.str("balance"), c.dbl("r5k"), c.dbl("r10k"), c.dbl("rhalf"), c.dbl("rmar"),
             )
         }.toList()
     }
 
-    fun clear() {
-        writableDatabase.execSQL("DELETE FROM fitness")
-        writableDatabase.execSQL("DELETE FROM activity_details")
-        writableDatabase.execSQL("DELETE FROM sync_runs")
-        writableDatabase.execSQL("DELETE FROM activities")
-        writableDatabase.execSQL("DELETE FROM daily")
-        writableDatabase.execSQL("DELETE FROM strava_activities")
-        writableDatabase.execSQL("DELETE FROM strava_sent")
-        writableDatabase.execSQL("DELETE FROM checks")
-        writableDatabase.execSQL("DELETE FROM detections")
-        writableDatabase.execSQL("DELETE FROM app_log")
-    }
+    /** Empties every table, journal and GPS tracks included (a test checks that none is forgotten). */
+    fun clear() = inTransaction { TABLES.forEach { writableDatabase.execSQL("DELETE FROM $it") } }
 
     /** One line of the journal of the app: what happened, when, with which result. Never a password, a token or a key. */
     fun addLog(level: String, tag: String, msg: String) {
@@ -468,7 +521,9 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
             val db = writableDatabase
             db.insert("app_log", null, ContentValues().apply { put("at", System.currentTimeMillis()); put("level", level); put("tag", tag); put("msg", msg.take(600)) })
             // Two weeks and 3000 lines at most
-            db.execSQL("DELETE FROM app_log WHERE at < ? OR id NOT IN (SELECT id FROM app_log ORDER BY id DESC LIMIT 3000)", arrayOf<Any>(System.currentTimeMillis() - 14L * 86_400_000))
+            if (logCount.getAndIncrement() % PURGE_EVERY == 0) {
+                db.execSQL("DELETE FROM app_log WHERE at < ? OR id NOT IN (SELECT id FROM app_log ORDER BY id DESC LIMIT 3000)", arrayOf<Any>(System.currentTimeMillis() - 14L * 86_400_000))
+            }
         } catch (_: Exception) {
         }
     }
@@ -488,7 +543,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
         val db = writableDatabase
         db.insert("checks", null, ContentValues().apply { put("at", at); put("source", source); put("result", result); put("new_runs", newRuns); put("ms", ms) })
         // The journal only needs the recent past
-        db.execSQL("DELETE FROM checks WHERE id NOT IN (SELECT id FROM checks ORDER BY id DESC LIMIT 1000)")
+        if (checkCount.getAndIncrement() % PURGE_EVERY == 0) db.execSQL("DELETE FROM checks WHERE id NOT IN (SELECT id FROM checks ORDER BY id DESC LIMIT 1000)")
     }
 
     fun checks(limit: Int = 10): List<CheckRow> = readableDatabase.rawQuery("SELECT at, source, result, new_runs, ms FROM checks ORDER BY id DESC LIMIT $limit", null).use { c ->
@@ -503,5 +558,15 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
 
     fun detections(limit: Int = 30): List<DetectionRow> = readableDatabase.rawQuery("SELECT activity_id, ended_at, detected_at, source FROM detections ORDER BY detected_at DESC LIMIT $limit", null).use { c ->
         generateSequence { if (c.moveToNext()) DetectionRow(c.getLong(0), c.getLong(1), c.getLong(2), c.getString(3)) else null }.toList()
+    }
+
+    private companion object {
+        /** Every table of the base: what "erase everything" empties. */
+        val TABLES = listOf("fitness", "activity_details", "sync_runs", "activities", "daily", "strava_activities", "strava_sent", "checks", "detections", "app_log")
+
+        /** The journals are trimmed once in a while, not at every line: purging is as costly as writing. */
+        const val PURGE_EVERY = 100
+        private val logCount = java.util.concurrent.atomic.AtomicInteger()
+        private val checkCount = java.util.concurrent.atomic.AtomicInteger()
     }
 }

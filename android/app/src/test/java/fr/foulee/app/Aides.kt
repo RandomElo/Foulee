@@ -101,10 +101,17 @@ object FauxWeb {
     }
 }
 
-/** Connecte un compte inventé : jetons en clair (Secret.decrypt les rend tels quels), expiration lointaine pour ne jamais les renouveler. */
+/** Sans Keystore en local : une clé AES du test à la place. */
+fun cleDeTest() {
+    val cle = javax.crypto.spec.SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
+    Secret.keySource = { cle }
+}
+
+/** Connecte un compte inventé : jetons chiffrés avec la clé du test, expiration lointaine pour ne jamais les renouveler. */
 fun connecter(contexte: Context) {
+    cleDeTest()
     contexte.getSharedPreferences("foulee", Context.MODE_PRIVATE).edit()
-        .putString("oauth1Token", "faux-jeton").putString("oauth1Secret", "faux-secret").putString("accessToken", "faux-acces")
+        .putString("oauth1Token", Secret.encrypt("faux-jeton")).putString("oauth1Secret", Secret.encrypt("faux-secret")).putString("accessToken", Secret.encrypt("faux-acces"))
         .putLong("accessExpiresAt", 9_999_999_999L).putString("displayName", "test-user").putFloat("ref_vma", 0f).commit()
 }
 

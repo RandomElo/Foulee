@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { garmin, type Point } from "../garmin";
+import { garmin, type Point } from "../ipc/garmin";
 import { texteErreur } from "./format";
 
 export const DELAI_MAX = 3 * 60_000;

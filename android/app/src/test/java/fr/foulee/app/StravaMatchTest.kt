@@ -50,7 +50,8 @@ class StravaMatchTest {
     }
 
     @Test fun `adresse normalisee`() {
-        assertEquals("http://strava.test", StravaSync.normalize(" strava.test/ "))
+        assertEquals("https://strava.test", StravaSync.normalize(" strava.test/ "))
+        assertEquals("https://strava.home", StravaSync.normalize("http://strava.home"))
         assertEquals("https://strava.test", StravaSync.normalize("https://strava.test"))
         assertNull(StravaSync.normalize("  ")); assertNull(StravaSync.normalize(null))
     }
@@ -59,7 +60,8 @@ class StravaMatchTest {
 
     private fun serveur(corps: String = reponse, code: Int = 200) {
         settings.stravaUrl = "strava.test"
-        contexte.getSharedPreferences("foulee", Context.MODE_PRIVATE).edit().putString("stravaKey", "faux").commit()
+        cleDeTest()
+        contexte.getSharedPreferences("foulee", Context.MODE_PRIVATE).edit().putString("stravaKey", Secret.encrypt("faux")).commit()
         FauxWeb.installer { code to corps }
     }
 

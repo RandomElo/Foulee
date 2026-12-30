@@ -11,7 +11,7 @@ import { ROLE_LABEL, ToursModal } from "../components/ToursModal";
 import { Empty, catVar } from "../components/ui";
 import { cap, fmtClock, fmtDayLong, fmtKm, fmtKmValue, fmtLong, fmtMeters, fmtNum, fmtPace, fmtSemaine, fmtTime } from "../lib/format";
 import { fmtAllure, positionSousLimite, prevuDe } from "../lib/nolio";
-import { libelleLabel, stravaDe } from "../lib/strava";
+import { libelleLabel, stravaDe } from "../lib/appariementStrava";
 import { origineDe } from "../lib/origine";
 import { doubtsOf, intervalFacts } from "../lib/stats";
 import { SeanceRow, titleOf } from "./Activites";

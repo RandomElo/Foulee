@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { dansTauri } from "./runtime";
 
 /** Les secrets sont dans le trousseau du système, côté Rust. L'interface peut en écrire, tester la présence et effacer : jamais relire. */
 export type SecretName = "garmin-email" | "garmin-motdepasse" | "nolio-cle";
@@ -25,5 +26,4 @@ function memoire(): Secrets {
   };
 }
 
-const dansTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-export const secrets: Secrets = dansTauri ? tauri : import.meta.env.DEV ? memoire() : tauri;
+export const secrets: Secrets = dansTauri || !import.meta.env.DEV ? tauri : memoire();

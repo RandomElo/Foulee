@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
+import { dansTauri } from "./runtime";
 import { listen } from "@tauri-apps/api/event";
-import { select } from "./db";
+import { etatSource } from "./base";
 
 export interface BilanStrava { pages: number; nouvelles: number; modifiees: number; ignorees: string[] }
 export interface EtatStrava { total: number; dernier: string | null }
@@ -19,10 +20,7 @@ interface Api {
 }
 
 const tauri: Api = {
-  async etat() {
-    const [l] = await select<{ n: number; dernier: string | null }>("SELECT count(*) AS n, max(lu_le) AS dernier FROM strava_activites");
-    return { total: l?.n ?? 0, dernier: l?.dernier ?? null };
-  },
+  etat: () => etatSource("strava"),
   connecter: (email) => invoke<"ok" | "code">("strava_connecter", { email }),
   envoyerCode: (code) => invoke<void>("strava_code", { code }),
   abandonner: () => invoke<void>("strava_abandonner"),
@@ -43,8 +41,7 @@ const absent: Api = {
   annuler: async () => undefined,
 };
 
-const dansTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-export const strava: Api = dansTauri ? tauri : import.meta.env.DEV ? absent : tauri;
+export const strava: Api = dansTauri || !import.meta.env.DEV ? tauri : absent;
 
 /** Une phrase pour le bilan d'une lecture. */
 export function resumeBilanStrava(b: BilanStrava): string {

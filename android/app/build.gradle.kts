@@ -43,7 +43,11 @@ android {
     // Tests locaux (Robolectric) : ressources Android et fuseau fixe pour des dates reproductibles
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.systemProperty("user.timezone", "Europe/Paris") }
+        unitTests.all {
+            it.systemProperty("user.timezone", "Europe/Paris")
+            // Le TLS de la JVM, pas Conscrypt : installé par Robolectric dans la même JVM, il casse les vrais serveurs TLS des tests
+            it.systemProperty("robolectric.conscryptMode", "OFF")
+        }
     }
 }
 

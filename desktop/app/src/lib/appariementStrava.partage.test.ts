@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Seance, StravaAct } from "../repo/types";
-import { stravaDe } from "./strava";
+import { stravaDe } from "./appariementStrava";
 
 type Cas = { name: string; seance: [string, number]; strava: [string, string, number][]; match?: string | null; ts?: string | null };
 const f = JSON.parse(readFileSync(new URL("../../../../shared/fixtures/strava-match.json", import.meta.url), "utf8")) as { commun: Cas[]; divergences: Cas[] };

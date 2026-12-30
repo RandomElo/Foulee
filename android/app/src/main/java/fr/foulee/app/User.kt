@@ -290,7 +290,7 @@ private fun StravaCard(state: AppState, onOpen: (ActivityRow) -> Unit) {
                 Modifier.padding(top = 4.dp), size = 13,
             )
         }
-        Muted("Le trafic en clair n'est accepté que pour strava.home. La clé est stockée chiffrée.", Modifier.padding(top = 8.dp))
+        Muted("Connexion chiffrée (HTTPS) seulement. La clé est stockée chiffrée.", Modifier.padding(top = 8.dp))
     }
 }
 
