@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build the Android app and install it on a phone plugged in over USB.
-#   npm run android          install the debug build and open the app
+#   npm run android          install the release build and open the app
 #   npm run android:install  install only
+#   npm run android:debug    put the debuggable build over it (adb run-as, to copy the database)
 #   npm run android:setup    install what is missing (Android SDK, Gradle wrapper), nothing else
 #   npm run android:devices  list the phones adb sees
 #   npm run android:logs     follow the app logs
@@ -91,11 +92,11 @@ install() {
   local device
   device="$(pick_device)"
   say "Compilation et installation sur $device"
-  (cd "$APP_DIR" && ANDROID_SERIAL="$device" ./gradlew --console=plain installDebug)
+  (cd "$APP_DIR" && ANDROID_SERIAL="$device" ./gradlew --console=plain "install${1:-Release}")
 }
 
 run() {
-  install
+  install "${1:-Release}"
   local device
   device="$(pick_device)"
   say "Ouverture de l'appli"
@@ -106,7 +107,8 @@ case "${1:-run}" in
   setup) setup ;;
   install) install ;;
   run) run ;;
+  debug) run Debug ;;
   devices) [ -x "$ADB" ] || die "adb manque, lance d'abord : npm run android:setup"; "$ADB" devices ;;
   logs) "$ADB" logcat --pid="$("$ADB" shell pidof "$PACKAGE")" ;;
-  *) die "Commande inconnue : $1 (setup, install, run, devices, logs)" ;;
+  *) die "Commande inconnue : $1 (setup, install, run, debug, devices, logs)" ;;
 esac

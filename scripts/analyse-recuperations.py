@@ -2,7 +2,7 @@
 """Port of android/.../Intervals.kt to check the detection of recoveries against what Eloi writes in his Strava names.
 
 usage: analyse-recuperations.py foulee.db [--verbose] [--ancienne]
-The db is the app database of a debug build: adb exec-out "run-as fr.foulee.app cat databases/foulee.db" > foulee.db
+The db is the app database; run-as needs the debug build (npm run android:debug, data is kept): adb exec-out "run-as fr.foulee.app cat databases/foulee.db" > foulee.db
 Keep the rule here and the one in Intervals.kt (isMeasuredGroup) identical.
 """
 import json, math, re, sqlite3, sys
