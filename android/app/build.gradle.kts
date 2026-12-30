@@ -4,7 +4,8 @@ fun git(vararg args: String): String = ProcessBuilder("git", *args)
 
 // Version automatique : MAJEUR.MINEUR fixe + nombre de commits ; code = minutes depuis 2026-01-01 UTC
 val versionMajeurMineur = "1.0"
-val versionAuto = "$versionMajeurMineur.${git("rev-list", "--count", "HEAD")}"
+// Décalage : commits regroupés avant le push du 2026-12-30 (jamais de version en arrière).
+val versionAuto = "$versionMajeurMineur.${git("rev-list", "--count", "HEAD").toIntOrNull()?.plus(36) ?: 0}"
 val codeAuto = ((System.currentTimeMillis() / 1000 - 1767225600) / 60).toInt()
 
 plugins {

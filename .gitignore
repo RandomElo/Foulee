@@ -15,7 +15,7 @@ coverage/
 npm-debug.log*
 
 # Local data: SQLite database and Garmin OAuth tokens
-data/
+/data/
 *.sqlite
 *.sqlite3
 *.db

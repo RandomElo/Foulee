@@ -6,8 +6,8 @@ ici="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ici"
 
 if [[ "${1:-}" != "--sans-build" ]]; then
-  # Version automatique : MAJEUR.MINEUR fixe (0.1) + nombre de commits, sans toucher aux fichiers suivis
-  version="${VERSION_FOULEE:-0.1.$(git rev-list --count HEAD)}"
+  # Version automatique : MAJEUR.MINEUR fixe (0.1) + nombre de commits (+36, commits regroupés le 2026-12-30), sans toucher aux fichiers suivis
+  version="${VERSION_FOULEE:-0.1.$(( $(git rev-list --count HEAD) + 36 ))}"
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.]+)?$ ]] || { echo "Version invalide : $version" >&2; exit 1; }
   (cd app && NO_STRIP=1 npx tauri build --bundles appimage --config "{\"version\":\"$version\"}")
 fi

@@ -9,7 +9,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_DIR="$ROOT/android"
-PACKAGE="fr.foulee.app"
+PACKAGE="fr.eloi.foulee"
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
 CACHE="$HOME/.cache/foulee"
 CMDLINE_TOOLS_URL="https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
@@ -99,7 +99,7 @@ run() {
   local device
   device="$(pick_device)"
   say "Ouverture de l'appli"
-  "$ADB" -s "$device" shell am start -n "$PACKAGE/.MainActivity" >/dev/null
+  "$ADB" -s "$device" shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1 >/dev/null
 }
 
 case "${1:-run}" in

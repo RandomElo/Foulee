@@ -22,6 +22,7 @@ describe("formats", () => {
   });
   it("un chiffre par défaut, moitié vers le haut pour les entiers, espace insécable", () => {
     expect(dec(3.14159)).toBe("3,1");
+    expect([dec(NaN), dec(Infinity), dec(-Infinity)]).toEqual(["NaN", "∞", "-∞"]);
     expect([roundToInt(2.5), roundToInt(-2.5), roundToInt(2.4)]).toEqual([3, -2, 2]);
     expect(NBSP.charCodeAt(0)).toBe(160);
   });

@@ -6,6 +6,8 @@ export const NBSP = " ";
  * arrondi à la moitié paire (comportement par défaut de DecimalFormat), zéros de fin supprimés.
  */
 export function dec(value: number, digits = 1): string {
+  // Comme DecimalFormat côté Kotlin (toFixed donnerait « NaN » ou « Infinity », que BigInt refuse).
+  if (!Number.isFinite(value)) return Number.isNaN(value) ? "NaN" : value > 0 ? "∞" : "-∞";
   // Sur la valeur binaire exacte (multiplier avant d'arrondir la perdrait : 7,35 vaut 7,3499…).
   const [whole, decimals = ""] = Math.abs(value).toFixed(60).split(".") as [string, string?];
   const kept = BigInt(whole + decimals.slice(0, digits));

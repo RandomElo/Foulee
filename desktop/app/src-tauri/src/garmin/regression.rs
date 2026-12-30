@@ -100,3 +100,17 @@ fn une_course_sans_tours_n_est_plus_redemandee() {
     enregistrer_tours(&c, 9001, &[]).unwrap();
     assert!(!sans_tours(&c, 10).unwrap().contains(&9001));
 }
+
+#[test]
+fn une_course_recente_sans_tours_reste_redemandee() {
+    let c = base();
+    let mut a = activites();
+    a.truncate(1);
+    a[0].start_local = format!("{} 07:00:00", crate::dates::aujourd_hui());
+    a[0].garmin_id = 4242;
+    a[0].type_ = "running".into();
+    a[0].distance = Some(5000.0);
+    enregistrer_activites(&c, &a).unwrap();
+    enregistrer_tours(&c, 4242, &[]).unwrap();
+    assert!(sans_tours(&c, 10).unwrap().contains(&4242));
+}

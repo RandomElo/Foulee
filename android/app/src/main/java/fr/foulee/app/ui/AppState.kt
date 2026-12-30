@@ -155,18 +155,21 @@ class AppState(private val context: Context) : ViewModel() {
     }
 
     /** One line per interval session (score and its parts) and per day (global load and its parts), in the journal under "diag". */
-    private fun logDiagnostic(snap: Snapshot) = db.inTransaction {
+    private fun logDiagnostic(snap: Snapshot) {
+        // Computed first: the transaction only covers the writing, a sync may be writing at the same time
+        val lines = ArrayList<String>()
         val sessions = snap.activities.filter { it.intervalTitle != null }.sortedByDescending { it.startLocal }.take(60)
         val laps = db.lapsOf(sessions.map { it.id })
         for (a in sessions) {
             val an = laps[a.id]?.let { snap.history.analyze(a.id, emptyList(), it) } ?: continue
-            db.addLog("I", "diag", "note ${a.startLocal.take(10)} ${a.intervalTitle?.take(50)} : ${an.score} (intensité ${an.scoreIntensity} [FC ${an.intensityHrPct} % réserve, allure ${an.intensityPaceRatio} % du max], volume ${an.scoreVolume} [${an.effortMinutes?.let { Insights.dec(it, 0) }} min], niveau ${an.scoreLevel}, régularité ${an.scoreRegularity}, écart ${an.paceVariationPct} %, fin ${an.fadePct?.let { Insights.dec(it) }} %, écart d'allure vs habitude ${an.paceIndex} %, verdict ${an.verdict})")
+            lines.add("note ${a.startLocal.take(10)} ${a.intervalTitle?.take(50)} : ${an.score} (intensité ${an.scoreIntensity} [FC ${an.intensityHrPct} % réserve, allure ${an.intensityPaceRatio} % du max], volume ${an.scoreVolume} [${an.effortMinutes?.let { Insights.dec(it, 0) }} min], niveau ${an.scoreLevel}, régularité ${an.scoreRegularity}, écart ${an.paceVariationPct} %, fin ${an.fadePct?.let { Insights.dec(it) }} %, écart d'allure vs habitude ${an.paceIndex} %, verdict ${an.verdict})")
         }
         for (p in snap.analysis.load.takeLast(60)) {
             val g = snap.analysis.globalPartsOn(p.date) ?: continue
-            db.addLog("I", "diag", "charge ${p.date} : ${g.total} (cœur ×${Insights.dec(g.trainingRatio, 2)}, km ${g.volumeRatio?.let { "×" + Insights.dec(it, 2) } ?: "n/d"}, déficit ${Insights.dec(g.deficit, 2)} ${g.unfavorable.joinToString("/") { it.first }}, nuit ${if (g.hasNight) "oui" else "non"})")
+            lines.add("charge ${p.date} : ${g.total} (cœur ×${Insights.dec(g.trainingRatio, 2)}, km ${g.volumeRatio?.let { "×" + Insights.dec(it, 2) } ?: "n/d"}, déficit ${Insights.dec(g.deficit, 2)} ${g.unfavorable.joinToString("/") { it.first }}, nuit ${if (g.hasNight) "oui" else "non"})")
         }
-        db.addLog("I", "diag", "référence de semaine (20/20) : ${Insights.dec(snap.analysis.weekRef, 0)} points de charge")
+        lines.add("référence de semaine (20/20) : ${Insights.dec(snap.analysis.weekRef, 0)} points de charge")
+        db.inTransaction { lines.forEach { db.addLog("I", "diag", it) } }
     }
 
     private fun refreshTitles() {
@@ -177,11 +180,10 @@ class AppState(private val context: Context) : ViewModel() {
             db.inTransaction { split.forEach { db.deleteDetail(it) } }
         }
         // Sessions already on the phone: cut the efforts the watch did not split, once
-        db.inTransaction {
-            for (id in db.detailIds()) {
-                val d = db.detail(id) ?: continue
-                Intervals.repairLaps(d.laps, d.samples)?.let { db.saveLaps(id, it) }
-            }
+        // (computed outside the transactions, written by small batches: a sync may be writing at the same time)
+        for (batch in db.detailIds().chunked(20)) {
+            val repaired = batch.mapNotNull { id -> db.detail(id)?.let { d -> Intervals.repairLaps(d.laps, d.samples) }?.let { id to it } }
+            db.inTransaction { repaired.forEach { (id, laps) -> db.saveLaps(id, laps) } }
         }
         // Every session with laps, and those only Strava describes (treadmill, no laps)
         db.refreshTitles(db.lapIds() + db.stravaTitleSources().keys)
