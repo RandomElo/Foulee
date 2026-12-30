@@ -1,5 +1,9 @@
 package fr.foulee.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,11 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.background
-import kotlinx.coroutines.flow.first
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -43,10 +42,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.time.LocalDate
 import fr.foulee.app.data.ActivityRow
 import fr.foulee.app.domain.Categories
 import fr.foulee.app.domain.Fmt
+import java.time.LocalDate
+import kotlinx.coroutines.flow.first
 
 private fun iconOf(type: String): ImageVector = when {
     type.contains("trail") || type.contains("hiking") -> Icons.Filled.Hiking
@@ -73,7 +73,7 @@ fun ActivityLine(a: ActivityRow, effort: Double? = null, onOpen: (ActivityRow) -
         Box(
             Modifier.size(40.dp).clip(CircleShape).background(if (pal.neo) categoryColor(pal, a.category) else pal.accent.copy(alpha = 0.1f))
                 .then(if (pal.neo) Modifier.border(2.dp, pal.border, CircleShape) else Modifier),
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.Center
         ) {
             Icon(iconOf(a.type), null, Modifier.size(20.dp), tint = if (pal.neo) pal.ink else pal.accent)
         }
@@ -83,8 +83,9 @@ fun ActivityLine(a: ActivityRow, effort: Double? = null, onOpen: (ActivityRow) -
         }
         Column(horizontalAlignment = Alignment.End) {
             // A Strava-only outing without distance (weight training) shows its duration alone, not "0 km" and "n/d"
-            if (a.id < 0 && (a.distance ?: 0.0) <= 0) Text(Fmt.clock(a.duration), fontWeight = FontWeight.SemiBold, color = pal.text)
-            else {
+            if (a.id < 0 && (a.distance ?: 0.0) <= 0) {
+                Text(Fmt.clock(a.duration), fontWeight = FontWeight.SemiBold, color = pal.text)
+            } else {
                 Text(Fmt.km(a.distance), fontWeight = FontWeight.SemiBold, color = pal.text)
                 Muted("${Fmt.clock(a.duration)} · ${if (a.isRun) Fmt.pace(a.averageSpeed) else Fmt.speed(a.averageSpeed)}")
             }
@@ -106,11 +107,13 @@ fun ActivitiesScreen(snap: Snapshot, onReview: () -> Unit, onOpen: (ActivityRow)
         item {
             Column(Modifier.padding(top = 20.dp)) {
                 Section("Activités", "${snap.activities.size} activités synchronisées" + if (snap.stravaOnly.isNotEmpty()) ", ${snap.stravaOnly.size} seulement sur Strava" else "")
-                if (toReview > 0) Row(
-                    Modifier.padding(bottom = 10.dp).clip(RoundedCornerShape(12.dp)).background(LocalPal.current.warn.copy(alpha = 0.14f)).clickable(onClick = onReview).padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("À classer : $toReview course${if (toReview > 1) "s" else ""} ressemble${if (toReview > 1) "nt" else ""} à une compétition", color = LocalPal.current.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                if (toReview > 0) {
+                    Row(
+                        Modifier.padding(bottom = 10.dp).clip(RoundedCornerShape(12.dp)).background(LocalPal.current.warn.copy(alpha = 0.14f)).clickable(onClick = onReview).padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("À classer : $toReview course${if (toReview > 1) "s" else ""} ressemble${if (toReview > 1) "nt" else ""} à une compétition", color = LocalPal.current.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Chip("Toutes (${everything.size})", filter == "all") { filter = "all" }
@@ -127,10 +130,13 @@ fun ActivitiesScreen(snap: Snapshot, onReview: () -> Unit, onOpen: (ActivityRow)
             item(key = "w$monday") {
                 val pal = LocalPal.current
                 val km = Math.round(runs.filter { it.isRun }.sumOf { it.distance ?: 0.0 } / 1000)
-                if (pal.neo) Text("${Fmt.week(monday).replace("Semaine", "Sem.").uppercase()} · $km KM", Modifier.padding(top = 10.dp).background(pal.band).padding(horizontal = 10.dp, vertical = 4.dp), color = pal.onBand, fontSize = 12.sp, fontWeight = FontWeight.Black)
-                else Row(Modifier.fillMaxWidth().padding(top = 14.dp, start = 4.dp, end = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(Fmt.week(monday), color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("$km km", color = pal.muted, fontSize = 14.sp)
+                if (pal.neo) {
+                    Text("${Fmt.week(monday).replace("Semaine", "Sem.").uppercase()} · $km KM", Modifier.padding(top = 10.dp).background(pal.band).padding(horizontal = 10.dp, vertical = 4.dp), color = pal.onBand, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                } else {
+                    Row(Modifier.fillMaxWidth().padding(top = 14.dp, start = 4.dp, end = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(Fmt.week(monday), color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("$km km", color = pal.muted, fontSize = 14.sp)
+                    }
                 }
             }
             if (runs.isEmpty()) item(key = "empty$monday") { Muted("Aucune séance cette semaine pour l'instant.", Modifier.padding(start = 4.dp), size = 14) }

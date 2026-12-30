@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -57,24 +57,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.time.DayOfWeek
-import java.time.LocalDate
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.roundToInt
 import fr.foulee.app.data.DailyRow
 import fr.foulee.app.domain.Fmt
 import fr.foulee.app.domain.HealthMetric
 import fr.foulee.app.domain.HealthSummary
 import fr.foulee.app.domain.Insights
 import fr.foulee.app.domain.Txt
+import java.time.DayOfWeek
+import java.time.LocalDate
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private class Zone(val to: Double, val label: String, val color: Color)
 
 private class Explanation(
-    val question: String, val use: String, val source: String, val from: (HealthMetric) -> Double, val zones: (HealthMetric, Pal) -> List<Zone>, val inputs: List<String>,
+    val question: String,
+    val use: String,
+    val source: String,
+    val from: (HealthMetric) -> Double,
+    val zones: (HealthMetric, Pal) -> List<Zone>,
+    val inputs: List<String>
 )
 
 private val greenStrong = Color(0xFF059669)
@@ -85,39 +90,45 @@ private val explanations = mapOf(
     "recovery" to Explanation(
         "Prêt pour une séance dure ?", "Savoir si tu peux faire une séance dure.", "Ta nuit, comparée à tes 30 derniers jours.", { 20.0 },
         { _, p -> listOf(Zone(38.0, "À ménager", p.bad), Zone(52.0, "Fatigué", p.warn), Zone(66.0, "Correct", p.accent), Zone(82.0, "Prêt", p.good), Zone(100.0, "Top", greenStrong)) },
-        listOf("VFC", "Sommeil", "FC au repos", "Body Battery", "Stress", "Charge", "vs tes 30 derniers jours"),
+        listOf("VFC", "Sommeil", "FC au repos", "Body Battery", "Stress", "Charge", "vs tes 30 derniers jours")
     ),
     "sleep" to Explanation(
         "Tu dors assez en ce moment ?", "Récupérer : le corps assimile l'entraînement en dormant.", "Montre au poignet, 7 dernières nuits.", { 5.0 },
         { _, p -> listOf(Zone(6.5, "Court", p.warn), Zone(7.5, "Correct", p.accent), Zone(9.0, "Bon", p.good)) },
-        listOf("Durée", "Score Garmin", "7 dernières nuits", "vs 60 nuits d'avant"),
+        listOf("Durée", "Score Garmin", "7 dernières nuits", "vs 60 nuits d'avant")
     ),
     "hrv" to Explanation(
         "Ton système nerveux est reposé ?", "Repérer fatigue et stress avant de les sentir.", "Écart entre deux battements, la nuit.", { m -> ((m.band?.first ?: m.numeric) * 0.75).roundToInt().toDouble() },
         { m, p -> listOf(Zone(m.band?.first ?: m.numeric, "Bas", p.warn), Zone(m.band?.second ?: m.numeric, "Ta normale", p.neutral), Zone(((m.band?.second ?: m.numeric) * 1.25).roundToInt().toDouble(), "Haut", p.good)) },
-        listOf("VFC de la nuit", "7 dernières nuits", "vs 60 nuits", "FC au repos"),
+        listOf("VFC de la nuit", "7 dernières nuits", "vs 60 nuits", "FC au repos")
     ),
     "fitness" to Explanation(
         "Plus rapide à même effort ?", "Voir si ta forme monte, sans test.", "Allure des footings ramenée à 150 bpm.", { -15.0 },
         { _, p -> listOf(Zone(-3.0, "En baisse", p.warn), Zone(3.0, "Stable", p.neutral), Zone(15.0, "En progrès", p.good)) },
-        listOf("Footings 30 min à 2 h", "FC 130 à 165", "Allure à 150 bpm", "4 semaines vs 8 d'avant"),
+        listOf("Footings 30 min à 2 h", "FC 130 à 165", "Allure à 150 bpm", "4 semaines vs 8 d'avant")
     ),
     "fatigue" to Explanation(
         "Ta charge est raisonnable ?", "Éviter d'en faire trop d'un coup.", "Charge de la semaine contre ton mois.", { 0.0 },
         { _, p -> listOf(Zone(3.0, "Frais", sky), Zone(7.0, "Équilibré", p.good), Zone(8.5, "Élevé", p.warn), Zone(10.0, "Trop", p.bad)) },
-        listOf("Charge 7 jours", "vs semaine moyenne du mois"),
-    ),
+        listOf("Charge 7 jours", "vs semaine moyenne du mois")
+    )
 )
 
 private val icons: Map<String, ImageVector> = mapOf(
-    "recovery" to Icons.Filled.BatteryChargingFull, "sleep" to Icons.Filled.Bedtime, "hrv" to Icons.Filled.MonitorHeart,
-    "fitness" to Icons.Filled.TrendingUp, "fatigue" to Icons.Filled.FitnessCenter,
+    "recovery" to Icons.Filled.BatteryChargingFull,
+    "sleep" to Icons.Filled.Bedtime,
+    "hrv" to Icons.Filled.MonitorHeart,
+    "fitness" to Icons.Filled.TrendingUp,
+    "fatigue" to Icons.Filled.FitnessCenter
 )
 
 /** Value placed on the scale of the explanation, as the user reads it (s/km gained for the fitness). */
 private fun scaleValue(m: HealthMetric): String =
-    if (m.key == "fitness") (if (m.numeric == 0.0) "=" else "${if (m.numeric > 0) "+" else "−"}${Math.abs(m.numeric).roundToInt()} s/km")
-    else m.value + (m.unit?.takeIf { !it.startsWith("/") }?.let { " $it" } ?: "")
+    if (m.key == "fitness") {
+        (if (m.numeric == 0.0) "=" else "${if (m.numeric > 0) "+" else "−"}${Math.abs(m.numeric).roundToInt()} s/km")
+    } else {
+        m.value + (m.unit?.takeIf { !it.startsWith("/") }?.let { " $it" } ?: "")
+    }
 
 /** Value of one point of the trend, in the unit of the metric. */
 private fun formatPoint(key: String, v: Double): String = when (key) {
@@ -162,7 +173,10 @@ private fun BoxWithMarker(fraction: Float, text: String, bar: @Composable () -> 
                 val textX = (markerX - 40.dp).coerceIn(0.dp, total - 80.dp)
                 Text(text, Modifier.padding(start = textX).width(80.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = pal.text, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
-            Box { bar(); Box(Modifier.offset(x = (markerX - 2.dp).coerceAtLeast(0.dp), y = (-4).dp).width(4.dp).height(18.dp).clip(RoundedCornerShape(50)).background(pal.text)) }
+            Box {
+                bar()
+                Box(Modifier.offset(x = (markerX - 2.dp).coerceAtLeast(0.dp), y = (-4).dp).width(4.dp).height(18.dp).clip(RoundedCornerShape(50)).background(pal.text))
+            }
         }
     }
 }
@@ -178,8 +192,14 @@ private fun InfoPanel(m: HealthMetric) {
         FlowRow(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             e.inputs.forEach { Text(it, Modifier.clip(RoundedCornerShape(6.dp)).background(pal.card).padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, color = pal.muted) }
         }
-        Row(Modifier.padding(top = 12.dp)) { Text("Sert à", Modifier.width(56.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = pal.text); Muted(e.use) }
-        Row(Modifier.padding(top = 4.dp)) { Text("Mesure", Modifier.width(56.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = pal.text); Muted(e.source) }
+        Row(Modifier.padding(top = 12.dp)) {
+            Text("Sert à", Modifier.width(56.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+            Muted(e.use)
+        }
+        Row(Modifier.padding(top = 4.dp)) {
+            Text("Mesure", Modifier.width(56.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+            Muted(e.source)
+        }
     }
 }
 
@@ -208,7 +228,7 @@ private fun Sparkline(m: HealthMetric, hoverDate: String?, onHover: (String?) ->
         Canvas(
             Modifier.fillMaxWidth().height(44.dp)
                 .pointerInput(n) { detectTapGestures(onTap = { o -> onHover(m.series[((o.x / size.width) * (n - 1)).roundToInt().coerceIn(0, n - 1)].first) }) }
-                .pointerInput(n) { detectHorizontalDragGestures(onDragEnd = { onHover(null) }, onDragCancel = { onHover(null) }) { c, _ -> onHover(m.series[((c.position.x / size.width) * (n - 1)).roundToInt().coerceIn(0, n - 1)].first) } },
+                .pointerInput(n) { detectHorizontalDragGestures(onDragEnd = { onHover(null) }, onDragCancel = { onHover(null) }) { c, _ -> onHover(m.series[((c.position.x / size.width) * (n - 1)).roundToInt().coerceIn(0, n - 1)].first) } }
         ) {
             fun x(i: Int) = i.toFloat() / max(n - 1, 1) * size.width
             fun y(v: Double): Float {
@@ -221,12 +241,20 @@ private fun Sparkline(m: HealthMetric, hoverDate: String?, onHover: (String?) ->
             values.forEachIndexed { i, v ->
                 if (v == null) return@forEachIndexed
                 // A missing day is bridged rather than cutting the line
-                if (!started) { path.moveTo(x(i), y(v)); started = true } else path.lineTo(x(i), y(v))
+                if (!started) {
+                    path.moveTo(x(i), y(v))
+                    started = true
+                } else {
+                    path.lineTo(x(i), y(v))
+                }
             }
             drawPath(path, pal.accent, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             if (index >= 0) {
                 drawLine(pal.neutral, Offset(x(index), 0f), Offset(x(index), size.height), 1.dp.toPx())
-                values[index]?.let { v -> drawCircle(Color.White, 6.dp.toPx(), Offset(x(index), y(v))); drawCircle(pal.accent, 4.dp.toPx(), Offset(x(index), y(v))) }
+                values[index]?.let { v ->
+                    drawCircle(Color.White, 6.dp.toPx(), Offset(x(index), y(v)))
+                    drawCircle(pal.accent, 4.dp.toPx(), Offset(x(index), y(v)))
+                }
             }
         }
     }
@@ -286,7 +314,7 @@ private fun BarsChart(bars: List<BarItem>, colors: List<Color>, height: androidx
     Canvas(
         Modifier.fillMaxWidth().height(height)
             .pointerInput(n) { detectTapGestures { o -> selected = ((o.x / size.width) * n).toInt().coerceIn(0, n - 1) } }
-            .pointerInput(n) { detectHorizontalDragGestures { c, _ -> selected = ((c.position.x / size.width) * n).toInt().coerceIn(0, n - 1) } },
+            .pointerInput(n) { detectHorizontalDragGestures { c, _ -> selected = ((c.position.x / size.width) * n).toInt().coerceIn(0, n - 1) } }
     ) {
         val bottom = 20.dp.toPx()
         val step = size.width / n
@@ -330,10 +358,16 @@ private fun RawData(daily: List<DailyRow>, days: Int) {
                 val score = avg(b) { it.sleepScore }
                 BarItem(b.label, parts, 0.0, if (total > 0) "${Txt.hours(total)}${score?.let { " · score ${it.roundToInt()}" } ?: ""} (${parts.mapIndexed { i, v -> "${sleepNames[i]} ${Txt.hours(v)}" }.joinToString(", ")})" else "–")
             },
-            sleepColors, 180.dp,
+            sleepColors,
+            180.dp
         )
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            sleepNames.forEachIndexed { i, name -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(sleepColors[i])); Muted(name.replaceFirstChar { it.uppercase() }, Modifier.padding(start = 4.dp)) } }
+            sleepNames.forEachIndexed { i, name ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(sleepColors[i]))
+                    Muted(name.replaceFirstChar { it.uppercase() }, Modifier.padding(start = 4.dp))
+                }
+            }
         }
     }
     Card(title = "Body Battery$per") {
@@ -343,21 +377,35 @@ private fun RawData(daily: List<DailyRow>, days: Int) {
                 val low = avg(b) { it.bodyBatteryLow }
                 if (high == null || low == null) null else BarItem(b.label, listOf(max(high - low, 0.5)), low, "de ${low.roundToInt()} à ${high.roundToInt()}")
             },
-            listOf(pal.good), 150.dp,
+            listOf(pal.good),
+            150.dp
         )
     }
     Card(title = "VFC nocturne$per") {
         val values = buckets.map { avg(it) { r -> r.hrvNight } }
-        if (values.filterNotNull().size >= 2) LineChart(listOf(Series(values, pal.accent)), values.filterNotNull().min() - 2, values.filterNotNull().max() + 2, listOf(0 to buckets.first().label, buckets.size - 1 to buckets.last().label), height = 120.dp)
-        else Muted("Pas de données.", size = 14)
+        if (values.filterNotNull().size >= 2) {
+            LineChart(listOf(Series(values, pal.accent)), values.filterNotNull().min() - 2, values.filterNotNull().max() + 2, listOf(0 to buckets.first().label, buckets.size - 1 to buckets.last().label), height = 120.dp)
+        } else {
+            Muted("Pas de données.", size = 14)
+        }
     }
     Card(title = "FC au repos$per") {
         val values = buckets.map { avg(it) { r -> r.restingHr } }
-        if (values.filterNotNull().size >= 2) LineChart(listOf(Series(values, pal.bad)), values.filterNotNull().min() - 2, values.filterNotNull().max() + 2, listOf(0 to buckets.first().label, buckets.size - 1 to buckets.last().label), height = 120.dp)
-        else Muted("Pas de données.", size = 14)
+        if (values.filterNotNull().size >= 2) {
+            LineChart(listOf(Series(values, pal.bad)), values.filterNotNull().min() - 2, values.filterNotNull().max() + 2, listOf(0 to buckets.first().label, buckets.size - 1 to buckets.last().label), height = 120.dp)
+        } else {
+            Muted("Pas de données.", size = 14)
+        }
     }
     Card(title = "Pas$per") {
-        BarsChart(buckets.map { b -> val s = avg(b) { it.steps }; BarItem(b.label, listOf(s ?: 0.0), 0.0, s?.let { "${Insights.dec(it, 0)} pas" } ?: "–") }, listOf(pal.accent), 150.dp)
+        BarsChart(
+            buckets.map { b ->
+                val s = avg(b) { it.steps }
+                BarItem(b.label, listOf(s ?: 0.0), 0.0, s?.let { "${Insights.dec(it, 0)} pas" } ?: "–")
+            },
+            listOf(pal.accent),
+            150.dp
+        )
     }
 }
 

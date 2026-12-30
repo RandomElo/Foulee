@@ -5,14 +5,14 @@
 //! Les adresses internes viennent de l'observation d'une session réelle (docs/notes/nolio-points-d-acces.md) : elles ne sont pas
 //! documentées par Nolio et peuvent changer, d'où des erreurs lisibles plutôt que des données devinées.
 
+use crate::annulation::Annule;
 use crate::dates::{date_depuis_jours, jour_de};
 use crate::json::nombre_souple;
 use crate::navigateur::Session;
-use rusqlite::{params, Connection};
+use rusqlite::{Connection, params};
 use serde::Deserialize;
 use serde_json::Value;
 use std::path::Path;
-use crate::annulation::Annule;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -383,13 +383,19 @@ pub fn choisir_seance(conn: &Connection, date: &str, heure: Option<&str>) -> Res
         Some(a.trim().parse::<i64>().ok()? * 60 + b.get(..2).unwrap_or(b).trim().parse::<i64>().ok()?)
     };
     let mut r = conn.prepare("SELECT id, heure FROM nolio_evenements WHERE genre = 'reel' AND date = ?1 AND id LIKE 't-%'").map_err(|e| e.to_string())?;
-    let lignes: Vec<(String, Option<String>)> = r.query_map([date], |l| Ok((l.get(0)?, l.get(1)?))).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())?;
+    let lignes: Vec<(String, Option<String>)> =
+        r.query_map([date], |l| Ok((l.get(0)?, l.get(1)?))).map_err(|e| e.to_string())?.collect::<Result<_, _>>().map_err(|e| e.to_string())?;
     let voulue = heure.and_then(minutes);
     let numero = |id: &str| id.strip_prefix("t-").and_then(|n| n.parse::<i64>().ok());
     let choix = match (lignes.as_slice(), voulue) {
         ([], _) => None,
         ([seule], None) => numero(&seule.0),
-        (plusieurs, Some(v)) => plusieurs.iter().filter_map(|(id, h)| Some((numero(id)?, (minutes(h.as_deref()?)? - v).abs()))).filter(|(_, ecart)| *ecart <= 120).min_by_key(|(_, ecart)| *ecart).map(|(n, _)| n)
+        (plusieurs, Some(v)) => plusieurs
+            .iter()
+            .filter_map(|(id, h)| Some((numero(id)?, (minutes(h.as_deref()?)? - v).abs())))
+            .filter(|(_, ecart)| *ecart <= 120)
+            .min_by_key(|(_, ecart)| *ecart)
+            .map(|(n, _)| n)
             .or_else(|| if let [(id, None)] = plusieurs { numero(id) } else { None }),
         _ => None,
     };
@@ -488,11 +494,11 @@ pub fn synchroniser(
 mod tests {
     use super::*;
     use crate::dates::{aujourd_hui, decaler};
-    use std::sync::atomic::AtomicBool;
     use serde_json::json;
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::path::PathBuf;
+    use std::sync::atomic::AtomicBool;
 
     fn brut(v: Value) -> Brut {
         serde_json::from_value(v).unwrap()
@@ -682,7 +688,11 @@ mod tests {
                     let requete = String::from_utf8_lossy(&tampon[..n]).to_string();
                     let chemin = requete.split_whitespace().nth(1).unwrap_or("/").to_string();
                     let (statut, type_, corps) = reponse(&chemin, connecte);
-                    let en_tete = format!("HTTP/1.1 {statut}\r\nContent-Type: {type_}\r\nContent-Length: {}\r\nConnection: close\r\n{}\r\n", corps.len(), if statut.starts_with("302") { "Location: /login/\r\n" } else { "" });
+                    let en_tete = format!(
+                        "HTTP/1.1 {statut}\r\nContent-Type: {type_}\r\nContent-Length: {}\r\nConnection: close\r\n{}\r\n",
+                        corps.len(),
+                        if statut.starts_with("302") { "Location: /login/\r\n" } else { "" }
+                    );
                     let _ = flux.write_all(en_tete.as_bytes());
                     let _ = flux.write_all(corps.as_bytes());
                 });
@@ -720,7 +730,11 @@ mod tests {
                     } else {
                         reponse(&chemin, session)
                     };
-                    let en_tete = format!("HTTP/1.1 {statut}\r\nContent-Type: {type_}\r\nContent-Length: {}\r\nConnection: close\r\n{}\r\n", corps.len(), if statut.starts_with("302") { "Location: /login/\r\n" } else { "" });
+                    let en_tete = format!(
+                        "HTTP/1.1 {statut}\r\nContent-Type: {type_}\r\nContent-Length: {}\r\nConnection: close\r\n{}\r\n",
+                        corps.len(),
+                        if statut.starts_with("302") { "Location: /login/\r\n" } else { "" }
+                    );
                     let _ = flux.write_all(en_tete.as_bytes());
                     let _ = flux.write_all(corps.as_bytes());
                 });
@@ -765,7 +779,9 @@ mod tests {
                 { "id": "t-2", "start": "2026-11-03T00:00:00", "hour_start": "07:29", "title": "Footing", "sport": "Running", "duration": 3067, "distance": "9.78 ", "pace": "5:14", "rpe_value": 5, "feeling": 3 },
                 { "id": "t-3", "start": "2026-11-04T00:00:00", "title": "Footing", "sport": "Running", "duration": 1800, "distance": "5.0 ", "rpe_value": 0, "feeling": 0 }
             ])),
-            "/event/showcase/nolio.TrainingPlanned/1/" => json(json!({ "template": "<div><p>Fiche</p><div class=\"feedback-area\">\u{200b}Sensation de facilité, aisance respiratoire.<wb-step id=\"a\"><wb-key>4:55</wb-key></wb-step>\u{200b}</div></div>" })),
+            "/event/showcase/nolio.TrainingPlanned/1/" => json(
+                json!({ "template": "<div><p>Fiche</p><div class=\"feedback-area\">\u{200b}Sensation de facilité, aisance respiratoire.<wb-step id=\"a\"><wb-key>4:55</wb-key></wb-step>\u{200b}</div></div>" }),
+            ),
             "/event/showcase/nolio.TrainingPlanned/4/" => json(json!({ "template": "<div>pas de mot</div>" })),
             "/statistic/charts/event/4/wb/planned/" => json(json!({ "wb_data": [
                 { "node_type": "step", "it": "range", "value_inf": 0, "unit": "min/km", "y_value": 3.39, "name": "Footing" },
@@ -827,10 +843,17 @@ mod tests {
         assert!(bilan.erreurs.iter().any(|e| e.starts_with("cp-9")), "erreurs : {:?}", bilan.erreurs);
 
         let ligne = |id: &str| -> (String, Option<String>, Option<i64>, Option<i64>, bool, Option<String>) {
-            base.query_row("SELECT genre, commentaire, ressenti, rpe_percu, allure_plafond, structure FROM nolio_evenements WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get::<_, i64>(4)? != 0, r.get(5)?))).unwrap()
+            base.query_row("SELECT genre, commentaire, ressenti, rpe_percu, allure_plafond, structure FROM nolio_evenements WHERE id=?1", [id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get::<_, i64>(4)? != 0, r.get(5)?))
+            })
+            .unwrap()
         };
         let prevue = ligne("tp-1");
-        assert_eq!(prevue.1.as_deref(), Some("Sensation de facilité, aisance respiratoire."), "le schéma wb-step et les caractères invisibles doivent disparaître");
+        assert_eq!(
+            prevue.1.as_deref(),
+            Some("Sensation de facilité, aisance respiratoire."),
+            "le schéma wb-step et les caractères invisibles doivent disparaître"
+        );
         assert!(prevue.4, "la limite d'allure du footing doit être reconnue");
         assert!(!ligne("tp-4").4, "un fractionné (étape bornée) n'est pas un plafond");
         assert!(prevue.5.unwrap().contains("Footing"));
@@ -842,7 +865,18 @@ mod tests {
         assert_eq!(note.1.as_deref(), Some("Semaine de décharge"), "le script de la fiche ne doit pas finir dans le texte");
 
         // Relire donne les mêmes lignes, sans doublon.
-        let bilan2 = synchroniser(&exe, &dossier.join("profil"), &origine, "2026-11-01", "2026-11-10", "2026-11-10", &AtomicBool::new(false), |evs| enregistrer(&base, evs, "2026-11-14T11:00"), |_, _| {}).unwrap();
+        let bilan2 = synchroniser(
+            &exe,
+            &dossier.join("profil"),
+            &origine,
+            "2026-11-01",
+            "2026-11-10",
+            "2026-11-10",
+            &AtomicBool::new(false),
+            |evs| enregistrer(&base, evs, "2026-11-14T11:00"),
+            |_, _| {},
+        )
+        .unwrap();
         assert_eq!((bilan2.nouveaux, bilan2.modifies), (0, 0));
         let n: i64 = base.query_row("SELECT count(*) FROM nolio_evenements", [], |r| r.get(0)).unwrap();
         assert_eq!(n, 6);
@@ -881,7 +915,10 @@ mod tests {
                         let texte = String::from_utf8_lossy(&donnees).to_string();
                         if let Some(i) = texte.find("\r\n\r\n") {
                             let tete = texte[..i].to_string();
-                            let longueur = tete.lines().find_map(|l| l.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0))).unwrap_or(0);
+                            let longueur = tete
+                                .lines()
+                                .find_map(|l| l.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                                .unwrap_or(0);
                             if texte.len() >= i + 4 + longueur {
                                 break (tete, texte[i + 4..i + 4 + longueur].to_string());
                             }
@@ -905,7 +942,9 @@ mod tests {
                         }
                     } else if chemin == "/event/update/Training/7/" {
                         let rpe = e.lock().unwrap().0;
-                        let form = format!("<form method=\"post\"><input type=\"hidden\" name=\"csrfmiddlewaretoken\" value=\"tok\"><input name=\"t-name\" value=\"3x1km\"><input name=\"t-hour_start\" value=\"08:09:00\"><input name=\"t-date_start\" value=\"2026-11-13\"><input type=\"number\" name=\"t-rpe\" value=\"{rpe}\"><input type=\"radio\" name=\"t-sensation\" value=\"3\" checked><input type=\"radio\" name=\"t-sensation\" value=\"4\"><input name=\"slices-0-id\" value=\"252554267\"></form>");
+                        let form = format!(
+                            "<form method=\"post\"><input type=\"hidden\" name=\"csrfmiddlewaretoken\" value=\"tok\"><input name=\"t-name\" value=\"3x1km\"><input name=\"t-hour_start\" value=\"08:09:00\"><input name=\"t-date_start\" value=\"2026-11-13\"><input type=\"number\" name=\"t-rpe\" value=\"{rpe}\"><input type=\"radio\" name=\"t-sensation\" value=\"3\" checked><input type=\"radio\" name=\"t-sensation\" value=\"4\"><input name=\"slices-0-id\" value=\"252554267\"></form>"
+                        );
                         ("200 OK", "application/json", json!({ "template": form }).to_string())
                     } else {
                         ("404 Not Found", "text/plain", "inconnu".to_string())
@@ -971,7 +1010,17 @@ mod tests {
         let origine = faux_nolio(false);
         let dossier = dossier_test("deconnecte");
         let base = base_memoire();
-        let r = synchroniser(&exe, &dossier.join("profil"), &origine, "2026-11-01", "2026-11-10", "2026-11-10", &AtomicBool::new(false), |evs| enregistrer(&base, evs, "x"), |_, _| {});
+        let r = synchroniser(
+            &exe,
+            &dossier.join("profil"),
+            &origine,
+            "2026-11-01",
+            "2026-11-10",
+            "2026-11-10",
+            &AtomicBool::new(false),
+            |evs| enregistrer(&base, evs, "x"),
+            |_, _| {},
+        );
         let m = r.unwrap_err();
         assert!(m.contains("reconnecte"), "message inattendu : {m}");
         let n: i64 = base.query_row("SELECT count(*) FROM nolio_evenements", [], |r| r.get(0)).unwrap();
@@ -985,7 +1034,17 @@ mod tests {
         let origine = faux_nolio(true);
         let dossier = dossier_test("annule");
         let base = base_memoire();
-        let r = synchroniser(&exe, &dossier.join("profil"), &origine, "2026-11-01", "2026-12-10", "2026-11-10", &AtomicBool::new(true), |evs| enregistrer(&base, evs, "x"), |_, _| {});
+        let r = synchroniser(
+            &exe,
+            &dossier.join("profil"),
+            &origine,
+            "2026-11-01",
+            "2026-12-10",
+            "2026-11-10",
+            &AtomicBool::new(true),
+            |evs| enregistrer(&base, evs, "x"),
+            |_, _| {},
+        );
         assert!(r.unwrap_err().contains("annulée"));
         let n: i64 = base.query_row("SELECT count(*) FROM nolio_evenements", [], |r| r.get(0)).unwrap();
         assert_eq!(n, 0);

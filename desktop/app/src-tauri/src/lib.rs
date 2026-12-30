@@ -90,7 +90,9 @@ pub fn run() {
                 }
             });
             // En développement, le binaire est recompilé en permanence : pas de surveillance (FOULEE_SURVEILLER_MAJ=chemin pour l'essayer).
-            let a_surveiller = std::env::var_os("FOULEE_SURVEILLER_MAJ").map(std::path::PathBuf::from).or_else(|| if cfg!(debug_assertions) { None } else { maj::chemin_installe() });
+            let a_surveiller = std::env::var_os("FOULEE_SURVEILLER_MAJ")
+                .map(std::path::PathBuf::from)
+                .or_else(|| if cfg!(debug_assertions) { None } else { maj::chemin_installe() });
             if let Some(chemin) = a_surveiller {
                 let a = app.handle().clone();
                 maj::surveiller(chemin, std::time::Duration::from_secs(3), std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)), move || {

@@ -1,22 +1,5 @@
 package fr.foulee.app.ui
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlin.math.cos
-import kotlin.math.max
-import kotlin.math.min
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.runtime.produceState
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -33,16 +17,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,16 +37,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.time.DayOfWeek
-import java.time.LocalDate
-import java.time.LocalDateTime
-import kotlin.math.abs
-import kotlin.math.roundToInt
 import fr.foulee.app.data.ActivityRow
 import fr.foulee.app.domain.Analysis
 import fr.foulee.app.domain.Categories
 import fr.foulee.app.domain.Fmt
 import fr.foulee.app.domain.Insights
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalDateTime
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class ReviewItem(val activity: ActivityRow, val detected: String, val score: Double, val reasons: List<String>)
 
@@ -74,6 +63,7 @@ object Review {
     private val raceDistances = listOf(RaceDistance(5000.0, "5 km"), RaceDistance(10_000.0, "10 km"), RaceDistance(15_000.0, "15 km"), RaceDistance(21_097.0, "semi-marathon"), RaceDistance(42_195.0, "marathon"))
     private const val DISTANCE_TOLERANCE = 0.03
     private const val REVIEW_SCORE = 2.5
+
     // "Spé 5 km", "Spé cross / 5 km": the race a session prepares, not a race
     private val prepared = Regex("\\bsp[eé]\\s+(?:(?:cross|semi|marathon|\\d+ ?km)(?:\\s*/\\s*)?)+", RegexOption.IGNORE_CASE)
     private val defaultName = Regex("course à pied", RegexOption.IGNORE_CASE)
@@ -206,41 +196,50 @@ fun ReviewScreen(state: AppState, snap: Snapshot, onBack: () -> Unit, onOpen: (A
             return@Page
         }
         Card {
-            items.forEachIndexed { i, item -> key(item.activity.id) {
-                val a = item.activity
-                if (i > 0) Box(Modifier.fillMaxWidth().padding(vertical = 14.dp).height(1.dp).background(pal.border))
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RouteThumb(tracks[a.id], Modifier.size(104.dp))
-                        Column(Modifier.padding(start = 14.dp).clickable { onOpen(a) }) {
-                            Text(a.name, fontWeight = FontWeight.Medium, color = pal.text, maxLines = 1)
-                            Muted(Fmt.date(a.startLocal) + " " + a.startLocal.take(4) + " · " + a.startLocal.drop(11).take(5), Modifier.padding(top = 2.dp), size = 13)
-                            Text(Fmt.km(a.distance), Modifier.padding(top = 6.dp), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
-                            Text(Fmt.pace(a.averageSpeed), color = pal.muted, fontSize = 15.sp)
+            items.forEachIndexed { i, item ->
+                key(item.activity.id) {
+                    val a = item.activity
+                    if (i > 0) Box(Modifier.fillMaxWidth().padding(vertical = 14.dp).height(1.dp).background(pal.border))
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RouteThumb(tracks[a.id], Modifier.size(104.dp))
+                            Column(Modifier.padding(start = 14.dp).clickable { onOpen(a) }) {
+                                Text(a.name, fontWeight = FontWeight.Medium, color = pal.text, maxLines = 1)
+                                Muted(Fmt.date(a.startLocal) + " " + a.startLocal.take(4) + " · " + a.startLocal.drop(11).take(5), Modifier.padding(top = 2.dp), size = 13)
+                                Text(Fmt.km(a.distance), Modifier.padding(top = 6.dp), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+                                Text(Fmt.pace(a.averageSpeed), color = pal.muted, fontSize = 15.sp)
+                            }
                         }
-                    }
-                    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item.reasons.forEach { r ->
-                            Row(Modifier.clip(RoundedCornerShape(50)).background(pal.track).padding(horizontal = 10.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Check, null, Modifier.size(13.dp), tint = pal.accent)
-                                Text(r, Modifier.padding(start = 4.dp), fontSize = 12.sp, color = pal.text)
+                        FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            item.reasons.forEach { r ->
+                                Row(Modifier.clip(RoundedCornerShape(50)).background(pal.track).padding(horizontal = 10.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Filled.Check, null, Modifier.size(13.dp), tint = pal.accent)
+                                    Text(r, Modifier.padding(start = 4.dp), fontSize = 12.sp, color = pal.text)
+                                }
+                            }
+                        }
+                        Muted("Classer comme", Modifier.padding(top = 12.dp, bottom = 6.dp), size = 13)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            // Every kind a run can be: a choice is final, the run leaves the list. The detected kind says "(détecté)"
+                            listOf("competition", "interval", "long", "easy").forEach { c ->
+                                val label = Categories.label(c) + if (c == item.detected) " (détecté)" else ""
+                                val pick: () -> Unit = {
+                                    done = done + a.id
+                                    state.setCategory(a.id, c)
+                                }
+                                if (c == "competition") {
+                                    Button(pick) {
+                                        Icon(Icons.Filled.EmojiEvents, null, Modifier.size(16.dp))
+                                        Text(label, Modifier.padding(start = 6.dp))
+                                    }
+                                } else {
+                                    OutlinedButton(pick) { Text(label) }
+                                }
                             }
                         }
                     }
-                    Muted("Classer comme", Modifier.padding(top = 12.dp, bottom = 6.dp), size = 13)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        // Every kind a run can be: a choice is final, the run leaves the list. The detected kind says "(détecté)"
-                        listOf("competition", "interval", "long", "easy").forEach { c ->
-                            val label = Categories.label(c) + if (c == item.detected) " (détecté)" else ""
-                            val pick: () -> Unit = { done = done + a.id; state.setCategory(a.id, c) }
-                            if (c == "competition") Button(pick) {
-                                Icon(Icons.Filled.EmojiEvents, null, Modifier.size(16.dp))
-                                Text(label, Modifier.padding(start = 6.dp))
-                            } else OutlinedButton(pick) { Text(label) }
-                        }
-                    }
                 }
-            } }
+            }
         }
         Muted("Cartes : © contributeurs OpenStreetMap", size = 11)
     }

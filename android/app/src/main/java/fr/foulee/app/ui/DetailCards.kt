@@ -3,26 +3,26 @@ package fr.foulee.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,8 +34,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.abs
-import kotlin.math.roundToInt
 import fr.foulee.app.data.ActivityDetail
 import fr.foulee.app.data.ActivityRow
 import fr.foulee.app.domain.Fmt
@@ -43,9 +41,10 @@ import fr.foulee.app.domain.IntervalAnalysis
 import fr.foulee.app.domain.LapInfo
 import fr.foulee.app.domain.LapRole
 import fr.foulee.app.domain.Split
-import fr.foulee.app.domain.Splits
 import fr.foulee.app.sync.StravaActivity
 import fr.foulee.app.sync.StravaSync
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Moving average over [window] points, ignoring gaps. */
 private fun smooth(values: List<Double?>, window: Int): List<Double?> = values.indices.map { i ->
@@ -68,7 +67,9 @@ internal fun Curves(detail: ActivityDetail, a: ActivityRow, showAltitude: Boolea
         // Standing still or walking (recoveries) counts as the slowest pace instead of leaving a hole in the curve
         val pace = smooth(samples.map { it.speed?.coerceAtLeast(0.5) }, 5).map { s -> s?.let { 1000 / it }?.coerceAtMost(600.0) }
         fun pointText(i: Int): String = listOfNotNull(
-            samples[i].d?.let { "${Fmt.num(it / 1000, 2)} km" }, pace.getOrNull(i)?.let { "${Fmt.clock(it)} /km" }, samples[i].hr?.takeIf { it > 30 }?.let { "${it.roundToInt()} bpm" },
+            samples[i].d?.let { "${Fmt.num(it / 1000, 2)} km" },
+            pace.getOrNull(i)?.let { "${Fmt.clock(it)} /km" },
+            samples[i].hr?.takeIf { it > 30 }?.let { "${it.roundToInt()} bpm" }
         ).joinToString(" · ")
         val valid = pace.filterNotNull().filter { it >= 120 }.sorted()
         if (valid.size >= 10) {
@@ -105,9 +106,11 @@ private fun TableRow(cells: List<String>, header: Boolean = false, muted: Boolea
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         cells.forEachIndexed { i, text ->
             Text(
-                text, Modifier.weight(weights?.getOrNull(i) ?: if (i == 0) 0.7f else 1f), fontSize = 13.sp,
+                text,
+                Modifier.weight(weights?.getOrNull(i) ?: if (i == 0) 0.7f else 1f),
+                fontSize = 13.sp,
                 fontWeight = if (header || i == emphasize) FontWeight.Medium else FontWeight.Normal,
-                color = colors[i] ?: if (header || muted) pal.muted else pal.text,
+                color = colors[i] ?: if (header || muted) pal.muted else pal.text
             )
         }
     }
@@ -124,8 +127,10 @@ internal fun StravaCard(s: StravaActivity) {
     Card(title = "Strava") {
         if (s.name.isNotBlank()) Text(s.name, fontWeight = FontWeight.SemiBold, color = pal.text, fontSize = 15.sp, lineHeight = 21.sp)
         if (s.description.isNotBlank()) Text(s.description, Modifier.padding(top = 6.dp), color = pal.muted, fontSize = 14.sp, lineHeight = 20.sp)
-        if (s.labels.isNotEmpty()) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            s.labels.forEach { l -> Text(StravaSync.labelFr(l), Modifier.clip(RoundedCornerShape(50)).background(pal.accent.copy(alpha = 0.15f)).padding(horizontal = 10.dp, vertical = 4.dp), color = pal.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+        if (s.labels.isNotEmpty()) {
+            FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                s.labels.forEach { l -> Text(StravaSync.labelFr(l), Modifier.clip(RoundedCornerShape(50)).background(pal.accent.copy(alpha = 0.15f)).padding(horizontal = 10.dp, vertical = 4.dp), color = pal.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+            }
         }
     }
 }
@@ -139,11 +144,19 @@ internal fun IntervalCard(analysis: IntervalAnalysis, notes: List<String> = empt
             if (gi > 0) Box(Modifier.padding(vertical = 14.dp)) { Divider() }
             Text(
                 "${g.reps.size} × ${g.label}" + (g.recovery?.let { " (r : ${it.label})" } ?: ""),
-                fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = pal.text,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = pal.text
             )
             Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                Column(Modifier.weight(1f)) { Muted("Allure moyenne"); Text(Fmt.pace(g.avgSpeed), fontWeight = FontWeight.SemiBold, color = pal.text) }
-                Column(Modifier.weight(1f)) { Muted("FC moyenne"); Text(g.avgHr?.let { "$it bpm" } ?: "–", fontWeight = FontWeight.SemiBold, color = pal.text) }
+                Column(Modifier.weight(1f)) {
+                    Muted("Allure moyenne")
+                    Text(Fmt.pace(g.avgSpeed), fontWeight = FontWeight.SemiBold, color = pal.text)
+                }
+                Column(Modifier.weight(1f)) {
+                    Muted("FC moyenne")
+                    Text(g.avgHr?.let { "$it bpm" } ?: "–", fontWeight = FontWeight.SemiBold, color = pal.text)
+                }
             }
             Column(Modifier.padding(top = 12.dp)) {
                 TableRow(listOf("Rép.", if (g.timeBased) "Distance" else "Temps", "Allure", "Écart", "FC moy."), header = true)
@@ -154,10 +167,14 @@ internal fun IntervalCard(analysis: IntervalAnalysis, notes: List<String> = empt
                     val delta = (1000 / speed - 1000 / g.avgSpeed).roundToInt()
                     TableRow(
                         listOf(
-                            "${r.rep}", if (g.timeBased) Fmt.km(r.lap.distance) else Fmt.clock(r.lap.duration), Fmt.pace(speed),
-                            if (delta == 0) "=" else "${if (delta > 0) "+" else "−"}${abs(delta)} s/km", r.lap.averageHr?.roundToInt()?.toString() ?: "–",
+                            "${r.rep}",
+                            if (g.timeBased) Fmt.km(r.lap.distance) else Fmt.clock(r.lap.duration),
+                            Fmt.pace(speed),
+                            if (delta == 0) "=" else "${if (delta > 0) "+" else "−"}${abs(delta)} s/km",
+                            r.lap.averageHr?.roundToInt()?.toString() ?: "–"
                         ),
-                        emphasize = 2, colors = mapOf(3 to if (delta < 0) pal.good else if (delta > 0) pal.warn else pal.muted),
+                        emphasize = 2,
+                        colors = mapOf(3 to if (delta < 0) pal.good else if (delta > 0) pal.warn else pal.muted)
                     )
                 }
             }
@@ -182,7 +199,7 @@ private fun EffectLadder(level: Int) {
             val lit = i == level
             Box(
                 Modifier.weight(1f).height(if (lit) 18.dp else 10.dp).clip(RoundedCornerShape(50))
-                    .background(if (i <= level) pal.accent.copy(alpha = if (lit) 1f else 0.55f) else pal.muted.copy(alpha = 0.25f)),
+                    .background(if (i <= level) pal.accent.copy(alpha = if (lit) 1f else 0.55f) else pal.muted.copy(alpha = 0.25f))
             )
         }
     }
@@ -211,35 +228,57 @@ internal fun TrainingEffectCard(a: ActivityRow) {
     val label = a.teLabel?.let { teLabel(it) }
     Card(
         title = "Effet de l'entraînement",
-        action = { Icon(Icons.Outlined.Info, "Détail", Modifier.size(22.dp).clip(CircleShape).clickable { open = true }, tint = pal.muted) },
+        action = { Icon(Icons.Outlined.Info, "Détail", Modifier.size(22.dp).clip(CircleShape).clickable { open = true }, tint = pal.muted) }
     ) {
         Column(Modifier.clickable { open = true }) {
             Text(label ?: "Voir le détail", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (label != null) pal.text else pal.accent)
             a.teLabel?.let { effectLevel(it).takeIf { l -> l >= 0 } }?.let { Box(Modifier.padding(top = 10.dp)) { EffectLadder(it) } }
         }
     }
-    if (open) AlertDialog(
-        onDismissRequest = { open = false },
-        containerColor = pal.card, titleContentColor = pal.text, textContentColor = pal.text,
-        confirmButton = { TextButton({ open = false }) { Text("Fermer") } },
-        title = { Text(label ?: "Effet de l'entraînement", fontWeight = FontWeight.SemiBold) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                a.teLabel?.let { key ->
-                    Text(teExplanation(key), color = pal.text, fontSize = 14.sp, lineHeight = 20.sp)
-                    val works = teWorks(key)
-                    if (works.isNotEmpty()) Column {
-                        Muted("Ce que ça fait travailler", Modifier.padding(bottom = 6.dp), size = 14)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            works.forEach { w -> Text(w, Modifier.clip(RoundedCornerShape(50)).background(pal.accent.copy(alpha = 0.15f)).padding(horizontal = 10.dp, vertical = 4.dp), color = pal.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            containerColor = pal.card,
+            titleContentColor = pal.text,
+            textContentColor = pal.text,
+            confirmButton = { TextButton({ open = false }) { Text("Fermer") } },
+            title = { Text(label ?: "Effet de l'entraînement", fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    a.teLabel?.let { key ->
+                        Text(teExplanation(key), color = pal.text, fontSize = 14.sp, lineHeight = 20.sp)
+                        val works = teWorks(key)
+                        if (works.isNotEmpty()) {
+                            Column {
+                                Muted("Ce que ça fait travailler", Modifier.padding(bottom = 6.dp), size = 14)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    works.forEach { w -> Text(w, Modifier.clip(RoundedCornerShape(50)).background(pal.accent.copy(alpha = 0.15f)).padding(horizontal = 10.dp, vertical = 4.dp), color = pal.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+                                }
+                            }
+                        }
+                    }
+                    a.aerobicTe?.let {
+                        Column {
+                            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Muted("Aérobie", size = 14)
+                                Text(Fmt.num(it), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = pal.text)
+                            }
+                            Segments(it, pal.accent)
+                        }
+                    }
+                    a.anaerobicTe?.let {
+                        Column {
+                            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Muted("Anaérobie", size = 14)
+                                Text(Fmt.num(it), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = pal.text)
+                            }
+                            Segments(it, pal.violet)
                         }
                     }
                 }
-                a.aerobicTe?.let { Column { Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) { Muted("Aérobie", size = 14); Text(Fmt.num(it), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = pal.text) }; Segments(it, pal.accent) } }
-                a.anaerobicTe?.let { Column { Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) { Muted("Anaérobie", size = 14); Text(Fmt.num(it), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = pal.text) }; Segments(it, pal.violet) } }
             }
-        },
-    )
+        )
+    }
 }
 
 /** What the effect trains, in a few words each. */
@@ -291,10 +330,13 @@ internal fun SplitsCard(splits: List<Split>, running: Boolean) {
             val speed = if (s.duration > 0) s.distance / s.duration else null
             TableRow(
                 listOf(
-                    if (s.distance < 999) Fmt.num(s.km - 1 + s.distance / 1000, 2) else s.km.toString(), Fmt.clock(s.duration), if (running) Fmt.pace(speed) else Fmt.speed(speed),
-                    s.averageHr?.toString() ?: "–", "${s.elevationGain.roundToInt()} m",
+                    if (s.distance < 999) Fmt.num(s.km - 1 + s.distance / 1000, 2) else s.km.toString(),
+                    Fmt.clock(s.duration),
+                    if (running) Fmt.pace(speed) else Fmt.speed(speed),
+                    s.averageHr?.toString() ?: "–",
+                    "${s.elevationGain.roundToInt()} m"
                 ),
-                emphasize = 2,
+                emphasize = 2
             )
         }
     }
@@ -340,7 +382,8 @@ internal fun LapsCard(laps: List<LapInfo>, analysis: IntervalAnalysis?, running:
                 Muted(
                     "${efforts.size} effort${if (efforts.size > 1) "s" else ""} : allure moyenne ${if (running) Fmt.pace(speed) else Fmt.speed(speed)}" +
                         (if (hrs.isNotEmpty()) ", FC ${hrs.average().roundToInt()} bpm" else ""),
-                    Modifier.padding(bottom = 6.dp), size = 13,
+                    Modifier.padding(bottom = 6.dp),
+                    size = 13
                 )
             }
         }
@@ -351,16 +394,29 @@ internal fun LapsCard(laps: List<LapInfo>, analysis: IntervalAnalysis?, running:
             val info = laps[i]
             val l = info.lap
             val role = if (analysis != null) {
-                if (info.role == LapRole.WORK && info.group != null) "${analysis.groups[info.group!!].label} n°${info.rep}"
-                else if (info.role == LapRole.RECOVERY && info.kind != null) "Récup ${analysis.recoveryKinds[info.kind!!].label}"
-                else info.role.label
-            } else null
+                if (info.role == LapRole.WORK && info.group != null) {
+                    "${analysis.groups[info.group!!].label} n°${info.rep}"
+                } else if (info.role == LapRole.RECOVERY && info.kind != null) {
+                    "Récup ${analysis.recoveryKinds[info.kind!!].label}"
+                } else {
+                    info.role.label
+                }
+            } else {
+                null
+            }
             TableRow(
                 listOfNotNull(
-                    "${i + 1}", role, Fmt.km(l.distance), Fmt.clock(l.duration), if (running) Fmt.pace(l.averageSpeed) else Fmt.speed(l.averageSpeed), l.averageHr?.roundToInt()?.toString() ?: "–",
+                    "${i + 1}",
+                    role,
+                    Fmt.km(l.distance),
+                    Fmt.clock(l.duration),
+                    if (running) Fmt.pace(l.averageSpeed) else Fmt.speed(l.averageSpeed),
+                    l.averageHr?.roundToInt()?.toString() ?: "–"
                 ),
-                muted = analysis != null && info.role != LapRole.WORK, emphasize = if (analysis != null) 4 else 3,
-                colors = if (analysis != null && info.role == LapRole.WORK) mapOf(1 to pal.accent) else emptyMap(), weights = weights,
+                muted = analysis != null && info.role != LapRole.WORK,
+                emphasize = if (analysis != null) 4 else 3,
+                colors = if (analysis != null && info.role == LapRole.WORK) mapOf(1 to pal.accent) else emptyMap(),
+                weights = weights
             )
         }
     }

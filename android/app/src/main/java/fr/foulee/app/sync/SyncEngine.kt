@@ -5,12 +5,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import java.util.concurrent.atomic.AtomicBoolean
 import fr.foulee.app.data.Db
 import fr.foulee.app.data.RunRecord
 import fr.foulee.app.data.Settings
 import fr.foulee.app.domain.Categories
 import fr.foulee.app.domain.StravaTexts
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * One line of a running sync: pending, running, success, error or skipped.
@@ -22,15 +22,22 @@ class Step(val key: String, val label: String, val planned: Int, val rate: Doubl
         get() = state
         set(v) {
             if (v == "running") startedAt = System.currentTimeMillis()
-            if (v != "running" && state == "running") { finishedAt = System.currentTimeMillis(); live = null }
+            if (v != "running" && state == "running") {
+                finishedAt = System.currentTimeMillis()
+                live = null
+            }
             state = v
         }
+
     /** What a running step is doing right now ("Attente de la réponse du serveur (délai max 30 s)") and since when, shown under its line. */
     var live by mutableStateOf<String?>(null)
         private set
     var liveSince by mutableStateOf(0L)
         private set
-    fun showLive(text: String?) { live = text; liveSince = System.currentTimeMillis() }
+    fun showLive(text: String?) {
+        live = text
+        liveSince = System.currentTimeMillis()
+    }
     var startedAt = 0L
         private set
     var finishedAt = 0L
@@ -38,6 +45,7 @@ class Step(val key: String, val label: String, val planned: Int, val rate: Doubl
     var count by mutableIntStateOf(0)
     var total by mutableIntStateOf(0)
     var error by mutableStateOf<String?>(null)
+
     /** What the step did, in a few words, shown under its line when it went well. */
     var note by mutableStateOf<String?>(null)
 
@@ -86,7 +94,7 @@ class RunState(val mode: String, val trigger: String, val startedAt: Long, plan:
         step("fitness", "Forme (VO2 max, statut)", plan, settings),
         step("strava", "Strava (import des sorties)", plan, settings),
         step("detect", "Détection des séances", plan, settings),
-        step("texts", "Envoi des textes à Strava", plan, settings),
+        step("texts", "Envoi des textes à Strava", plan, settings)
     )
 
     // A "today" sync and a "full" one do not cost the same per item (few big calls against many small ones): each keeps its own pace
@@ -142,7 +150,7 @@ object SyncEngine {
         val plan = mapOf(
             "activities" to if (full) (settings.garminTotal.takeIf { it > 0 } ?: 800).coerceAtMost(800) else 20,
             "details" to (if (db.activityCount() == 0) (if (full) 160 else 10) else Sync.detailsPlan(db, if (full) 40 else 10, if (full) 120 else 0)),
-            "wellness" to Sync.wantedDays(db, if (trigger == "auto") 0 else 3, if (full) 120 else 15).size,
+            "wellness" to Sync.wantedDays(db, if (trigger == "auto") 0 else 3, if (full) 120 else 15).size
         )
         val state = RunState(mode, trigger, System.currentTimeMillis(), plan, settings)
         current = state
@@ -174,7 +182,10 @@ object SyncEngine {
                 try {
                     val full = mode == "full"
                     val total = if (full) Sync.garminTotal(auth).also { settings.garminTotal = it } else 0
-                    Sync.activities(auth, db, full, total) { done, all -> activitiesStep.count = done; activitiesStep.total = all }
+                    Sync.activities(auth, db, full, total) { done, all ->
+                        activitiesStep.count = done
+                        activitiesStep.total = all
+                    }
                     newActivities = db.activityCount() - before
                     activitiesStep.status = "success"
                 } catch (e: Exception) {
@@ -191,7 +202,10 @@ object SyncEngine {
                     // The curves and GPS tracks of the most recent activities, so they open without waiting
                     detailsStep.status = "running"
                     try {
-                        Sync.details(auth, db, if (mode == "full") 40 else 10, if (mode == "full") 120 else 0) { done, all -> detailsStep.count = done; detailsStep.total = all }
+                        Sync.details(auth, db, if (mode == "full") 40 else 10, if (mode == "full") 120 else 0) { done, all ->
+                            detailsStep.count = done
+                            detailsStep.total = all
+                        }
                         detailsStep.status = "success"
                     } catch (e: Exception) {
                         detailsStep.status = "error"
@@ -211,7 +225,10 @@ object SyncEngine {
                         val wanted = Sync.wantedDays(db, recent, if (mode == "full") 120 else 15)
                         wellnessStep.total = wanted.size
                         val name = settings.displayName ?: throw AuthException("Profil Garmin introuvable.")
-                        days = Sync.daily(auth, db, name, wanted) { done, all -> wellnessStep.count = done; wellnessStep.total = all }
+                        days = Sync.daily(auth, db, name, wanted) { done, all ->
+                            wellnessStep.count = done
+                            wellnessStep.total = all
+                        }
                         wellnessStep.status = "success"
                     } catch (e: Exception) {
                         wellnessStep.status = "error"

@@ -1,5 +1,8 @@
 package fr.foulee.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,12 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.background
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
-import androidx.compose.ui.draw.rotate
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,22 +26,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.time.LocalDate
 import fr.foulee.app.data.ActivityRow
 import fr.foulee.app.domain.Analysis
 import fr.foulee.app.domain.Fmt
@@ -53,6 +50,9 @@ import fr.foulee.app.domain.Readiness
 import fr.foulee.app.domain.RecoveryWeek
 import fr.foulee.app.domain.RecoveryWeeks
 import fr.foulee.app.domain.WeekReviews
+import java.time.LocalDate
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** True when a page is shown inside another scrolling page (Health and Load share the Forme tab): it then draws no scroll of its own. */
 val LocalEmbedded = androidx.compose.runtime.staticCompositionLocalOf { false }
@@ -76,8 +76,8 @@ fun Page(content: @Composable () -> Unit) {
     RestoreScroll(scroll)
     androidx.compose.runtime.CompositionLocalProvider(LocalPageScroll provides page) {
         Column(
-            Modifier.fillMaxSize().androidx_track(page).verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.fillMaxSize().trackPosition(page).verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) { content() }
     }
 }
@@ -100,7 +100,10 @@ private fun RestoreScroll(scroll: androidx.compose.foundation.ScrollState) {
     }
 }
 
-private fun Modifier.androidx_track(page: PageScroll) = this.onGloballyPositioned { page.top = it.positionInRoot().y; page.height = it.size.height.toFloat() }
+private fun Modifier.trackPosition(page: PageScroll) = this.onGloballyPositioned {
+    page.top = it.positionInRoot().y
+    page.height = it.size.height.toFloat()
+}
 
 /* ---------- Accueil ---------- */
 
@@ -119,23 +122,34 @@ fun HomeScreen(state: AppState, snap: Snapshot, onSeeAll: () -> Unit, onOpen: (A
         headline(analysis)?.let { Headline(it) }
 
         Tile(
-            Icons.Filled.Route, "Cette semaine", Fmt.num(snap.weekKm), "km",
+            Icons.Filled.Route,
+            "Cette semaine",
+            Fmt.num(snap.weekKm),
+            "km",
             "${snap.weekRuns} sortie${if (snap.weekRuns > 1) "s" else ""} depuis lundi · semaine dernière : ${Fmt.num(snap.lastWeekKm)} km",
-            tint = pal.accent,
+            tint = pal.accent
         )
         Tile(
-            Icons.Filled.MonitorWeight, "Charge globale", analysis.globalToday?.let { Fmt.num(it) } ?: "–", "/ 20",
+            Icons.Filled.MonitorWeight,
+            "Charge globale",
+            analysis.globalToday?.let { Fmt.num(it) } ?: "–",
+            "/ 20",
             "Charge 7 jours ${trend(snap.compare.delta)} vs ${Fmt.num(snap.compare.avgPoints)} les 3 semaines d'avant · voir pourquoi",
-            open = panel == "load", onClick = { panel = if (panel == "load") "" else "load" },
-            tint = pal.violet,
+            open = panel == "load",
+            onClick = { panel = if (panel == "load") "" else "load" },
+            tint = pal.violet
         )
         if (panel == "load") LoadPanel(snap.compare, onOpen)
         val tone = readiness?.let { if (it.score >= 66) pal.good else if (it.score >= 52) pal.neutral else if (it.score >= 38) pal.warn else pal.bad } ?: pal.good
         Tile(
-            Icons.Filled.MonitorHeart, "Forme du jour", readiness?.score?.toString() ?: "–", readiness?.let { "/ 100" },
+            Icons.Filled.MonitorHeart,
+            "Forme du jour",
+            readiness?.score?.toString() ?: "–",
+            readiness?.let { "/ 100" },
             readiness?.let { "${it.label} · sommeil, VFC, FC au repos" } ?: "Pas de nuit synchronisée ce matin : synchronise ta montre",
-            open = if (readiness != null) panel == "readiness" else null, onClick = if (readiness != null) ({ panel = if (panel == "readiness") "" else "readiness" }) else null,
-            tint = tone,
+            open = if (readiness != null) panel == "readiness" else null,
+            onClick = if (readiness != null) ({ panel = if (panel == "readiness") "" else "readiness" }) else null,
+            tint = tone
         )
         if (panel == "readiness" && readiness != null) ReadinessPanel(readiness)
 
@@ -244,16 +258,22 @@ private fun ReadinessPanel(readiness: Readiness) {
 private fun RecoveryWeekCard(recovery: RecoveryWeek) {
     val pal = LocalPal.current
     var open by rememberSaveable { mutableStateOf(false) }
-    val color = when (recovery.state) { "normal" -> pal.good; "watch" -> pal.warn; "degraded" -> pal.bad; else -> pal.muted }
+    val color = when (recovery.state) {
+        "normal" -> pal.good
+        "watch" -> pal.warn
+        "degraded" -> pal.bad
+        else -> pal.muted
+    }
     Card(
-        title = "Récup · 7 nuits", onClick = { open = !open },
+        title = "Récup · 7 nuits",
+        onClick = { open = !open },
         action = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(color))
                 Text(recovery.stateLabel, Modifier.padding(start = 6.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.text, maxLines = 1)
                 Icon(Icons.Filled.ExpandMore, if (open) "Replier les nuits" else "Voir les nuits", Modifier.size(18.dp).rotate(if (open) 180f else 0f), tint = pal.muted)
             }
-        },
+        }
     ) {
         Muted(recovery.period, Modifier.padding(bottom = 6.dp))
         recovery.lines.forEach { l ->
@@ -263,8 +283,10 @@ private fun RecoveryWeekCard(recovery: RecoveryWeek) {
                 Text("habituel ${l.usual}", Modifier.weight(1.35f), fontSize = 12.sp, color = pal.muted, maxLines = 1)
             }
         }
-        if (recovery.low.isNotEmpty()) Column(Modifier.padding(top = 6.dp)) {
-            recovery.low.forEach { Text("Nuit basse : $it", fontSize = 13.sp, color = pal.text, maxLines = 1) }
+        if (recovery.low.isNotEmpty()) {
+            Column(Modifier.padding(top = 6.dp)) {
+                recovery.low.forEach { Text("Nuit basse : $it", fontSize = 13.sp, color = pal.text, maxLines = 1) }
+            }
         }
         if (open) {
             Box(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(pal.border))

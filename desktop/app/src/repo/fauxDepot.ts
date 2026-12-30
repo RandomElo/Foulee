@@ -9,7 +9,7 @@ const bloc = base.slice(base.indexOf("const MIGRATIONS"), base.indexOf("];", bas
 export const MIGRATIONS = [...bloc.matchAll(/"((?:[^"\\]|\\.)*)"\s*,/g)].map((m) => m[1] as string);
 
 const depot = source("depot.rs");
-const SQL = Object.fromEntries([...depot.matchAll(/pub const (\w+): &str = "((?:[^"\\]|\\.)*)";/g)].map((m) => [m[1], m[2]])) as Record<string, string>;
+const SQL = Object.fromEntries([...depot.matchAll(/pub const (\w+): &str =\s*"((?:[^"\\]|\\.)*)";/g)].map((m) => [m[1], m[2]])) as Record<string, string>;
 const TABLES = [...(depot.match(/TABLES_A_VIDER: &\[&str\] = &\[(.*?)\];/s)?.[1] ?? "").matchAll(/"(\w+)"/g)].map((m) => m[1] as string);
 
 export function baseNeuve(): DatabaseSync {

@@ -1,11 +1,12 @@
-use super::{dossier_app, verrou, Base, Progression};
+use super::{Base, Progression, dossier_app, verrou};
 use crate::dates::{aujourd_hui, decaler};
+use crate::verrous::{NAV_ANNULER, OccupeNavigateur};
 use crate::{navigateur, nolio};
-use crate::verrous::{OccupeNavigateur, NAV_ANNULER};
 use tauri::{AppHandle, Emitter, Manager};
 
 pub(super) fn navigateur_choisi(app: &AppHandle) -> Result<std::path::PathBuf, String> {
-    let nav = navigateur::choisir(&dossier_app(app)?).ok_or("aucun navigateur disponible : installe Chrome, Edge ou Chromium, ou télécharge Chrome for Testing")?;
+    let nav =
+        navigateur::choisir(&dossier_app(app)?).ok_or("aucun navigateur disponible : installe Chrome, Edge ou Chromium, ou télécharge Chrome for Testing")?;
     Ok(std::path::PathBuf::from(nav.chemin))
 }
 

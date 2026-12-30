@@ -1,18 +1,18 @@
 package fr.foulee.app
 
+import fr.foulee.app.data.DailyRow
+import fr.foulee.app.data.Db
+import fr.foulee.app.sync.AuthException
+import fr.foulee.app.sync.GarminAuth
+import fr.foulee.app.sync.Sync
+import java.io.IOException
+import java.time.LocalDate
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.IOException
-import java.time.LocalDate
-import fr.foulee.app.data.DailyRow
-import fr.foulee.app.data.Db
-import fr.foulee.app.sync.AuthException
-import fr.foulee.app.sync.GarminAuth
-import fr.foulee.app.sync.Sync
 
 /** Sync et GarminAuth contre le faux web : aucun appel réseau, données inventées. */
 @RunWith(RobolectricTestRunner::class)
@@ -24,7 +24,8 @@ class SyncTest {
     @Before fun preparer() {
         connecter(contexte)
         FauxWeb.installer(::fauxGarmin)
-        db = Db(contexte); db.clear()
+        db = Db(contexte)
+        db.clear()
         auth = GarminAuth(contexte)
     }
 
@@ -37,7 +38,9 @@ class SyncTest {
         }
         val tempo = parId.getValue(9001)
         assertEquals(listOf(60.0, 1200.0, 900.0, 240.0, 0.0), tempo.hrZones)
-        assertEquals(8.5, tempo.minTemperature!!, 0.0); assertEquals("TEMPO", tempo.teLabel); assertEquals(137.0, tempo.strideLength!!, 0.0)
+        assertEquals(8.5, tempo.minTemperature!!, 0.0)
+        assertEquals("TEMPO", tempo.teLabel)
+        assertEquals(137.0, tempo.strideLength!!, 0.0)
         assertNull(parId.getValue(9002).hrZones)
         assertEquals("Bearer faux-acces", FauxWeb.recues.first().entetes["Authorization"])
     }
@@ -64,7 +67,8 @@ class SyncTest {
         val attendus = f.getJSONArray("expectedLaps").objets()
         egal(tab(d.laps.map { obj("distance" to it.distance, "duration" to it.duration, "intensity" to it.intensityType, "step" to it.stepIndex) }), f.getJSONArray("expectedLaps"), "tours")
         assertEquals(2, attendus.size)
-        assertEquals(2, d.samples.size); assertNull(d.samples[0].speed)
+        assertEquals(2, d.samples.size)
+        assertNull(d.samples[0].speed)
         assertEquals(listOf(48.1 to 2.1), d.track)
         assertNotNull(db.activities().first { it.id == 9001L }.trimp)
     }
@@ -77,7 +81,9 @@ class SyncTest {
         db.upsert(activite(1, "2025-01-01 07:00:00"))
         db.upsert(activite(2, "2025-02-01 07:00:00"))
         assertEquals(2, Sync.details(auth, db, 1, 5))
-        assertTrue(1L in db.lapIds()); assertFalse(1L in db.detailIds()); assertTrue(2L in db.detailIds())
+        assertTrue(1L in db.lapIds())
+        assertFalse(1L in db.detailIds())
+        assertTrue(2L in db.detailIds())
     }
 
     @Test fun `un jour de sante lu et la valeur negative ignoree`() {
@@ -86,8 +92,14 @@ class SyncTest {
         val d = db.dailyRows().single()
         egal(obj("restingHr" to d.restingHr, "stress" to d.avgStress, "battery" to d.bodyBatteryHigh, "sleep" to d.sleepSeconds, "score" to d.sleepScore, "hrv" to d.hrvNight, "steps" to d.steps), j.get("expected"), "jour")
         val n = f.getJSONObject("dayStressNegative")
-        FauxWeb.installer { r -> val p = r.url.path
-            200 to when { p.contains("usersummary") -> n.getJSONObject("summary").toString(); p.contains("dailySleepData") -> n.getJSONObject("sleep").toString(); else -> n.getJSONObject("hrv").toString() } }
+        FauxWeb.installer { r ->
+            val p = r.url.path
+            200 to when {
+                p.contains("usersummary") -> n.getJSONObject("summary").toString()
+                p.contains("dailySleepData") -> n.getJSONObject("sleep").toString()
+                else -> n.getJSONObject("hrv").toString()
+            }
+        }
         Sync.daily(auth, db, "test-user", listOf(n.getString("date")))
         val d2 = db.dailyRows().first { it.date == n.getString("date") }
         egal(obj("restingHr" to d2.restingHr, "stress" to d2.avgStress, "hrv" to d2.hrvNight), n.get("expected"), "stress négatif")
@@ -99,7 +111,8 @@ class SyncTest {
         assertEquals(0, db.dailyCount())
     }
 
-    @Test(expected = AuthException::class) fun `session refusee - AuthException`() {
+    @Test(expected = AuthException::class)
+    fun `session refusee - AuthException`() {
         FauxWeb.installer { 403 to "" }
         Sync.activities(auth, db, false)
     }
@@ -123,7 +136,10 @@ class SyncTest {
         }
         Sync.fitness(auth, db, "test-user")
         val x = db.fitnessRows().single()
-        assertEquals(60.0, x.vo2Max!!, 0.0); assertEquals("PRODUCTIVE", x.status); assertEquals(1000.0, x.race5k!!, 0.0); assertNull(x.acuteLoad)
+        assertEquals(60.0, x.vo2Max!!, 0.0)
+        assertEquals("PRODUCTIVE", x.status)
+        assertEquals(1000.0, x.race5k!!, 0.0)
+        assertNull(x.acuteLoad)
     }
 
     @Test fun `a 00 h 30 a Paris, les jours a lire partent du jour local`() {

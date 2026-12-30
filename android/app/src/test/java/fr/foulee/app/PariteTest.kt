@@ -1,19 +1,8 @@
 package fr.foulee.app
 
-import android.content.ContentValues
-import org.json.JSONArray
-import org.json.JSONObject
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import java.time.LocalDate
 import fr.foulee.app.data.ActivityRow
 import fr.foulee.app.data.DailyRow
 import fr.foulee.app.data.Lap
-import fr.foulee.app.data.Run
 import fr.foulee.app.data.Sample
 import fr.foulee.app.domain.GlobalParts
 import fr.foulee.app.domain.Insights
@@ -29,15 +18,33 @@ import fr.foulee.app.domain.Splits
 import fr.foulee.app.domain.StravaTitle
 import fr.foulee.app.domain.UserRefs
 import fr.foulee.app.sync.StravaActivity
+import java.time.LocalDate
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /** Mêmes jeux que Vitest (desktop/core/fixtures, shared/fixtures) : la logique Kotlin ne bouge pas sans qu'on le voie. */
 @RunWith(RobolectricTestRunner::class)
 class PariteTest {
-    @After fun remettre() { UserRefs.hrMax = 0; UserRefs.hrRest = 0 }
+    @After fun remettre() {
+        UserRefs.hrMax = 0
+        UserRefs.hrRest = 0
+    }
 
     internal fun tour(o: JSONObject) = Lap(
-        o.dblOuNull("distance"), o.dblOuNull("duration"), o.dblOuNull("averageSpeed"), o.dblOuNull("averageHr"), o.dblOuNull("maxHr"), o.dblOuNull("elevationGain"),
-        o.strOuNull("intensityType"), if (o.isNull("stepIndex")) null else o.getInt("stepIndex"),
+        o.dblOuNull("distance"),
+        o.dblOuNull("duration"),
+        o.dblOuNull("averageSpeed"),
+        o.dblOuNull("averageHr"),
+        o.dblOuNull("maxHr"),
+        o.dblOuNull("elevationGain"),
+        o.strOuNull("intensityType"),
+        if (o.isNull("stepIndex")) null else o.getInt("stepIndex")
     )
 
     internal fun resume(a: IntervalAnalysis): JSONObject {
@@ -48,7 +55,7 @@ class PariteTest {
             "groups" to tab(a.groups.map { g -> obj("label" to g.label, "timeBased" to g.timeBased, "reps" to g.reps.size, "recovery" to g.recovery?.label, "measured" to g.recovery?.measured) }),
             "roles" to tab(a.laps.map { it.role.name }),
             "kinds" to tab(a.recoveryKinds.map { k -> obj("label" to k.label, "measured" to k.measured, "n" to k.laps.size) }),
-            "sequence" to tab(a.sequence.toList()),
+            "sequence" to tab(a.sequence.toList())
         )
     }
 
@@ -111,29 +118,46 @@ class PariteTest {
         o.getLong("id"), o.getString("startLocal"), o.getString("type"), o.dblOuNull("distance"), o.dblOuNull("duration"), o.dblOuNull("averageSpeed"),
         o.dblOuNull("averageHr"), o.dblOuNull("maxHr"), o.dblOuNull("trainingLoad"), o.getString("name"), o.dblOuNull("elevation"),
         intervalTitle = o.strOuNull("intervalTitle"), manualCategory = o.strOuNull("manualCategory"), trimp = o.dblOuNull("trimp"),
-        strava = o.optJSONArray("stravaLabels")?.let { a -> StravaActivity("s${o.getLong("id")}", "Run", "Sortie", "", (0 until a.length()).map { a.getString(it) }, o.getString("startLocal"), null, null, null, null, null) },
+        strava = o.optJSONArray("stravaLabels")?.let { a -> StravaActivity("s${o.getLong("id")}", "Run", "Sortie", "", (0 until a.length()).map { a.getString(it) }, o.getString("startLocal"), null, null, null, null, null) }
     )
 
     private fun jour(o: JSONObject) = DailyRow(
-        o.getString("date"), o.dblOuNull("restingHr"), o.dblOuNull("avgStress"), o.dblOuNull("bodyBatteryHigh"), o.dblOuNull("sleepSeconds"), o.dblOuNull("sleepScore"), o.dblOuNull("hrvNight"), o.dblOuNull("steps"),
+        o.getString("date"),
+        o.dblOuNull("restingHr"),
+        o.dblOuNull("avgStress"),
+        o.dblOuNull("bodyBatteryHigh"),
+        o.dblOuNull("sleepSeconds"),
+        o.dblOuNull("sleepScore"),
+        o.dblOuNull("hrvNight"),
+        o.dblOuNull("steps")
     )
 
     private fun forme(r: Readiness?) = r?.let {
-        obj("date" to it.date, "score" to it.score, "label" to it.label, "factors" to tab(it.factors.map { f ->
-            obj("key" to f.key, "label" to f.label, "display" to f.display, "note" to f.note, "baselineDisplay" to f.baselineDisplay, "z" to f.z, "value" to f.value, "baseline" to f.baseline, "status" to f.status)
-        }))
+        obj(
+            "date" to it.date,
+            "score" to it.score,
+            "label" to it.label,
+            "factors" to tab(
+                it.factors.map { f ->
+                    obj("key" to f.key, "label" to f.label, "display" to f.display, "note" to f.note, "baselineDisplay" to f.baselineDisplay, "z" to f.z, "value" to f.value, "baseline" to f.baseline, "status" to f.status)
+                }
+            )
+        )
     }
 
     private fun globale(p: GlobalParts?) = p?.let {
-        obj("total" to it.total, "trainingRatio" to it.trainingRatio, "volumeRatio" to it.volumeRatio, "ratio" to it.ratio, "deficit" to it.deficit,
+        obj(
+            "total" to it.total, "trainingRatio" to it.trainingRatio, "volumeRatio" to it.volumeRatio, "ratio" to it.ratio, "deficit" to it.deficit,
             "unfavorable" to tab(it.unfavorable.map { u -> tab(listOf(u.first, u.second)) }), "hasNight" to it.hasNight, "hasWatch" to it.hasWatch,
-            "weekKm" to it.weekKm, "weekSessions" to it.weekSessions, "readiness" to it.readiness)
+            "weekKm" to it.weekKm, "weekSessions" to it.weekSessions, "readiness" to it.readiness
+        )
     }
 
     @Test fun `charge, forme, categories et comparaison depuis la base`() {
         val ref = JSONObject(fixture("desktop/core/fixtures/charge.json"))
         for (c in ref.getJSONArray("charge").objets()) {
-            UserRefs.hrMax = c.getInt("hrMax"); UserRefs.hrRest = c.getInt("hrRest")
+            UserRefs.hrMax = c.getInt("hrMax")
+            UserRefs.hrRest = c.getInt("hrRest")
             val today = LocalDate.parse(c.getString("today"))
             val db = baseAvec(c.getJSONArray("activities").objets().map(::ligne), c.getJSONArray("daily").objets().map(::jour))
             val acts = db.activities()
@@ -155,7 +179,15 @@ class PariteTest {
             val comparaison = c.getJSONObject("compare")
             egal(w(cmp.current), comparaison.get("current"), "semaine")
             egal(tab(cmp.previous.map(::w)), comparaison.get("previous"), "semaines d'avant")
-            egal(obj("avgPoints" to cmp.avgPoints, "avgKm" to cmp.avgKm, "delta" to cmp.delta, "explanation" to cmp.explanation), JSONObject(comparaison.toString()).apply { remove("current"); remove("previous"); remove("categories") }, "comparaison")
+            egal(
+                obj("avgPoints" to cmp.avgPoints, "avgKm" to cmp.avgKm, "delta" to cmp.delta, "explanation" to cmp.explanation),
+                JSONObject(comparaison.toString()).apply {
+                    remove("current")
+                    remove("previous")
+                    remove("categories")
+                },
+                "comparaison"
+            )
             egal(tab(cmp.categories.map { obj("category" to it.category, "label" to it.label, "count" to it.count, "avgCount" to it.avgCount, "points" to it.points, "avgPoints" to it.avgPoints, "delta" to it.delta) }), comparaison.get("categories"), "types")
         }
     }
@@ -172,9 +204,11 @@ class PariteTest {
         for (c in cas) {
             val w = RecoveryWeeks.of(c.getJSONArray("activities").objets().map(::ligne), c.getJSONArray("daily").objets().map(::jour), LocalDate.parse(c.getString("today")))
             val obtenu = w?.let {
-                obj("state" to it.state, "stateLabel" to it.stateLabel, "score" to it.score, "from" to it.from, "to" to it.to, "period" to it.period,
+                obj(
+                    "state" to it.state, "stateLabel" to it.stateLabel, "score" to it.score, "from" to it.from, "to" to it.to, "period" to it.period,
                     "lines" to tab(it.lines.map { l -> obj("label" to l.label, "value" to l.value, "usual" to l.usual) }), "low" to tab(it.low),
-                    "nights" to tab(it.nights.map { n -> obj("date" to n.date, "day" to n.day, "hrv" to n.hrv, "restingHr" to n.restingHr, "sleep" to n.sleep, "low" to n.low) }))
+                    "nights" to tab(it.nights.map { n -> obj("date" to n.date, "day" to n.day, "hrv" to n.hrv, "restingHr" to n.restingHr, "sleep" to n.sleep, "low" to n.low) })
+                )
             }
             egal(obtenu, c.get("result"), c.getString("name"))
         }

@@ -34,6 +34,7 @@ class ParsedTitle(val parts: List<TitlePart>, val recoveries: List<Qty>, val hil
  */
 object StravaTitle {
     private const val NBSP = "\u00a0"
+
     // Same share for every written / measured ratio of a unit: "1 min" written for 1 km laps stays consistent, a different session does not
     private const val TOLERANCE = 0.25
 
@@ -58,8 +59,11 @@ object StravaTitle {
         var i = 0
         while (i < text.length) {
             val c = text[i]
-            if (c == '(') depth++ else if (c == ')') depth--
-            else if (depth <= 0 && c in "-:|" && i > 0 && i + 1 < text.length && text[i - 1] == ' ' && text[i + 1] == ' ' && !text.substring(0, i).trimEnd().endsWith(" r")) {
+            if (c == '(') {
+                depth++
+            } else if (c == ')') {
+                depth--
+            } else if (depth <= 0 && c in "-:|" && i > 0 && i + 1 < text.length && text[i - 1] == ' ' && text[i + 1] == ' ' && !text.substring(0, i).trimEnd().endsWith(" r")) {
                 out += text.substring(from, i).trim()
                 from = i + 1
             }
@@ -79,7 +83,9 @@ object StravaTitle {
 
     private class Cursor(val s: String) {
         var i = 0
-        fun spaces() { while (i < s.length && s[i] == ' ') i++ }
+        fun spaces() {
+            while (i < s.length && s[i] == ' ') i++
+        }
         fun match(r: Regex): MatchResult? {
             spaces()
             val m = r.find(s.substring(i)) ?: return null
@@ -88,9 +94,13 @@ object StravaTitle {
         }
         fun eat(c: Char): Boolean {
             spaces()
-            if (i < s.length && s[i] == c) { i++; return true }
+            if (i < s.length && s[i] == c) {
+                i++
+                return true
+            }
             return false
         }
+
         /** The content of the parentheses opening here, or null. */
         fun parentheses(): String? {
             spaces()
@@ -172,8 +182,9 @@ object StravaTitle {
                 // "100 m lent", "30 sec récup": a recovery written among the efforts; "ef", "échauffement": not part of the session
                 val role = c.match(Regex("^(lent|trot|récup\\w*|recup\\w*)(?![a-zà-ÿ])"))
                 val outside = c.match(Regex("^(e?ef|échauffement|retour au calme)(?![a-zà-ÿ])"))
-                if (role != null) recoveries += q
-                else if (outside == null) part = TitlePart(count, listOf(TitleItem(1, q)), false)
+                if (role != null) {
+                    recoveries += q
+                } else if (outside == null) part = TitlePart(count, listOf(TitleItem(1, q)), false)
             }
             part?.let { parts += it }
             // Recoveries in parentheses, or "r 1'15"
@@ -182,8 +193,9 @@ object StravaTitle {
                 val inside = c.parentheses()
                 if (inside != null) {
                     val r = asRecovery(inside)
-                    if (r != null) recoveries += r
-                    else if (inside.any { it.isDigit() }) return null
+                    if (r != null) {
+                        recoveries += r
+                    } else if (inside.any { it.isDigit() }) return null
                     continue
                 }
                 c.i = before
@@ -268,8 +280,11 @@ object StravaTitle {
         if (only != null) return "${only.count}$NBSP× côte de ${label(only.items.single().qty)}"
         fun item(i: TitleItem) = (if (i.reps > 1) "${i.reps} × " else "") + label(i.qty)
         val efforts = p.parts.joinToString(" + ") { part ->
-            if (part.grouped && (part.items.size > 1 || part.items.single().reps > 1)) (if (part.count > 1) "${part.count} × " else "") + "(${part.items.joinToString(" + ") { item(it) }})"
-            else (if (part.count > 1) "${part.count} × " else "") + item(part.items.single())
+            if (part.grouped && (part.items.size > 1 || part.items.single().reps > 1)) {
+                (if (part.count > 1) "${part.count} × " else "") + "(${part.items.joinToString(" + ") { item(it) }})"
+            } else {
+                (if (part.count > 1) "${part.count} × " else "") + item(part.items.single())
+            }
         }
         return efforts + recoveriesText(p.recoveries.map { label(it) })
     }

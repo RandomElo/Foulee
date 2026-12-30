@@ -1,57 +1,55 @@
 package fr.foulee.app.ui
 
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.foundation.background
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import fr.foulee.app.data.ActivityRow
 import fr.foulee.app.domain.Categories
 import fr.foulee.app.domain.Dimension
@@ -67,6 +65,8 @@ import fr.foulee.app.sync.Nearest
 import fr.foulee.app.sync.StravaCheck
 import fr.foulee.app.sync.StravaSync
 import fr.foulee.app.sync.SyncEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** The runner's page: who they are as a runner (strengths, things to watch, key figures), then the sync. */
 @Composable
@@ -104,20 +104,25 @@ fun UserScreen(state: AppState, snap: Snapshot?, onOpen: (ActivityRow) -> Unit =
                         }
                         Text(
                             w.detail.replaceFirstChar { it.uppercase() } + ". ${w.advice}",
-                            Modifier.padding(top = 6.dp), color = pal.muted, fontSize = 14.sp, lineHeight = 20.sp,
+                            Modifier.padding(top = 6.dp),
+                            color = pal.muted,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp
                         )
                     }
                 }
             }
-            if (r.figures.isNotEmpty()) FoldCard(title = "Chiffres clés", initiallyOpen = true) {
-                r.figures.forEachIndexed { i, f ->
-                    if (i > 0) Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(pal.border))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                        Column(Modifier.weight(1f)) {
-                            Text(f.label, color = pal.text, fontSize = 14.sp)
-                            f.caption?.let { Muted(it) }
+            if (r.figures.isNotEmpty()) {
+                FoldCard(title = "Chiffres clés", initiallyOpen = true) {
+                    r.figures.forEachIndexed { i, f ->
+                        if (i > 0) Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(pal.border))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                            Column(Modifier.weight(1f)) {
+                                Text(f.label, color = pal.text, fontSize = 14.sp)
+                                f.caption?.let { Muted(it) }
+                            }
+                            Text(f.value, Modifier.padding(start = 12.dp), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = pal.text)
                         }
-                        Text(f.value, Modifier.padding(start = 12.dp), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = pal.text)
                     }
                 }
             }
@@ -168,7 +173,9 @@ private fun DimensionDialog(d: Dimension, onClose: () -> Unit) {
     val tone = if (d.score < 50) pal.bad else if (low) pal.warn else pal.good
     AlertDialog(
         onDismissRequest = onClose,
-        containerColor = pal.card, titleContentColor = pal.text, textContentColor = pal.text,
+        containerColor = pal.card,
+        titleContentColor = pal.text,
+        textContentColor = pal.text,
         confirmButton = { TextButton(onClose) { Text("Fermer") } },
         title = { Text(d.label, fontWeight = FontWeight.SemiBold) },
         text = {
@@ -195,20 +202,26 @@ private fun DimensionDialog(d: Dimension, onClose: () -> Unit) {
                         Muted("$filled sur $total", Modifier.padding(start = 6.dp), size = 13)
                     }
                 }
-                if (d.detail.isNotEmpty()) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(tone.copy(alpha = 0.12f)).padding(12.dp), verticalAlignment = Alignment.Top) {
-                    Icon(Icons.Filled.CheckCircle, null, Modifier.size(18.dp), tint = tone)
-                    Text(d.detail.replaceFirstChar { it.uppercase() }, Modifier.padding(start = 10.dp), color = pal.text, fontSize = 14.sp, lineHeight = 20.sp)
+                if (d.detail.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(tone.copy(alpha = 0.12f)).padding(12.dp), verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Filled.CheckCircle, null, Modifier.size(18.dp), tint = tone)
+                        Text(d.detail.replaceFirstChar { it.uppercase() }, Modifier.padding(start = 10.dp), color = pal.text, fontSize = 14.sp, lineHeight = 20.sp)
+                    }
                 }
-                if (d.how.isNotEmpty()) Row(verticalAlignment = Alignment.Top) {
-                    Icon(Icons.Filled.Sync, null, Modifier.size(16.dp).padding(top = 2.dp), tint = pal.muted)
-                    Muted("Comment c'est calculé : ${d.how}", Modifier.padding(start = 8.dp), size = 13)
+                if (d.how.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Filled.Sync, null, Modifier.size(16.dp).padding(top = 2.dp), tint = pal.muted)
+                        Muted("Comment c'est calculé : ${d.how}", Modifier.padding(start = 8.dp), size = 13)
+                    }
                 }
-                if (low) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(pal.track).padding(12.dp), verticalAlignment = Alignment.Top) {
-                    Icon(Icons.Filled.Warning, null, Modifier.size(18.dp), tint = pal.warn)
-                    Text(d.advice, Modifier.padding(start = 10.dp), color = pal.text, fontSize = 14.sp, lineHeight = 20.sp)
+                if (low) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(pal.track).padding(12.dp), verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Filled.Warning, null, Modifier.size(18.dp), tint = pal.warn)
+                        Text(d.advice, Modifier.padding(start = 10.dp), color = pal.text, fontSize = 14.sp, lineHeight = 20.sp)
+                    }
                 }
             }
-        },
+        }
     )
 }
 
@@ -245,7 +258,9 @@ private fun StravaCard(state: AppState, onOpen: (ActivityRow) -> Unit) {
     testText?.let { item ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { testText = null },
-            containerColor = pal.card, titleContentColor = pal.text, textContentColor = pal.text,
+            containerColor = pal.card,
+            titleContentColor = pal.text,
+            textContentColor = pal.text,
             title = { Text("Écrire sur Strava ?", fontWeight = FontWeight.SemiBold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -256,26 +271,41 @@ private fun StravaCard(state: AppState, onOpen: (ActivityRow) -> Unit) {
                     }
                 }
             },
-            confirmButton = { TextButton({ state.strava.sendText(item.activity); testText = null }) { Text("Envoyer") } },
-            dismissButton = { TextButton({ testText = null }) { Text("Annuler") } },
+            confirmButton = {
+                TextButton({
+                    state.strava.sendText(item.activity)
+                    testText = null
+                }) { Text("Envoyer") }
+            },
+            dismissButton = { TextButton({ testText = null }) { Text("Annuler") } }
         )
     }
     FoldCard(title = "Serveur Strava", badge = { StravaLinkPill(state) }) {
         Muted("Facultatif. Le serveur donne le nom, la description et les labels de tes sorties Strava, qui aident à reconnaître une course. Sans lui, la détection reste locale. Pour mettre en place le serveur, contacte le développeur.", Modifier.padding(bottom = 12.dp), size = 14)
         OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("Adresse du serveur") }, placeholder = { Text("strava.home") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
         OutlinedTextField(
-            key, { key = it }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text(if (state.strava.hasStravaKey) "Clé (déjà enregistrée)" else "Clé") }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            key,
+            { key = it },
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            label = { Text(if (state.strava.hasStravaKey) "Clé (déjà enregistrée)" else "Clé") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
         )
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ state.strava.saveStrava(url, key); key = "" }, Modifier.weight(1f)) { Text("Enregistrer") }
+            Button({
+                state.strava.saveStrava(url, key)
+                key = ""
+            }, Modifier.weight(1f)) { Text("Enregistrer") }
             if (state.strava.stravaUrl.isNotBlank()) OutlinedButton({ state.strava.testStrava(url, key) }, Modifier.weight(1f), enabled = !state.strava.stravaBusy && url.isNotBlank()) { Text("Tester") }
         }
         if (state.strava.stravaMessage.isNotEmpty()) Muted(state.strava.stravaMessage, Modifier.padding(top = 8.dp), size = 14)
-        if (state.strava.stravaUrl.isNotBlank()) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ state.strava.diagnoseStrava(url) }, Modifier.weight(1f), enabled = !state.strava.diagBusy) { Text(if (state.strava.diagBusy) "Analyse…" else "Diagnostic réseau") }
-            // The app only shows the setting: the change is made by the user, in Android
-            OutlinedButton({ context.startActivity(android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }, Modifier.weight(1f)) { Text("Réglages Wi-Fi") }
+        if (state.strava.stravaUrl.isNotBlank()) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ state.strava.diagnoseStrava(url) }, Modifier.weight(1f), enabled = !state.strava.diagBusy) { Text(if (state.strava.diagBusy) "Analyse…" else "Diagnostic réseau") }
+                // The app only shows the setting: the change is made by the user, in Android
+                OutlinedButton({ context.startActivity(android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }, Modifier.weight(1f)) { Text("Réglages Wi-Fi") }
+            }
         }
         if (state.strava.stravaConfigured) {
             Box(Modifier.padding(vertical = 12.dp).fillMaxWidth().height(1.dp).background(pal.border))
@@ -293,7 +323,10 @@ private fun StravaCard(state: AppState, onOpen: (ActivityRow) -> Unit) {
                     Muted("Envoi automatique du titre et de la description, sans poser de label.", size = 12)
                 }
             }
-            OutlinedButton({ testText = state.strava.textTestCandidate(); testNone = testText == null }, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Tester la modification") }
+            OutlinedButton({
+                testText = state.strava.textTestCandidate()
+                testNone = testText == null
+            }, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Tester la modification") }
             if (testNone) Muted("Aucune sortie récente n'est reliée à Strava.", Modifier.padding(top = 8.dp), size = 14)
             if (state.strava.textStatus.isNotEmpty()) Muted(state.strava.textStatus, Modifier.padding(top = 8.dp), size = 14)
         }
@@ -302,7 +335,8 @@ private fun StravaCard(state: AppState, onOpen: (ActivityRow) -> Unit) {
             val last = e.lastSyncEnd?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
             Muted(
                 "Serveur ${e.version} · écriture ${if (e.writing) "active" else "en simulation"}" + (last?.let { " · dernière synchro ${Fmt.relative(it)}" } ?: "") + (if (e.fastUntil != null) " · mode rapide" else ""),
-                Modifier.padding(top = 4.dp), size = 13,
+                Modifier.padding(top = 4.dp),
+                size = 13
             )
         }
         Muted("Connexion chiffrée (HTTPS) seulement. La clé est stockée chiffrée.", Modifier.padding(top = 8.dp))
@@ -335,71 +369,89 @@ private fun LabelReviewDialog(state: AppState, report: CheckReport, onOpen: (Act
     val chosen = state.strava.reviewChosen
     val refused = state.strava.reviewRefused
     var compared by remember { mutableStateOf<CheckResult?>(null) }
-    compared?.let { r -> r.nearest?.let { CompareDialog(r.item.activity, it, { compared = null; onOpen(r.item.activity) }) { compared = null } } }
+    compared?.let { r ->
+        r.nearest?.let {
+            CompareDialog(r.item.activity, it, {
+                compared = null
+                onOpen(r.item.activity)
+            }) { compared = null }
+        }
+    }
 
     val shown = proposals.filter { it.item.key !in refused }
     val selected = shown.filter { ticked[it.item.key] == true }
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = pal.bg) {
             Box(Modifier.fillMaxSize()) {
-              Column(Modifier.fillMaxSize()) {
-                Column(Modifier.statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp)) {
-                    Text("Labels à valider", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
-                    Muted("${shown.size} proposition(s) sur ${report.results.size} sorties" + (counts["inchange"]?.let { " · $it déjà bonnes" } ?: ""), size = 13)
-                    if (report.simulation) Text(
-                        "Le serveur est en simulation : rien ne sera écrit dans Strava.",
-                        Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(pal.warn.copy(alpha = 0.15f)).padding(10.dp), color = pal.text, fontSize = 13.sp,
-                    )
-                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Chip("Tout cocher", false) { shown.forEach { ticked[it.item.key] = true } }
-                        Chip("Tout décocher", false) { ticked.clear() }
+                Column(Modifier.fillMaxSize()) {
+                    Column(Modifier.statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp)) {
+                        Text("Labels à valider", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+                        Muted("${shown.size} proposition(s) sur ${report.results.size} sorties" + (counts["inchange"]?.let { " · $it déjà bonnes" } ?: ""), size = 13)
+                        if (report.simulation) {
+                            Text(
+                                "Le serveur est en simulation : rien ne sera écrit dans Strava.",
+                                Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(pal.warn.copy(alpha = 0.15f)).padding(10.dp),
+                                color = pal.text,
+                                fontSize = 13.sp
+                            )
+                        }
+                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Chip("Tout cocher", false) { shown.forEach { ticked[it.item.key] = true } }
+                            Chip("Tout décocher", false) { ticked.clear() }
+                        }
                     }
-                }
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), state = state.strava.reviewList, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 190.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (shown.isEmpty()) item { Muted("Rien à valider.", size = 14) }
-                    items(shown, key = { it.item.key }) { r ->
-                        val key = r.item.key
-                        val internal = chosen[key]
-                        val after = if (internal != null) StravaCheck.labelsOf(internal) else StravaSync.single(r.after)
-                        val before = r.before.joinToString(", ") { StravaSync.labelFr(it) }.ifEmpty { "aucun label" }
-                        val afterText = after.joinToString(", ") { StravaSync.labelFr(it) }.ifEmpty { "aucun label" }
-                        var menu by remember { mutableStateOf(false) }
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(pal.card).padding(14.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                androidx.compose.material3.Checkbox(ticked[key] == true, { ticked[key] = it })
-                                Column(Modifier.weight(1f).clickable { r.item.activity.let { a -> if (a.id > 0) onOpen(a) } }) {
-                                    Text(r.item.activity.title, color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2)
-                                    Muted("${Fmt.date(r.item.activity.startLocal)} · ${Fmt.km(r.item.activity.distance)} · ${Categories.label(r.item.activity.category)}", size = 12)
-                                }
-                            }
-                            Text("$before → $afterText", Modifier.padding(top = 6.dp, start = 4.dp), color = pal.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            if (r.before.size > 1) Text("Deux labels sur Strava : un seul sera gardé.", Modifier.padding(start = 4.dp), color = pal.warn, fontSize = 12.sp)
-                            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Box {
-                                    OutlinedButton({ menu = true }) { Text("Changer le type", fontSize = 13.sp) }
-                                    androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
-                                        listOf("competition", "interval", "long", "easy").forEach { c ->
-                                            androidx.compose.material3.DropdownMenuItem({ Text(Categories.label(c)) }, { menu = false; chosen[key] = c; ticked[key] = true })
-                                        }
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), state = state.strava.reviewList, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 190.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (shown.isEmpty()) item { Muted("Rien à valider.", size = 14) }
+                        items(shown, key = { it.item.key }) { r ->
+                            val key = r.item.key
+                            val internal = chosen[key]
+                            val after = if (internal != null) StravaCheck.labelsOf(internal) else StravaSync.single(r.after)
+                            val before = r.before.joinToString(", ") { StravaSync.labelFr(it) }.ifEmpty { "aucun label" }
+                            val afterText = after.joinToString(", ") { StravaSync.labelFr(it) }.ifEmpty { "aucun label" }
+                            var menu by remember { mutableStateOf(false) }
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(pal.card).padding(14.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    androidx.compose.material3.Checkbox(ticked[key] == true, { ticked[key] = it })
+                                    Column(Modifier.weight(1f).clickable { r.item.activity.let { a -> if (a.id > 0) onOpen(a) } }) {
+                                        Text(r.item.activity.title, color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+                                        Muted("${Fmt.date(r.item.activity.startLocal)} · ${Fmt.km(r.item.activity.distance)} · ${Categories.label(r.item.activity.category)}", size = 12)
                                     }
                                 }
-                                androidx.compose.material3.TextButton({ state.strava.declineLabel(r.item); refused += key }) { Text("Refuser", color = pal.muted, fontSize = 13.sp) }
+                                Text("$before → $afterText", Modifier.padding(top = 6.dp, start = 4.dp), color = pal.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                if (r.before.size > 1) Text("Deux labels sur Strava : un seul sera gardé.", Modifier.padding(start = 4.dp), color = pal.warn, fontSize = 12.sp)
+                                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box {
+                                        OutlinedButton({ menu = true }) { Text("Changer le type", fontSize = 13.sp) }
+                                        androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+                                            listOf("competition", "interval", "long", "easy").forEach { c ->
+                                                androidx.compose.material3.DropdownMenuItem({ Text(Categories.label(c)) }, {
+                                                    menu = false
+                                                    chosen[key] = c
+                                                    ticked[key] = true
+                                                })
+                                            }
+                                        }
+                                    }
+                                    androidx.compose.material3.TextButton({
+                                        state.strava.declineLabel(r.item)
+                                        refused += key
+                                    }) { Text("Refuser", color = pal.muted, fontSize = 13.sp) }
+                                }
                             }
                         }
-                    }
-                    if (problems.isNotEmpty()) {
-                        item { Text("Sorties introuvables sur Strava (${problems.size})", Modifier.padding(top = 8.dp), color = pal.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
-                        items(problems.take(40), key = { "p" + it.item.key }) { r ->
-                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(enabled = r.nearest != null) { compared = r }.background(pal.card).padding(14.dp)) {
-                                Text(r.item.activity.title, color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2)
-                                Muted("${Fmt.date(r.item.activity.startLocal)} · ${statusLabel(r.status)}", size = 12)
-                                if (r.nearest != null) Text("Toucher pour comparer avec Strava ›", Modifier.padding(top = 2.dp), color = pal.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        if (problems.isNotEmpty()) {
+                            item { Text("Sorties introuvables sur Strava (${problems.size})", Modifier.padding(top = 8.dp), color = pal.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
+                            items(problems.take(40), key = { "p" + it.item.key }) { r ->
+                                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(enabled = r.nearest != null) { compared = r }.background(pal.card).padding(14.dp)) {
+                                    Text(r.item.activity.title, color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+                                    Muted("${Fmt.date(r.item.activity.startLocal)} · ${statusLabel(r.status)}", size = 12)
+                                    if (r.nearest != null) Text("Toucher pour comparer avec Strava ›", Modifier.padding(top = 2.dp), color = pal.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                }
                             }
                         }
+                        item { Spacer(Modifier.height(8.dp)) }
                     }
-                    item { Spacer(Modifier.height(8.dp)) }
                 }
-              }
                 Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(pal.card).navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 52.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(onClose, Modifier.weight(1f)) { Text("Annuler") }
                     Button(
@@ -408,7 +460,8 @@ private fun LabelReviewDialog(state: AppState, report: CheckReport, onOpen: (Act
                             val manual = selected.mapNotNull { r -> chosen[r.item.key]?.takeIf { r.item.activity.id > 0 }?.let { r.item.activity.id to it } }.toMap()
                             state.strava.applyLabels(items, manual)
                         },
-                        Modifier.weight(2f), enabled = selected.isNotEmpty() && !state.strava.checkBusy,
+                        Modifier.weight(2f),
+                        enabled = selected.isNotEmpty() && !state.strava.checkBusy
                     ) { Text(if (selected.isEmpty()) "Cocher pour envoyer" else "Envoyer ${selected.size} modification(s)") }
                 }
             }
@@ -441,7 +494,9 @@ private fun CompareDialog(a: ActivityRow, near: Nearest, onOpenGarmin: () -> Uni
     }
     AlertDialog(
         onDismissRequest = onClose,
-        containerColor = pal.card, titleContentColor = pal.text, textContentColor = pal.text,
+        containerColor = pal.card,
+        titleContentColor = pal.text,
+        textContentColor = pal.text,
         confirmButton = { TextButton(onOpenGarmin) { Text("Ouvrir la séance Garmin") } },
         dismissButton = { TextButton(onClose) { Text("Fermer") } },
         title = { Text("Garmin / Strava", fontWeight = FontWeight.SemiBold) },
@@ -461,7 +516,10 @@ private fun CompareDialog(a: ActivityRow, near: Nearest, onOpenGarmin: () -> Uni
                 Box(Modifier.fillMaxWidth().height(1.dp).background(pal.border))
                 Text(
                     "Écart de départ : $gapText" + (near.durationGapPercent?.let { ". Écart de durée : $it %." } ?: "."),
-                    color = pal.text, fontSize = 13.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium,
+                    color = pal.text,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.Medium
                 )
                 Muted(
                     when {
@@ -469,10 +527,11 @@ private fun CompareDialog(a: ActivityRow, near: Nearest, onOpenGarmin: () -> Uni
                         Math.abs(gap) % 3600 < 120 && Math.abs(gap) >= 3600 -> "Un décalage d'une heure pile vient d'un souci d'heure d'hiver ou d'été sur l'une des deux."
                         Math.abs(gap) > 120 -> "Le départ dépasse la tolérance de 2 minutes : l'appli ne devine pas."
                         else -> "Le départ est bon : c'est la durée qui diffère trop pour trancher."
-                    }, size = 13,
+                    },
+                    size = 13
                 )
             }
-        },
+        }
     )
 }
 
@@ -482,7 +541,9 @@ private fun DiagnosticDialog(report: DiagReport, onClose: () -> Unit) {
     val pal = LocalPal.current
     AlertDialog(
         onDismissRequest = onClose,
-        containerColor = pal.card, titleContentColor = pal.text, textContentColor = pal.text,
+        containerColor = pal.card,
+        titleContentColor = pal.text,
+        textContentColor = pal.text,
         confirmButton = { TextButton(onClose) { Text("Fermer") } },
         title = { Text("Diagnostic réseau", fontWeight = FontWeight.SemiBold) },
         text = {
@@ -490,13 +551,27 @@ private fun DiagnosticDialog(report: DiagReport, onClose: () -> Unit) {
                 Text(
                     report.conclusion,
                     Modifier.clip(RoundedCornerShape(10.dp)).background((if (report.good) pal.good else pal.warn).copy(alpha = 0.15f)).padding(10.dp),
-                    color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, lineHeight = 20.sp,
+                    color = pal.text,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 20.sp
                 )
                 report.lines.forEach { l ->
                     Row(verticalAlignment = Alignment.Top) {
                         Text(
-                            when (l.ok) { true -> "✓"; false -> "✗"; null -> "·" }, Modifier.width(20.dp),
-                            color = when (l.ok) { true -> pal.good; false -> pal.bad; null -> pal.muted }, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                            when (l.ok) {
+                                true -> "✓"
+                                false -> "✗"
+                                null -> "·"
+                            },
+                            Modifier.width(20.dp),
+                            color = when (l.ok) {
+                                true -> pal.good
+                                false -> pal.bad
+                                null -> pal.muted
+                            },
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
                         )
                         Column {
                             Text(l.title, color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -505,6 +580,6 @@ private fun DiagnosticDialog(report: DiagReport, onClose: () -> Unit) {
                     }
                 }
             }
-        },
+        }
     )
 }

@@ -1,7 +1,6 @@
 package fr.foulee.app.sync
 
 import android.content.Context
-import java.io.IOException
 import fr.foulee.app.StravaFollowUp
 import fr.foulee.app.data.ActivityRow
 import fr.foulee.app.data.Db
@@ -9,11 +8,13 @@ import fr.foulee.app.data.Run
 import fr.foulee.app.data.Settings
 import fr.foulee.app.domain.Fmt
 import fr.foulee.app.domain.Insights
+import java.io.IOException
 
 /** Looks for runs that appeared on Garmin since the last check and notifies each one. */
 object RunChecker {
     private const val MAX_NOTIFICATIONS = 3
     private const val MAX_SEEN = 500
+
     /** A run that ended longer ago than this is never notified (it is only marked as seen): the notification is for the run that just ended. */
     private const val MAX_AGE_MS = 12 * 3_600_000L
 

@@ -3,31 +3,31 @@ package fr.foulee.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,8 +40,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import fr.foulee.app.data.ActivityDetail
 import fr.foulee.app.data.ActivityRow
 import fr.foulee.app.data.Db
@@ -52,6 +50,8 @@ import fr.foulee.app.domain.Intervals
 import fr.foulee.app.domain.StravaText
 import fr.foulee.app.domain.StravaTextBuilder
 import fr.foulee.app.sync.StravaSync
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun CategoryPicker(state: AppState, a: ActivityRow) {
@@ -63,14 +63,22 @@ internal fun CategoryPicker(state: AppState, a: ActivityRow) {
         Box(Modifier.padding(start = 10.dp)) {
             Row(
                 Modifier.clip(RoundedCornerShape(10.dp)).background(pal.card).clickable { open = true }.padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(if (manual) Categories.label(a.category) else "Automatique (${Categories.label(a.category)})", fontWeight = FontWeight.Medium, fontSize = 14.sp, color = pal.text)
                 Icon(Icons.Filled.ExpandMore, null, Modifier.padding(start = 4.dp).size(16.dp), tint = pal.muted)
             }
             DropdownMenu(open, { open = false }) {
-                DropdownMenuItem({ Text("Automatique") }, { open = false; state.setCategory(a.id, null) })
-                Categories.all.forEach { c -> DropdownMenuItem({ Text(Categories.label(c)) }, { open = false; state.setCategory(a.id, c) }) }
+                DropdownMenuItem({ Text("Automatique") }, {
+                    open = false
+                    state.setCategory(a.id, null)
+                })
+                Categories.all.forEach { c ->
+                    DropdownMenuItem({ Text(Categories.label(c)) }, {
+                        open = false
+                        state.setCategory(a.id, c)
+                    })
+                }
             }
         }
         if (manual) Muted("choisi à la main", Modifier.padding(start = 8.dp))
@@ -102,13 +110,24 @@ internal fun TextActions(state: AppState, a: ActivityRow, analysis: IntervalAnal
         Box {
             OutlinedButton({ copyMenu = true }, Modifier.height(36.dp), contentPadding = small) { Text(if (copied) "Copié" else "Copier", fontSize = 13.sp) }
             DropdownMenu(copyMenu, { copyMenu = false }) {
-                DropdownMenuItem({ Text("Le titre") }, { copyMenu = false; copy(text.name) })
-                DropdownMenuItem({ Text("La description") }, { copyMenu = false; copy(text.description) })
-                DropdownMenuItem({ Text("Titre et description") }, { copyMenu = false; copy(text.name + "\n\n" + text.description) })
+                DropdownMenuItem({ Text("Le titre") }, {
+                    copyMenu = false
+                    copy(text.name)
+                })
+                DropdownMenuItem({ Text("La description") }, {
+                    copyMenu = false
+                    copy(text.description)
+                })
+                DropdownMenuItem({ Text("Titre et description") }, {
+                    copyMenu = false
+                    copy(text.name + "\n\n" + text.description)
+                })
             }
         }
-        if (analysis != null) OutlinedButton({ speOpen = true }, Modifier.height(36.dp), contentPadding = small) {
-            Text(a.speciality?.takeIf { it != "none" }?.let { "Spé : $it" } ?: "Spé", fontSize = 13.sp)
+        if (analysis != null) {
+            OutlinedButton({ speOpen = true }, Modifier.height(36.dp), contentPadding = small) {
+                Text(a.speciality?.takeIf { it != "none" }?.let { "Spé : $it" } ?: "Spé", fontSize = 13.sp)
+            }
         }
         if (analysis != null && analysis.groups.any { it.recovery != null }) OutlinedButton({ recOpen = true }, Modifier.height(36.dp), contentPadding = small) { Text("Récups", fontSize = 13.sp) }
         if (a.strava != null && state.strava.stravaConfigured) OutlinedButton({ state.strava.sendText(a) }, Modifier.height(36.dp), contentPadding = small) { Text("Envoyer", fontSize = 13.sp) }
@@ -126,24 +145,29 @@ private fun SpecialityDialog(state: AppState, a: ActivityRow, proposed: String?,
     val current = a.speciality
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onClose,
-        containerColor = pal.card, titleContentColor = pal.text, textContentColor = pal.text,
+        containerColor = pal.card,
+        titleContentColor = pal.text,
+        textContentColor = pal.text,
         confirmButton = { androidx.compose.material3.TextButton(onClose) { Text("Fermer") } },
         title = { Text("Spé", fontWeight = FontWeight.SemiBold) },
         text = {
             Column {
                 Muted(
                     if (proposed != null) "Tes répétitions longues sont à l'allure de ta course sur $proposed." else "Aucune allure de course ne correspond à cette séance.",
-                    size = 13,
+                    size = 13
                 )
                 FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("none" to "Pas de spé", "5 km" to "Spé 5 km", "10 km" to "Spé 10 km", "semi" to "Spé semi", "marathon" to "Spé marathon").forEach { (value, label) ->
                         // Proposed ones carry a mark so the suggestion is visible without being applied
                         val text = if (value == proposed && current != value) "$label (proposé)" else label
-                        Chip(text, (current ?: "none") == value) { state.setSpeciality(a.id, value); onClose() }
+                        Chip(text, (current ?: "none") == value) {
+                            state.setSpeciality(a.id, value)
+                            onClose()
+                        }
                     }
                 }
             }
-        },
+        }
     )
 }
 
@@ -155,7 +179,9 @@ private fun RecoveryDialog(state: AppState, a: ActivityRow, analysis: IntervalAn
     val groups = analysis.groups.filter { it.recovery != null }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onClose,
-        containerColor = pal.card, titleContentColor = pal.text, textContentColor = pal.text,
+        containerColor = pal.card,
+        titleContentColor = pal.text,
+        textContentColor = pal.text,
         confirmButton = { androidx.compose.material3.TextButton(onClose) { Text("Fermer") } },
         title = { Text("Récups", fontWeight = FontWeight.SemiBold) },
         text = {
@@ -173,7 +199,7 @@ private fun RecoveryDialog(state: AppState, a: ActivityRow, analysis: IntervalAn
                     }
                 }
             }
-        },
+        }
     )
 }
 
@@ -193,8 +219,11 @@ internal fun InfoPill(text: String, tone: String) {
     val color = toneColor(pal, tone)
     val shape = RoundedCornerShape(if (pal.neo) pal.radius else 50.dp)
     Text(
-        text, Modifier.clip(shape).background(if (pal.neo) neoFill(pal, color) else color.copy(alpha = 0.15f)).then(if (pal.neo) Modifier.border(2.dp, pal.border, shape) else Modifier).padding(horizontal = 10.dp, vertical = 4.dp),
-        color = if (pal.neo) pal.ink else color, fontSize = 12.sp, fontWeight = if (pal.neo) FontWeight.Black else FontWeight.Medium,
+        text,
+        Modifier.clip(shape).background(if (pal.neo) neoFill(pal, color) else color.copy(alpha = 0.15f)).then(if (pal.neo) Modifier.border(2.dp, pal.border, shape) else Modifier).padding(horizontal = 10.dp, vertical = 4.dp),
+        color = if (pal.neo) pal.ink else color,
+        fontSize = 12.sp,
+        fontWeight = if (pal.neo) FontWeight.Black else FontWeight.Medium
     )
 }
 
@@ -216,17 +245,24 @@ internal fun InfoDialog(state: AppState, a: ActivityRow, detail: ActivityDetail?
     val identical = strava != null && text != null && strava.description.replace("\r\n", "\n").trim() == text.description.trim() && strava.name.trim() == text.name.trim()
 
     val stravaLines = buildList {
-        if (!state.strava.stravaConfigured) add(InfoLine("Pas de serveur Strava configuré.", "info"))
-        else if (strava == null) add(if (waiting) InfoLine("En attente : la sortie n'est pas encore sur Strava, l'appli regarde chaque minute.", "warn") else InfoLine("Pas encore reliée à une sortie Strava.", "warn"))
-        else {
+        if (!state.strava.stravaConfigured) {
+            add(InfoLine("Pas de serveur Strava configuré.", "info"))
+        } else if (strava == null) {
+            add(if (waiting) InfoLine("En attente : la sortie n'est pas encore sur Strava, l'appli regarde chaque minute.", "warn") else InfoLine("Pas encore reliée à une sortie Strava.", "warn"))
+        } else {
             add(InfoLine("Reliée à « ${strava.name} ».", "ok"))
             add(if (strava.labels.isEmpty()) InfoLine("Aucun label sur Strava.", "info") else InfoLine("Label : ${strava.labels.joinToString(", ") { l -> StravaSync.labelFr(l) }}.", "info"))
-            if (added) add(InfoLine("Ta description est gardée, la charge est ajoutée dessous.", "ok"))
-            else if (text != null) add(when {
-                identical -> InfoLine("Texte relu sur le serveur : identique à celui de l'appli.", "ok")
-                sent == hash -> InfoLine("Texte envoyé, pas encore relu à jour sur ce téléphone.", "warn")
-                else -> InfoLine("Texte pas encore envoyé (ou modifié depuis l'envoi).", "warn")
-            })
+            if (added) {
+                add(InfoLine("Ta description est gardée, la charge est ajoutée dessous.", "ok"))
+            } else if (text != null) {
+                add(
+                    when {
+                        identical -> InfoLine("Texte relu sur le serveur : identique à celui de l'appli.", "ok")
+                        sent == hash -> InfoLine("Texte envoyé, pas encore relu à jour sur ce téléphone.", "warn")
+                        else -> InfoLine("Texte pas encore envoyé (ou modifié depuis l'envoi).", "warn")
+                    }
+                )
+            }
         }
     }
     val garminLines = buildList {
@@ -262,10 +298,13 @@ internal fun InfoDialog(state: AppState, a: ActivityRow, detail: ActivityDetail?
                     }
                 }
                 Card(title = "Journal") {
-                    if (journal.isEmpty()) Muted("Aucune ligne pour cette séance.", size = 13)
-                    else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(LocalPal.current.track).padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        journal.forEach {
-                            Text("${Fmt.dateTime(it.at)}  ${it.tag}  ${it.msg}", color = if (it.level == "E") LocalPal.current.bad else if (it.level == "W") LocalPal.current.warn else LocalPal.current.muted, fontSize = 11.sp, lineHeight = 15.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    if (journal.isEmpty()) {
+                        Muted("Aucune ligne pour cette séance.", size = 13)
+                    } else {
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(LocalPal.current.track).padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            journal.forEach {
+                                Text("${Fmt.dateTime(it.at)}  ${it.tag}  ${it.msg}", color = if (it.level == "E") LocalPal.current.bad else if (it.level == "W") LocalPal.current.warn else LocalPal.current.muted, fontSize = 11.sp, lineHeight = 15.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                            }
                         }
                     }
                 }

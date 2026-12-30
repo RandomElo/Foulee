@@ -3,18 +3,18 @@ package fr.foulee.app
 import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
-import org.junit.Assert.*
-import org.junit.Before
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import fr.foulee.app.data.Db
 import fr.foulee.app.data.DetectionRow
 import fr.foulee.app.data.Run
 import fr.foulee.app.data.Settings
 import fr.foulee.app.domain.Form
 import fr.foulee.app.sync.RunChecker
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class DetectionTest {
@@ -27,7 +27,8 @@ class DetectionTest {
         settings = Settings(contexte)
         settings.initialized = true
         FauxWeb.installer(::fauxGarmin)
-        db = Db(contexte); db.clear()
+        db = Db(contexte)
+        db.clear()
     }
 
     private val alarmes get() = shadowOf(contexte.getSystemService(AlarmManager::class.java)).scheduledAlarms
@@ -52,7 +53,8 @@ class DetectionTest {
     @Test fun `alarme sans compte - rien n'est pose ni appele`() {
         contexte.getSharedPreferences("foulee", Context.MODE_PRIVATE).edit().clear().commit()
         CheckReceiver().onReceive(contexte, Intent(Detection.ACTION_CHECK))
-        assertTrue(alarmes.isEmpty()); assertTrue(FauxWeb.recues.isEmpty())
+        assertTrue(alarmes.isEmpty())
+        assertTrue(FauxWeb.recues.isEmpty())
     }
 
     @Test fun `notification d'un autre canal - notee sans appel`() {
@@ -67,24 +69,31 @@ class DetectionTest {
         assertFalse(RunChecker.quickLook(contexte, "test"))
         assertEquals("rien", db.checks(1)[0].result)
         FauxWeb.installer { 400 to "" }
-        assertFalse(RunChecker.quickLook(contexte, "test")); assertEquals("réseau", db.checks(1)[0].result)
+        assertFalse(RunChecker.quickLook(contexte, "test"))
+        assertEquals("réseau", db.checks(1)[0].result)
         FauxWeb.installer { 403 to "" }
-        assertFalse(RunChecker.quickLook(contexte, "test")); assertEquals("connexion", db.checks(1)[0].result)
+        assertFalse(RunChecker.quickLook(contexte, "test"))
+        assertEquals("connexion", db.checks(1)[0].result)
     }
 
     @Test fun `surveillance coupee ou avant la premiere synchro - rien`() {
         settings.autoCheck = false
-        assertFalse(RunChecker.quickLook(contexte, "test")); assertNull(RunChecker.unseen(contexte)); assertTrue(RunChecker.check(contexte, "test").isEmpty())
-        settings.autoCheck = true; settings.initialized = false
+        assertFalse(RunChecker.quickLook(contexte, "test"))
+        assertNull(RunChecker.unseen(contexte))
+        assertTrue(RunChecker.check(contexte, "test").isEmpty())
+        settings.autoCheck = true
+        settings.initialized = false
         assertNull(RunChecker.unseen(contexte))
         assertTrue(FauxWeb.recues.isEmpty())
     }
 
     @Test fun `premiere synchro - les courses presentes sont marquees vues`() {
-        db.upsert(activite(1)); db.upsert(activite(2, type = "cycling"))
+        db.upsert(activite(1))
+        db.upsert(activite(2, type = "cycling"))
         settings.initialized = false
         RunChecker.markAllSeen(contexte)
-        assertEquals(setOf("1"), settings.seenIds); assertTrue(settings.initialized)
+        assertEquals(setOf("1"), settings.seenIds)
+        assertTrue(settings.initialized)
     }
 
     @Test fun `une course trop ancienne est marquee vue sans notification`() {

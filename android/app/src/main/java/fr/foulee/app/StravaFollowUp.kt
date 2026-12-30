@@ -1,18 +1,18 @@
 package fr.foulee.app
 
 import android.content.Context
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.Constraints
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import java.util.concurrent.TimeUnit
 import fr.foulee.app.data.Db
 import fr.foulee.app.data.Settings
 import fr.foulee.app.domain.StravaTexts
 import fr.foulee.app.sync.StravaSync
+import java.util.concurrent.TimeUnit
 
 /**
  * A new run is on Garmin well before it is on Strava (Strava gets it a few minutes later, and the home server a bit after that). Once a run is

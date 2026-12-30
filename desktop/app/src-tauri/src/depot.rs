@@ -13,7 +13,8 @@ pub const LIRE_RESSENTIS: &str = "SELECT * FROM feelings";
 pub const LIRE_NOLIO: &str = "SELECT * FROM nolio_evenements ORDER BY date, heure, id";
 pub const LIRE_STRAVA: &str = "SELECT * FROM strava_activites ORDER BY debut_local, id";
 pub const ROLE_RETIRER: &str = "DELETE FROM lap_roles WHERE activity_id = ? AND idx = ?";
-pub const ROLE_DEFINIR: &str = "INSERT INTO lap_roles (activity_id, idx, role) VALUES (?, ?, ?) ON CONFLICT (activity_id, idx) DO UPDATE SET role = excluded.role";
+pub const ROLE_DEFINIR: &str =
+    "INSERT INTO lap_roles (activity_id, idx, role) VALUES (?, ?, ?) ON CONFLICT (activity_id, idx) DO UPDATE SET role = excluded.role";
 pub const ROLES_EFFACER: &str = "DELETE FROM lap_roles WHERE activity_id = ?";
 pub const CATEGORIE_DEFINIR: &str = "UPDATE activities SET manual_category = ? WHERE id = ?";
 pub const RESSENTI_ENREGISTRER: &str = "INSERT INTO feelings (activity_id, rpe, legs, pain, note, answered_at) VALUES (?,?,?,?,?,?) ON CONFLICT (activity_id) DO UPDATE SET rpe = excluded.rpe, legs = excluded.legs, pain = excluded.pain, note = excluded.note, answered_at = excluded.answered_at";
@@ -24,7 +25,8 @@ pub const ETAT_NOLIO: &str = "SELECT count(*) AS n, max(lu_le) AS dernier FROM n
 pub const ETAT_STRAVA: &str = "SELECT count(*) AS n, max(lu_le) AS dernier FROM strava_activites";
 pub const DEMO_SEANCE: &str = "INSERT OR IGNORE INTO activities (id, source, external_id, start_local, type, distance, duration, avg_speed, avg_hr, max_hr, training_load, name, elevation, manual_category, trimp) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
 pub const DEMO_TOUR: &str = "INSERT OR IGNORE INTO laps (activity_id, idx, distance, duration, avg_speed, avg_hr, max_hr, elevation_gain, intensity_type, step_index) VALUES (?,?,?,?,?,?,?,?,?,?)";
-pub const DEMO_JOUR: &str = "INSERT OR IGNORE INTO daily (date, resting_hr, avg_stress, body_battery_high, sleep_seconds, sleep_score, hrv_night, steps) VALUES (?,?,?,?,?,?,?,?)";
+pub const DEMO_JOUR: &str =
+    "INSERT OR IGNORE INTO daily (date, resting_hr, avg_stress, body_battery_high, sleep_seconds, sleep_score, hrv_night, steps) VALUES (?,?,?,?,?,?,?,?)";
 pub const DEMO_RESSENTI: &str = "INSERT OR IGNORE INTO feelings (activity_id, rpe, legs, pain, note, answered_at) VALUES (?,?,?,?,?,?)";
 
 /// Toutes les tables du schéma, les tables enfants d'abord : « Tout effacer » les vide (un test vérifie qu'aucune n'est oubliée).
@@ -85,7 +87,12 @@ pub struct Ressenti {
 }
 
 pub fn enregistrer_ressenti(c: &Connection, r: &Ressenti) -> Result<(), String> {
-    executer(c, RESSENTI_ENREGISTRER, &[r.activity_id.into(), r.rpe.into(), r.legs.into(), r.pain.into(), r.note.as_str().into(), r.answered_at.as_str().into()]).map(drop)
+    executer(
+        c,
+        RESSENTI_ENREGISTRER,
+        &[r.activity_id.into(), r.rpe.into(), r.legs.into(), r.pain.into(), r.note.as_str().into(), r.answered_at.as_str().into()],
+    )
+    .map(drop)
 }
 
 pub fn lire_reglage(c: &Connection, cle: &str) -> Result<Option<String>, String> {
@@ -160,7 +167,8 @@ mod tests {
     #[test]
     fn les_commandes_ecrivent_et_relisent() {
         let c = base();
-        c.execute("INSERT INTO activities (id, source, external_id, start_local, type) VALUES (1, 'garmin', '1', '2026-11-01T08:00:00', 'running')", []).unwrap();
+        c.execute("INSERT INTO activities (id, source, external_id, start_local, type) VALUES (1, 'garmin', '1', '2026-11-01T08:00:00', 'running')", [])
+            .unwrap();
         definir_role(&c, 1, 0, Some("WORK")).unwrap();
         assert!(definir_role(&c, 1, 1, Some("AUTRE CHOSE")).is_err(), "rôle refusé par le schéma");
         assert_eq!(charger(&c).unwrap().roles.len(), 1);

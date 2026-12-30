@@ -1,4 +1,4 @@
-use super::{dossier_app, Progression};
+use super::{Progression, dossier_app};
 use crate::navigateur;
 use crate::verrous::TelechargementPris;
 use tauri::{AppHandle, Emitter};

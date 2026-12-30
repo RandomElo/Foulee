@@ -1,13 +1,13 @@
 package fr.foulee.app.sync
 
 import android.content.Context
-import org.json.JSONObject
+import fr.foulee.app.data.Http
+import fr.foulee.app.data.Settings
 import java.io.IOException
 import java.util.UUID
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
-import fr.foulee.app.data.Http
-import fr.foulee.app.data.Settings
+import org.json.JSONObject
 
 class AuthException(message: String) : IOException(message)
 
@@ -111,7 +111,7 @@ class GarminAuth(context: Context) {
         val headers = mapOf(
             "User-Agent" to UA_APP,
             "Content-Type" to "application/x-www-form-urlencoded",
-            "Authorization" to oauth1Header("POST", url, emptyMap(), form, settings.oauth1Token, settings.oauth1Secret),
+            "Authorization" to oauth1Header("POST", url, emptyMap(), form, settings.oauth1Token, settings.oauth1Secret)
         )
         val response = Http.request("POST", url, headers, Http.query(form))
         if (response.code !in 200..299) throw AuthException("Garmin a refusé le renouvellement de session (HTTP ${response.code}).")
@@ -143,7 +143,7 @@ class GarminAuth(context: Context) {
             "oauth_nonce" to UUID.randomUUID().toString().replace("-", ""),
             "oauth_signature_method" to "HMAC-SHA1",
             "oauth_timestamp" to (System.currentTimeMillis() / 1000).toString(),
-            "oauth_version" to "1.0",
+            "oauth_version" to "1.0"
         )
         if (token != null) oauth["oauth_token"] = token
         val all = (oauth + query + form).entries.map { Http.encode(it.key) to Http.encode(it.value) }.sortedWith(compareBy({ it.first }, { it.second }))

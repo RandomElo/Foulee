@@ -1,18 +1,17 @@
 package fr.foulee.app
 
 import android.content.Context
+import fr.foulee.app.data.Db
+import fr.foulee.app.data.Settings
+import fr.foulee.app.sync.SyncEngine
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import kotlin.concurrent.thread
-import fr.foulee.app.data.Db
-import fr.foulee.app.data.Run
-import fr.foulee.app.data.Settings
-import fr.foulee.app.sync.SyncEngine
 
 @RunWith(RobolectricTestRunner::class)
 class SyncEngineTest {
@@ -22,7 +21,8 @@ class SyncEngineTest {
         connecter(contexte)
         contexte.getSharedPreferences("foulee", Context.MODE_PRIVATE).edit().remove("stravaUrl").commit()
         FauxWeb.installer(::fauxGarmin)
-        db = Db(contexte); db.clear()
+        db = Db(contexte)
+        db.clear()
     }
 
     @Test fun `synchro complete - succes, journal et historique`() {
@@ -57,19 +57,30 @@ class SyncEngineTest {
     }
 
     @Test fun `une seule synchro a la fois`() {
-        val dedans = CountDownLatch(1); val sortir = CountDownLatch(1)
-        FauxWeb.installer { r -> if (r.url.path.endsWith("socialProfile")) { dedans.countDown(); sortir.await(20, TimeUnit.SECONDS) }; fauxGarmin(r) }
+        val dedans = CountDownLatch(1)
+        val sortir = CountDownLatch(1)
+        FauxWeb.installer { r ->
+            if (r.url.path.endsWith("socialProfile")) {
+                dedans.countDown()
+                sortir.await(20, TimeUnit.SECONDS)
+            }
+            fauxGarmin(r)
+        }
         var premier: String? = null
         val fil = thread { premier = SyncEngine.run(contexte, "today", "manual") }
         assertTrue(dedans.await(20, TimeUnit.SECONDS))
         assertNull(SyncEngine.run(contexte, "today", "manual"))
         assertNotNull(SyncEngine.current)
-        sortir.countDown(); fil.join(30_000)
+        sortir.countDown()
+        fil.join(30_000)
         assertEquals("success", premier)
     }
 
     @Test fun `le verrou se libere si la preparation echoue`() {
-        val schema = db.readableDatabase.rawQuery("SELECT sql FROM sqlite_master WHERE name = 'daily'", null).use { it.moveToFirst(); it.getString(0) }
+        val schema = db.readableDatabase.rawQuery("SELECT sql FROM sqlite_master WHERE name = 'daily'", null).use {
+            it.moveToFirst()
+            it.getString(0)
+        }
         db.writableDatabase.execSQL("DROP TABLE daily")
         assertThrows(Exception::class.java) { SyncEngine.run(contexte, "today", "manual") }
         db.writableDatabase.execSQL(schema)

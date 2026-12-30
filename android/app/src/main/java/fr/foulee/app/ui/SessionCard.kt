@@ -1,6 +1,5 @@
 package fr.foulee.app.ui
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,15 +34,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.time.LocalDate
-import kotlin.math.abs
-import kotlin.math.roundToInt
 import fr.foulee.app.data.ActivityRow
 import fr.foulee.app.domain.Fmt
 import fr.foulee.app.domain.Insights
 import fr.foulee.app.domain.SessionAnalysis
+import java.time.LocalDate
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private fun fr(v: Double, digits: Int = 0) = Insights.dec(abs(v), digits)
 
@@ -96,7 +95,7 @@ fun SessionAnalysisCard(analysis: SessionAnalysis) {
                     // Solid dark pill with white text (readable), plus an arrow so color is not the only cue
                     Row(
                         Modifier.clip(RoundedCornerShape(50)).background(if (slower) Color(0xFFC2410C) else Color(0xFF047857)).padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(if (slower) Icons.Filled.ArrowDownward else Icons.Filled.ArrowUpward, null, Modifier.size(13.dp), tint = Color.White)
                         Text(c.label, Modifier.padding(start = 4.dp), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -112,8 +111,10 @@ fun SessionAnalysisCard(analysis: SessionAnalysis) {
                 Text("Ce qui influence tes séances, d'après tes ${analysis.sampleSize} fractionnés", Modifier.weight(1f), color = pal.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 Icon(Icons.Filled.ExpandMore, null, Modifier.size(18.dp).rotate(if (showTrends) 180f else 0f), tint = pal.accent)
             }
-            if (showTrends) Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                trends.forEach { Text(it.text, color = pal.text.copy(alpha = 0.85f), fontSize = 14.sp, lineHeight = 20.sp) }
+            if (showTrends) {
+                Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    trends.forEach { Text(it.text, color = pal.text.copy(alpha = 0.85f), fontSize = 14.sp, lineHeight = 20.sp) }
+                }
             }
         }
     }

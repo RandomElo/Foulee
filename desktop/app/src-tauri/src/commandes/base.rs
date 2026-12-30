@@ -1,4 +1,4 @@
-use super::{avec_base, dossier_app, Base};
+use super::{Base, avec_base, dossier_app};
 use crate::depot::{self, Demo, Donnees, Ressenti};
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Manager};

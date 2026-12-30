@@ -1,10 +1,10 @@
 package fr.foulee.app.domain
 
+import fr.foulee.app.data.ActivityRow
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
-import fr.foulee.app.data.ActivityRow
 
 class WindowSession(val activity: ActivityRow, val category: String, val km: Double, val points: Double)
 
@@ -20,7 +20,12 @@ object LoadCompare {
     private fun dec(v: Double) = Insights.dec(v, 1)
 
     private val nouns = mapOf(
-        "competition" to "compétitions", "interval" to "fractionné", "long" to "sorties longues", "easy" to "footings", "strength" to "musculation", "other" to "autres sports",
+        "competition" to "compétitions",
+        "interval" to "fractionné",
+        "long" to "sorties longues",
+        "easy" to "footings",
+        "strength" to "musculation",
+        "other" to "autres sports"
     )
 
     fun pluralLabel(category: String) = when (category) {
@@ -70,7 +75,10 @@ object LoadCompare {
         // The biggest move in the other direction, so the table never contradicts the sentence silently
         val against = categories.firstOrNull { abs(it.delta) >= 1 && sign(it.delta) != sign(delta) }
         val counter = against?.let { ", même si tu as fait ${if (it.delta > 0) "plus" else "moins"} de ${nouns[it.category]} (${it.count} contre ${dec(it.avgCount)})" } ?: ""
-        return if (reasons.isNotEmpty()) "$head, surtout parce que tu as fait ${Txt.join(reasons)}$counter."
-        else "$head, sans type de séance qui ressorte : c'est l'ensemble qui est ${if (up) "plus" else "moins"} chargé$counter."
+        return if (reasons.isNotEmpty()) {
+            "$head, surtout parce que tu as fait ${Txt.join(reasons)}$counter."
+        } else {
+            "$head, sans type de séance qui ressorte : c'est l'ensemble qui est ${if (up) "plus" else "moins"} chargé$counter."
+        }
     }
 }

@@ -1,16 +1,8 @@
 package fr.foulee.app
 
 import android.content.Context
-import org.json.JSONArray
-import org.json.JSONObject
-import org.junit.Assert.*
-import org.junit.Before
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import fr.foulee.app.data.ActivityRow
 import fr.foulee.app.data.Db
-import fr.foulee.app.data.Run
 import fr.foulee.app.data.Secret
 import fr.foulee.app.data.Settings
 import fr.foulee.app.domain.Categories
@@ -18,6 +10,12 @@ import fr.foulee.app.sync.StravaActivity
 import fr.foulee.app.sync.StravaCheck
 import fr.foulee.app.sync.StravaError
 import fr.foulee.app.sync.StravaSync
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /** Appariement (mêmes cas que strava.partage.test.ts), lecture du serveur maison et vérification des labels, sur un faux serveur. */
 @RunWith(RobolectricTestRunner::class)
@@ -27,7 +25,8 @@ class StravaMatchTest {
 
     @Before fun preparer() {
         contexte.getSharedPreferences("foulee", Context.MODE_PRIVATE).edit().clear().commit()
-        db = Db(contexte); db.clear()
+        db = Db(contexte)
+        db.clear()
         settings = Settings(contexte)
     }
 
@@ -48,7 +47,8 @@ class StravaMatchTest {
     }
 
     @Test fun `deux seances Garmin trop proches - rien n'est devine`() {
-        db.upsert(activite(1, "2026-11-10 07:00:10")); db.upsert(activite(2, "2026-11-10 06:59:50"))
+        db.upsert(activite(1, "2026-11-10 07:00:10"))
+        db.upsert(activite(2, "2026-11-10 06:59:50"))
         db.upsertStrava(listOf(StravaActivity("1", "Run", "x", "", emptyList(), "2026-11-10 07:00:00", 3000.0, null, null, null, null)))
         StravaSync.match(db)
         assertNull(db.stravaActivities().single().garminId)
@@ -63,7 +63,8 @@ class StravaMatchTest {
         assertEquals("https://strava.test", StravaSync.normalize(" strava.test/ "))
         assertEquals("https://strava.home", StravaSync.normalize("http://strava.home"))
         assertEquals("https://strava.test", StravaSync.normalize("https://strava.test"))
-        assertNull(StravaSync.normalize("  ")); assertNull(StravaSync.normalize(null))
+        assertNull(StravaSync.normalize("  "))
+        assertNull(StravaSync.normalize(null))
     }
 
     private val reponse = """{"activites":[{"stravaId":"55","sport":"Run","nom":"Footing","description":null,"labels":["Race"],"debut":"2026-11-10T06:00:00Z","debutLocal":"2026-11-10T07:00:00Z","dureeTotaleS":3000},{"sport":"Run"}],"suivant":"curseur-2","sessionStrava":"connecte"}"""
@@ -79,7 +80,8 @@ class StravaMatchTest {
         serveur()
         db.upsert(activite(1, "2026-11-10 07:00:00"))
         val r = StravaSync.run(settings, db)
-        assertEquals(1, r.count); assertNull(r.warning)
+        assertEquals(1, r.count)
+        assertNull(r.warning)
         assertEquals(1L, db.stravaActivities().single().garminId)
         assertEquals("2026-11-10 07:00:00", db.stravaActivities().single().startLocal)
         assertEquals("curseur-2", settings.stravaCursor)
@@ -108,7 +110,8 @@ class StravaMatchTest {
         StravaCheck.run(settings, db, items)
         assertTrue(db.stravaSent().isEmpty())
         val rapport = StravaCheck.run(settings, db, items, apply = true)
-        assertFalse(rapport.simulation); assertEquals("ecrit", rapport.results.single().status)
+        assertFalse(rapport.simulation)
+        assertEquals("ecrit", rapport.results.single().status)
         assertTrue(StravaCheck.candidates(db, listOf(a), true).isEmpty())
     }
 

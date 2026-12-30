@@ -1,8 +1,5 @@
 package fr.foulee.app.domain
 
-import org.json.JSONArray
-import org.json.JSONObject
-import java.time.LocalDate
 import fr.foulee.app.data.ActivityRow
 import fr.foulee.app.data.Db
 import fr.foulee.app.data.Lap
@@ -10,6 +7,9 @@ import fr.foulee.app.data.Settings
 import fr.foulee.app.sync.StravaError
 import fr.foulee.app.sync.StravaSync
 import fr.foulee.app.ui.Snapshot
+import java.time.LocalDate
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** A title and a description ready to go to Strava for one session. */
 class TextItem(val activity: ActivityRow, val text: StravaText, val key: String, val hash: String, val json: JSONObject) {
@@ -132,12 +132,14 @@ object StravaTexts {
             fun waiting() = pending(db, db.activities(), { Insights.analyze(db) }, since, settings.easyTexts).filter { "${it.key}:${it.hash}" !in simulated }
             var items = waiting()
             // An addition writes over his description: made from a copy read just now, or not at all
-            if (items.any { it.addition }) items = try {
-                StravaSync.run(settings, db)
-                waiting()
-            } catch (e: Exception) {
-                db.addLog("W", "strava", "ajout sous ta description remis à plus tard : ${e.message}")
-                items.filterNot { it.addition }
+            if (items.any { it.addition }) {
+                items = try {
+                    StravaSync.run(settings, db)
+                    waiting()
+                } catch (e: Exception) {
+                    db.addLog("W", "strava", "ajout sous ta description remis à plus tard : ${e.message}")
+                    items.filterNot { it.addition }
+                }
             }
             if (items.isEmpty()) return null
             val outcome = send(settings, db, items)
@@ -154,8 +156,9 @@ object StravaTexts {
         val sent = db.stravaSent()
         // His own description, with or without the figures already under it: only the figures go, never the app's text
         // (the server would let it replace a text which ends with the signature)
-        if (hasOwnDescription(a) || s.description.contains(StravaTextBuilder.APPENDED) || sent["f${a.id}"] != null)
+        if (hasOwnDescription(a) || s.description.contains(StravaTextBuilder.APPENDED) || sent["f${a.id}"] != null) {
             return if (s.description.isBlank()) null else appendItem(a, snap.analysis, snap.activities)
+        }
         // A title or a text he changed on Strava: nothing is written over it
         if (editedOnStrava(a, sent)) return null
         return textOf(a, snap.analysis, db.lapsOf(listOf(a.id))[a.id], snap.history, snap.activities)?.let { itemOf(a, it) }
@@ -172,7 +175,12 @@ object StravaTexts {
         var left = written
         val ok = mutableListOf<TextItem>()
         for (attempt in 1..3) {
-            val onServer = try { StravaSync.readBack(settings, since).associateBy { it.id } } catch (e: Exception) { db.addLog("W", "strava", "relecture impossible : ${e.message}"); break }
+            val onServer = try {
+                StravaSync.readBack(settings, since).associateBy { it.id }
+            } catch (e: Exception) {
+                db.addLog("W", "strava", "relecture impossible : ${e.message}")
+                break
+            }
             val (good, rest) = left.partition { onServer[it.activity.strava?.id]?.let { s -> same(s.name, it.text.name) && same(s.description, it.text.description) } == true }
             ok += good
             left = rest

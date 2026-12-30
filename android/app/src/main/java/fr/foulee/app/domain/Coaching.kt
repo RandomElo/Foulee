@@ -1,10 +1,9 @@
 package fr.foulee.app.domain
 
+import fr.foulee.app.data.ActivityRow
 import java.time.DayOfWeek
 import java.time.LocalDate
-import kotlin.math.abs
 import kotlin.math.roundToInt
-import fr.foulee.app.data.ActivityRow
 
 /** One band of the global load (on 20): the term of training it stands for. */
 class LoadZone(val index: Int, val label: String, val from: Double, val to: Double, val meaning: String)
@@ -16,7 +15,7 @@ object LoadZones {
         "Semaine allégée : bonne pour récupérer, peu de progrès.",
         "Tu entretiens ta forme sans la pousser.",
         "Une charge qui fait progresser et que tu absorbes bien.",
-        "Tu charges plus que tu ne récupères : surveille ta forme et allège les prochains jours.",
+        "Tu charges plus que tu ne récupères : surveille ta forme et allège les prochains jours."
     )
 
     /** Upper limits of the first four zones; the last one runs to 20. */
@@ -55,7 +54,11 @@ object SessionRemark {
         if (sa == null) return null
         // "à cause" + "d'une nuit courte", "de la chaleur", "de peu de récupération": the preposition follows the cause
         val why = sa.contributions.filter { it.effectPct < 0 }.firstNotNullOfOrNull { c -> cause(c) }?.let {
-            when { it.startsWith("un") -> "d'$it"; it.startsWith("de ") -> it; else -> "de $it" }
+            when {
+                it.startsWith("un") -> "d'$it"
+                it.startsWith("de ") -> it
+                else -> "de $it"
+            }
         }
         val sentences = mutableListOf<String>()
         // His fastest and his slowest rep of the main group: they may wander by 6 % of the pace on long reps, 12 % on reps under 2 minutes (GPS and the
@@ -75,8 +78,9 @@ object SessionRemark {
                 (if (irregular) ", répétitions $range." else ".")
         } else if (irregular) sentences += "Répétitions irrégulières : $range."
         val hr = sa.hrDelta
-        if (hr != null && hr >= 5) sentences += "FC plus haute que d'habitude (+${hr.roundToInt()} bpm)" + (why?.let { ", sûrement à cause $it" } ?: "") + "."
-        else if ((sa.paceDeltaSecPerKm ?: 0) >= 3 && sa.verdict in setOf("below", "hard")) {
+        if (hr != null && hr >= 5) {
+            sentences += "FC plus haute que d'habitude (+${hr.roundToInt()} bpm)" + (why?.let { ", sûrement à cause $it" } ?: "") + "."
+        } else if ((sa.paceDeltaSecPerKm ?: 0) >= 3 && sa.verdict in setOf("below", "hard")) {
             sentences += "Allures plus lentes que d'habitude (+${sa.paceDeltaSecPerKm} s/km)" + (why?.let { ", sûrement à cause $it" } ?: "") + "."
         }
         sa.hrRecovery?.let { if (it.last - it.first <= -6 && sentences.size < 2) sentences += "Ta FC redescendait moins bien pendant les récups en fin de séance." }
@@ -89,9 +93,16 @@ class WeekInterval(val day: LocalDate, val title: String, val remark: String?, v
 
 /** What a week looked like: the figures, then a small focus on the hard work. [lines] is the text of the Strava description. */
 class WeekReview(
-    val monday: LocalDate, val km: Double, val sessions: Int, val runs: Int, val lastKm: Double, val load: Double?, val zone: LoadZone?,
+    val monday: LocalDate,
+    val km: Double,
+    val sessions: Int,
+    val runs: Int,
+    val lastKm: Double,
+    val load: Double?,
+    val zone: LoadZone?,
     /** The interval sessions of the week */
-    val intervals: List<WeekInterval>, val intensePct: Int?,
+    val intervals: List<WeekInterval>,
+    val intensePct: Int?
 ) {
     fun dayName(d: LocalDate): String = d.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.FRANCE).replaceFirstChar { it.uppercase() }
 
@@ -102,8 +113,9 @@ class WeekReview(
             add("Bilan de la semaine : ${Fmt.num(km, 0)} km en ${Txt.plural(sessions, "séance")}" + if (lastKm > 0) " (${Fmt.num(lastKm, 0)} km la semaine d'avant)." else ".")
             if (load != null && zone != null) add("Charge globale : ${Fmt.num(load)}/20 (${zone.label}).")
             add("")
-            if (intervals.isEmpty()) add("Pas de fractionné cette semaine.")
-            else {
+            if (intervals.isEmpty()) {
+                add("Pas de fractionné cette semaine.")
+            } else {
                 add("Fractionné :")
                 intervals.forEachIndexed { i, s ->
                     if (i > 0) add("")
@@ -111,7 +123,10 @@ class WeekReview(
                     s.remark?.let { add(it) }
                 }
             }
-            intensityLine?.let { add(""); add(it) }
+            intensityLine?.let {
+                add("")
+                add(it)
+            }
         }
 }
 
@@ -161,9 +176,12 @@ object WeekReviews {
         return WeekReview(
             monday, runs.sumOf { it.distance ?: 0.0 } / 1000, SessionCount.count(runs), runs.size, before.sumOf { it.distance ?: 0.0 } / 1000, load, load?.let { LoadZones.of(it) },
             runs.filter { it.category == "interval" }.sortedBy { it.startLocal }.mapNotNull { a ->
-                a.intervalTitle?.let { title -> val note = history?.noteOf(a.id); WeekInterval(day(a), withoutRecoveries(title), note?.remark, note?.summary) }
+                a.intervalTitle?.let { title ->
+                    val note = history?.noteOf(a.id)
+                    WeekInterval(day(a), withoutRecoveries(title), note?.remark, note?.summary)
+                }
             },
-            if (total > 0) (100 * hard / total).roundToInt() else null,
+            if (total > 0) (100 * hard / total).roundToInt() else null
         )
     }
 

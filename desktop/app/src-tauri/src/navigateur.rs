@@ -5,18 +5,18 @@
 //! Sécurité : sandbox de Chrome gardée, profil dédié à l'appli (jamais le profil quotidien de l'utilisateur), téléchargement
 //! depuis un seul hôte en HTTPS sans redirection, version et SHA-256 épinglés dans le code, dézippage protégé contre les chemins piégés.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use tungstenite::{stream::MaybeTlsStream, Message, WebSocket};
+use tungstenite::{Message, WebSocket, stream::MaybeTlsStream};
 
-use crate::processus::{self, Navigateur, NAVIGATEURS};
+use crate::processus::{self, NAVIGATEURS, Navigateur};
 
 /// Chrome for Testing épinglé (stable au 2026-11-14). Mettre à jour avec l'appli : version, tailles et empreintes ensemble.
 pub const VERSION: &str = "157.0.8103.78";
@@ -32,10 +32,18 @@ pub struct Plateforme {
 pub fn plateforme() -> Option<Plateforme> {
     let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
     match (os, arch) {
-        ("linux", "x86_64") => Some(Plateforme { cft: "linux64", taille: 203_266_906, sha256: "9223832977a13db3646201b1341c1f9cf08afa3ceae92540116d7b0c062364fb" }),
-        ("macos", "aarch64") => Some(Plateforme { cft: "mac-arm64", taille: 196_634_479, sha256: "bf3b49d0fe62a62397e98641aa736ef813c46014f03ec13d4913442e6966c7fc" }),
-        ("macos", "x86_64") => Some(Plateforme { cft: "mac-x64", taille: 207_246_731, sha256: "8f9590a4e011ba4ea135f50c711f8bf2c7f32b1fac20de68d1b85f010f095ab3" }),
-        ("windows", "x86_64") => Some(Plateforme { cft: "win64", taille: 209_854_321, sha256: "5f6ec40206407112702e163bf694d07f9fdc8ccbd346c70ce61fa62f716493f9" }),
+        ("linux", "x86_64") => {
+            Some(Plateforme { cft: "linux64", taille: 203_266_906, sha256: "9223832977a13db3646201b1341c1f9cf08afa3ceae92540116d7b0c062364fb" })
+        }
+        ("macos", "aarch64") => {
+            Some(Plateforme { cft: "mac-arm64", taille: 196_634_479, sha256: "bf3b49d0fe62a62397e98641aa736ef813c46014f03ec13d4913442e6966c7fc" })
+        }
+        ("macos", "x86_64") => {
+            Some(Plateforme { cft: "mac-x64", taille: 207_246_731, sha256: "8f9590a4e011ba4ea135f50c711f8bf2c7f32b1fac20de68d1b85f010f095ab3" })
+        }
+        ("windows", "x86_64") => {
+            Some(Plateforme { cft: "win64", taille: 209_854_321, sha256: "5f6ec40206407112702e163bf694d07f9fdc8ccbd346c70ce61fa62f716493f9" })
+        }
         _ => None,
     }
 }
@@ -57,16 +65,22 @@ fn candidats() -> Vec<(&'static str, PathBuf)> {
     match std::env::consts::OS {
         "linux" => {
             for (n, c) in [
-                ("Chrome", "/usr/bin/google-chrome-stable"), ("Chrome", "/usr/bin/google-chrome"), ("Chromium", "/usr/bin/chromium"),
-                ("Chromium", "/usr/bin/chromium-browser"), ("Edge", "/usr/bin/microsoft-edge"), ("Brave", "/usr/bin/brave-browser"),
+                ("Chrome", "/usr/bin/google-chrome-stable"),
+                ("Chrome", "/usr/bin/google-chrome"),
+                ("Chromium", "/usr/bin/chromium"),
+                ("Chromium", "/usr/bin/chromium-browser"),
+                ("Edge", "/usr/bin/microsoft-edge"),
+                ("Brave", "/usr/bin/brave-browser"),
             ] {
                 v.push((n, PathBuf::from(c)));
             }
         }
         "macos" => {
             for (n, c) in [
-                ("Chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"), ("Chromium", "/Applications/Chromium.app/Contents/MacOS/Chromium"),
-                ("Edge", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"), ("Brave", "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"),
+                ("Chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+                ("Chromium", "/Applications/Chromium.app/Contents/MacOS/Chromium"),
+                ("Edge", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
+                ("Brave", "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"),
             ] {
                 v.push((n, PathBuf::from(c)));
             }
@@ -170,10 +184,12 @@ pub fn dezipper(zip_path: &Path, dest: &Path) -> Result<(), String> {
     fs::create_dir_all(dest).map_err(|e| e.to_string())?;
     for i in 0..archive.len() {
         let mut entree = archive.by_index(i).map_err(|e| e.to_string())?;
-        let relatif = entree.enclosed_name().ok_or_else(|| format!("chemin refusé dans l'archive : {}", entree.name()))?;
+        let nom = entree.name().map(|n| n.into_owned()).unwrap_or_default();
+        // zip rend relatif un chemin absolu au lieu de le refuser : une archive qui en contient un est piégée, on la refuse
+        let relatif = entree.enclosed_name().filter(|_| !nom.starts_with(['/', '\\'])).ok_or_else(|| format!("chemin refusé dans l'archive : {nom}"))?;
         let cible = dest.join(relatif);
         if !cible.starts_with(dest) {
-            return Err(format!("chemin refusé dans l'archive : {}", entree.name()));
+            return Err(format!("chemin refusé dans l'archive : {nom}"));
         }
         if entree.is_dir() {
             fs::create_dir_all(&cible).map_err(|e| e.to_string())?;
@@ -327,7 +343,10 @@ impl Session {
     /// Ouvre `url` dans un nouvel onglet et attend la fin du chargement. Rend (cible, session).
     fn ouvrir_onglet(&mut self, url: &str) -> Result<(String, String), String> {
         let cible = self.appeler("Target.createTarget", json!({ "url": "about:blank" }), None)?["targetId"].as_str().ok_or("onglet non créé")?.to_string();
-        let sid = self.appeler("Target.attachToTarget", json!({ "targetId": cible, "flatten": true }), None)?["sessionId"].as_str().ok_or("session non créée")?.to_string();
+        let sid = self.appeler("Target.attachToTarget", json!({ "targetId": cible, "flatten": true }), None)?["sessionId"]
+            .as_str()
+            .ok_or("session non créée")?
+            .to_string();
         self.appeler("Page.enable", json!({}), Some(&sid))?;
         self.appeler("Page.navigate", json!({ "url": url }), Some(&sid))?;
         let debut = Instant::now();
@@ -384,10 +403,18 @@ impl Session {
     /// Rend `None` si aucune page ne correspond.
     pub fn evaluer_sur_page(&mut self, prefixe: &str, script: &str) -> Result<Option<Value>, String> {
         let r = self.appeler("Target.getTargets", json!({}), None)?;
-        let Some(cible) = r["targetInfos"].as_array().and_then(|a| a.iter().find(|t| t["type"] == "page" && t["url"].as_str().is_some_and(|u| u.starts_with(prefixe)))).and_then(|t| t["targetId"].as_str()).map(str::to_string) else {
+        let Some(cible) = r["targetInfos"]
+            .as_array()
+            .and_then(|a| a.iter().find(|t| t["type"] == "page" && t["url"].as_str().is_some_and(|u| u.starts_with(prefixe))))
+            .and_then(|t| t["targetId"].as_str())
+            .map(str::to_string)
+        else {
             return Ok(None);
         };
-        let sid = self.appeler("Target.attachToTarget", json!({ "targetId": cible, "flatten": true }), None)?["sessionId"].as_str().ok_or("session non créée")?.to_string();
+        let sid = self.appeler("Target.attachToTarget", json!({ "targetId": cible, "flatten": true }), None)?["sessionId"]
+            .as_str()
+            .ok_or("session non créée")?
+            .to_string();
         let v = self.evaluer_dans(&sid, script);
         let _ = self.appeler("Target.detachFromTarget", json!({ "sessionId": sid }), None);
         v.map(Some)
@@ -396,7 +423,10 @@ impl Session {
     /// Adresses des onglets de page ouverts (pour savoir où en est l'utilisateur pendant la connexion).
     pub fn urls_pages(&mut self) -> Result<Vec<String>, String> {
         let r = self.appeler("Target.getTargets", json!({}), None)?;
-        Ok(r["targetInfos"].as_array().map(|a| a.iter().filter(|t| t["type"] == "page").filter_map(|t| t["url"].as_str().map(str::to_string)).collect()).unwrap_or_default())
+        Ok(r["targetInfos"]
+            .as_array()
+            .map(|a| a.iter().filter(|t| t["type"] == "page").filter_map(|t| t["url"].as_str().map(str::to_string)).collect())
+            .unwrap_or_default())
     }
 
     pub fn version(&mut self) -> Result<String, String> {
@@ -486,7 +516,10 @@ mod tests {
 
     #[test]
     fn chaque_plateforme_a_une_empreinte_de_64_hex_et_une_url_sur_le_bon_hote() {
-        for (cft, sha) in [("linux64", "9223832977a13db3646201b1341c1f9cf08afa3ceae92540116d7b0c062364fb"), ("win64", "5f6ec40206407112702e163bf694d07f9fdc8ccbd346c70ce61fa62f716493f9")] {
+        for (cft, sha) in [
+            ("linux64", "9223832977a13db3646201b1341c1f9cf08afa3ceae92540116d7b0c062364fb"),
+            ("win64", "5f6ec40206407112702e163bf694d07f9fdc8ccbd346c70ce61fa62f716493f9"),
+        ] {
             assert_eq!(sha.len(), 64);
             let p = Plateforme { cft, taille: 1, sha256: sha };
             assert!(url_telechargement(&p).starts_with("https://storage.googleapis.com/chrome-for-testing-public/157."));
@@ -620,7 +653,12 @@ mod tests {
     #[ignore]
     fn installation_reelle_de_chrome_for_testing() {
         let dossier = dossier_test("reel");
-        let exe = installer_cft(&dossier, |r, t| if t > 0 && r % (20 * 1024 * 1024) < 262144 { eprintln!("{} / {} Mo", r / 1_000_000, t / 1_000_000) }).unwrap();
+        let exe = installer_cft(&dossier, |r, t| {
+            if t > 0 && r % (20 * 1024 * 1024) < 262144 {
+                eprintln!("{} / {} Mo", r / 1_000_000, t / 1_000_000)
+            }
+        })
+        .unwrap();
         assert_eq!(choisir(&dossier).map(|c| c.chemin), Some(exe.to_string_lossy().into_owned()));
         let mut s = lancer(&exe, &dossier.join("profil"), false, "about:blank").unwrap();
         let v = s.version().unwrap();

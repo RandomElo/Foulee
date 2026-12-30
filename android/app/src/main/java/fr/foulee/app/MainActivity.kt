@@ -1,7 +1,5 @@
 package fr.foulee.app
 
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
@@ -13,28 +11,26 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -50,11 +46,14 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import fr.foulee.app.data.ActivityRow
 import fr.foulee.app.data.Settings
 import fr.foulee.app.domain.Fmt
@@ -82,7 +81,7 @@ private val tabs = listOf(
     Tab("Accueil", Icons.Filled.Home),
     Tab("Activités", Icons.Filled.DirectionsRun),
     Tab("Forme", Icons.Filled.MonitorHeart),
-    Tab("Utilisateur", Icons.Filled.Person),
+    Tab("Utilisateur", Icons.Filled.Person)
 )
 
 private const val USER_TAB = 3
@@ -116,10 +115,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // A view model: the running work and what the screens show outlive a recreation of the activity
-        val state = ViewModelProvider(this, object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T = AppState(applicationContext) as T
-        })[AppState::class.java]
+        val state = ViewModelProvider(
+            this,
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T = AppState(applicationContext) as T
+            }
+        )[AppState::class.java]
         appState = state
         if (state.loggedIn && Settings(applicationContext).autoCheck) Detection.schedule(this)
         setContent {
@@ -149,6 +151,7 @@ private fun App(state: AppState) {
     var openFrom by remember { mutableStateOf<Int?>(null) }
     // Each screen a session can be opened from keeps its state (position, filter, open sections) while the session is shown
     val screens = rememberSaveableStateHolder()
+
     // A fresh visit starts at the top: the state of every screen is dropped, except [keep]
     fun forget(keep: String? = null) = screenKeys.filter { it != keep }.forEach { screens.removeState(it) }
     fun closeReview() {
@@ -165,7 +168,12 @@ private fun App(state: AppState) {
     // A bad recovery is announced when the app opens, once a day
     val recovery = remember(snap) { snap?.let { RecoveryCheck.alert(it.analysis, it.activities) } }
     var recoverySeen by rememberSaveable { mutableStateOf(false) }
-    if (recovery != null && !recoverySeen && state.loggedIn && state.recoveryAlertDue()) RecoveryDialog(recovery) { recoverySeen = true; state.recoveryAlerted() }
+    if (recovery != null && !recoverySeen && state.loggedIn && state.recoveryAlertDue()) {
+        RecoveryDialog(recovery) {
+            recoverySeen = true
+            state.recoveryAlerted()
+        }
+    }
     // The neo looks color the top and bottom bars (white ones break the page); dark keeps them dark
     val barColor = if (pal.neo && !pal.dark) pal.yellow else pal.card
     val onBar = if (pal.neo && !pal.dark) pal.ink else pal.text
@@ -177,36 +185,67 @@ private fun App(state: AppState) {
                     Image(painterResource(if (pal.neo) R.drawable.logo_neo else R.drawable.logo), null, Modifier.size(24.dp))
                     Text(if (pal.neo) "FOULÉE" else "Foulée", Modifier.padding(start = 8.dp).weight(1f).padding(end = 8.dp), fontWeight = if (pal.neo) FontWeight.Black else FontWeight.SemiBold, fontSize = 17.sp, color = onBar)
                     // A touch on the pill starts a sync; while one is running it opens the sync page to follow it
-                    if (state.loggedIn) SyncBadge(state) { if (SyncEngine.current == null) state.sync("today") else { if (tab != USER_TAB) forget(); tab = USER_TAB; open = null; openFrom = null } }
+                    if (state.loggedIn) {
+                        SyncBadge(state) {
+                            if (SyncEngine.current == null) {
+                                state.sync("today")
+                            } else {
+                                if (tab != USER_TAB) forget()
+                                tab = USER_TAB
+                                open = null
+                                openFrom = null
+                            }
+                        }
+                    }
                 }
                 if (pal.neo) Box(Modifier.fillMaxWidth().height(pal.outline).background(pal.border))
             }
         },
         bottomBar = {
             Column {
-            if (pal.neo) Box(Modifier.fillMaxWidth().height(pal.outline).background(pal.border))
-            NavigationBar(containerColor = barColor) {
-                tabs.forEachIndexed { i, t ->
-                    NavigationBarItem(
-                        selected = tab == i, onClick = {
-                            // Tapping the tab already on screen changes nothing; any other move is a fresh visit
-                            forget(keep = screenKey(i).takeIf { open == null && tab == i && !review })
-                            tab = i; open = null; openFrom = null; review = false
-                        }, icon = { Icon(t.icon, null) }, label = { Text(if (i == USER_TAB) state.firstName ?: t.label else t.label, fontSize = 11.sp, maxLines = 1) },
-                        colors = if (pal.neo) NavigationBarItemDefaults.colors(selectedIconColor = pal.ink, selectedTextColor = onBar, indicatorColor = if (pal.dark) pal.yellow else Color.White, unselectedIconColor = if (pal.dark) pal.muted else pal.ink.copy(alpha = 0.7f), unselectedTextColor = if (pal.dark) pal.muted else pal.ink.copy(alpha = 0.7f))
-                        else NavigationBarItemDefaults.colors(selectedIconColor = pal.accent, selectedTextColor = pal.accent, indicatorColor = pal.accent.copy(alpha = 0.1f), unselectedIconColor = pal.muted, unselectedTextColor = pal.muted),
-                    )
+                if (pal.neo) Box(Modifier.fillMaxWidth().height(pal.outline).background(pal.border))
+                NavigationBar(containerColor = barColor) {
+                    tabs.forEachIndexed { i, t ->
+                        NavigationBarItem(
+                            selected = tab == i,
+                            onClick = {
+                                // Tapping the tab already on screen changes nothing; any other move is a fresh visit
+                                forget(keep = screenKey(i).takeIf { open == null && tab == i && !review })
+                                tab = i
+                                open = null
+                                openFrom = null
+                                review = false
+                            },
+                            icon = { Icon(t.icon, null) },
+                            label = { Text(if (i == USER_TAB) state.firstName ?: t.label else t.label, fontSize = 11.sp, maxLines = 1) },
+                            colors = if (pal.neo) {
+                                NavigationBarItemDefaults.colors(selectedIconColor = pal.ink, selectedTextColor = onBar, indicatorColor = if (pal.dark) pal.yellow else Color.White, unselectedIconColor = if (pal.dark) pal.muted else pal.ink.copy(alpha = 0.7f), unselectedTextColor = if (pal.dark) pal.muted else pal.ink.copy(alpha = 0.7f))
+                            } else {
+                                NavigationBarItemDefaults.colors(selectedIconColor = pal.accent, selectedTextColor = pal.accent, indicatorColor = pal.accent.copy(alpha = 0.1f), unselectedIconColor = pal.muted, unselectedTextColor = pal.muted)
+                            }
+                        )
+                    }
                 }
             }
-            }
-        },
+        }
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             when {
-                tab == USER_TAB || !state.loggedIn -> screens.SaveableStateProvider("user") { SyncScreen(state, snap) { openFrom = USER_TAB; tab = 1; open = it } }
+                tab == USER_TAB || !state.loggedIn -> screens.SaveableStateProvider("user") {
+                    SyncScreen(state, snap) {
+                        openFrom = USER_TAB
+                        tab = 1
+                        open = it
+                    }
+                }
                 snap == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                 open != null && (tab == 0 || tab == 1) -> ActivityDetailScreen(state, snap, open!!) { closeDetail() }
-                tab == 0 -> screens.SaveableStateProvider("home") { HomeScreen(state, snap, { screens.removeState("activities"); tab = 1 }) { open = it } }
+                tab == 0 -> screens.SaveableStateProvider("home") {
+                    HomeScreen(state, snap, {
+                        screens.removeState("activities")
+                        tab = 1
+                    }) { open = it }
+                }
                 tab == 1 && review -> screens.SaveableStateProvider("review") { ReviewScreen(state, snap, { closeReview() }) { open = it } }
                 tab == 1 -> screens.SaveableStateProvider("activities") { ActivitiesScreen(snap, { review = true }) { open = it } }
                 else -> FormeScreen(snap)
@@ -240,10 +279,13 @@ private fun SyncBadge(state: AppState, onClick: () -> Unit) {
     }
     Row(
         Modifier.clip(RoundedCornerShape(if (pal.neo) pal.radius else 50.dp)).background(if (pal.neo) (if (color == pal.bad) pal.pink else if (color == pal.warn) pal.orange else if (color == pal.accent) pal.sky else pal.mint) else androidx.compose.ui.graphics.Color.Transparent).border(if (pal.neo) pal.outline else 1.dp, pal.border, RoundedCornerShape(if (pal.neo) pal.radius else 50.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        if (current != null) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = if (pal.neo) pal.ink else color)
-        else Icon(if (last?.status == "error" || last?.status == "partial") Icons.Filled.Warning else Icons.Filled.CheckCircle, null, Modifier.size(14.dp), tint = if (pal.neo) pal.ink else color)
+        if (current != null) {
+            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = if (pal.neo) pal.ink else color)
+        } else {
+            Icon(if (last?.status == "error" || last?.status == "partial") Icons.Filled.Warning else Icons.Filled.CheckCircle, null, Modifier.size(14.dp), tint = if (pal.neo) pal.ink else color)
+        }
         Text(label, Modifier.padding(start = 6.dp), color = if (pal.neo) pal.ink else color, fontSize = 13.sp, fontWeight = if (pal.neo) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
     }
 }

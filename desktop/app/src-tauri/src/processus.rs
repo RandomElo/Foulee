@@ -355,7 +355,9 @@ mod tests {
         let notre = |_| Some(args(PROFIL, " "));
         assert_eq!(juger("pc-500", "pc", p, |_| true, notre), Verdict::Orphelin(500));
         assert_eq!(juger("pc-500", "pc", p, |_| false, |_| panic!("pas de lecture pour un PID mort")), Verdict::Perime);
-        assert!(matches!(juger("ailleurs-500", "pc", p, |_| panic!("PID d'une autre machine"), notre), Verdict::Intouchable(m) if m.contains("autre ordinateur")));
+        assert!(
+            matches!(juger("ailleurs-500", "pc", p, |_| panic!("PID d'une autre machine"), notre), Verdict::Intouchable(m) if m.contains("autre ordinateur"))
+        );
         let autre = juger("pc-500", "pc", p, |_| true, |_| Some(args("/autre/profil", " ")));
         assert_eq!(autre, Verdict::Intouchable("Le profil Nolio est utilisé par un autre Chrome (PID 500)".into()));
         assert!(matches!(juger("pc-500", "pc", p, |_| true, |_| None), Verdict::Intouchable(_)));
@@ -364,7 +366,13 @@ mod tests {
 
     #[test]
     fn l_environnement_ne_renvoie_plus_au_montage_de_l_appimage() {
-        let vars = [("LD_LIBRARY_PATH", "/tmp/.mount_A/usr/lib:/opt/lib:"), ("GTK_PATH", "/tmp/.mount_A/usr/lib/gtk"), ("APPDIR", "/tmp/.mount_A"), ("HOME", "/home/x"), ("VOISIN", "/tmp/.mount_AB/x")];
+        let vars = [
+            ("LD_LIBRARY_PATH", "/tmp/.mount_A/usr/lib:/opt/lib:"),
+            ("GTK_PATH", "/tmp/.mount_A/usr/lib/gtk"),
+            ("APPDIR", "/tmp/.mount_A"),
+            ("HOME", "/home/x"),
+            ("VOISIN", "/tmp/.mount_AB/x"),
+        ];
         let r = sans_montage(vars.into_iter().map(|(n, v)| (n.into(), v.into())), "/tmp/.mount_A/");
         assert_eq!(r, vec![("LD_LIBRARY_PATH".into(), Some("/opt/lib".to_string())), ("GTK_PATH".into(), None), ("APPDIR".into(), None)]);
     }

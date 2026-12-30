@@ -4,10 +4,9 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.pow
 import fr.foulee.app.data.ActivityRow
+import kotlin.math.max
+import kotlin.math.pow
 
 /**
  * What the runner says about himself: VMA, personal records, and the heart rates he wants to use instead of the measured ones (0 = measured).
@@ -15,6 +14,7 @@ import fr.foulee.app.data.ActivityRow
  */
 object UserRefs {
     var vma by mutableStateOf(0.0)
+
     /** Records in seconds */
     var rec5 by mutableStateOf(0.0)
     var rec10 by mutableStateOf(0.0)

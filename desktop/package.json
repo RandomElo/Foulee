@@ -7,9 +7,10 @@
     "dev": "npm run tauri dev -w app",
     "test": "npm run test -w core -w app",
     "typecheck": "npm run typecheck -w core -w app",
+    "rust:format": "cargo fmt --manifest-path app/src-tauri/Cargo.toml --check",
     "rust:check": "cargo check --manifest-path app/src-tauri/Cargo.toml",
     "rust:test": "cargo test --manifest-path app/src-tauri/Cargo.toml",
     "installer": "bash scripts/installer-linux.sh",
-    "verifier": "npm run typecheck && npm test && npm run build -w app && npm run rust:check && npm run rust:test"
+    "verifier": "npm run typecheck && npm test && npm run build -w app && npm run rust:format && npm run rust:check && npm run rust:test"
   }
 }

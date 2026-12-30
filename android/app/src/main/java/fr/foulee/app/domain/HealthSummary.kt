@@ -1,5 +1,7 @@
 package fr.foulee.app.domain
 
+import fr.foulee.app.data.ActivityRow
+import fr.foulee.app.data.DailyRow
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.exp
@@ -7,8 +9,6 @@ import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
-import fr.foulee.app.data.ActivityRow
-import fr.foulee.app.data.DailyRow
 
 class HealthMetric(
     val key: String, // recovery, sleep, hrv, fitness, fatigue
@@ -27,7 +27,7 @@ class HealthMetric(
     /** Raw value placed on the scale of the explanation (score, hours, ms, s/km gained, /10) */
     val numeric: Double,
     /** Personal normal range, for the HRV */
-    val band: Pair<Double, Double>? = null,
+    val band: Pair<Double, Double>? = null
 )
 
 /**
@@ -81,7 +81,7 @@ object HealthSummary {
         }
         return HealthMetric(
             "recovery", "Récupération", today.score.toString(), "/ 100", if (today.score >= 66) "good" else if (today.score >= 52) "normal" else "low", today.label,
-            "moyenne ${avg.roundToInt()} sur la période", sentence, scores, false, today.score.toDouble(),
+            "moyenne ${avg.roundToInt()} sur la période", sentence, scores, false, today.score.toDouble()
         )
     }
 
@@ -110,7 +110,7 @@ object HealthSummary {
             "sleep", "Sommeil", Txt.hours(avg), "/ nuit", status, if (status == "good") "Bon" else if (status == "low") "Insuffisant" else "Correct",
             if (usual == null) null else if (abs(gap) < 600) "comme d'habitude" else "${Txt.shortDuration(gap)} de ${if (gap > 0) "plus" else "moins"} que d'habitude",
             "Moyenne des 7 dernières nuits${score?.let { ", score $it/100" } ?: ""}. ${if (spread > 75 * 60) "Nuits très irrégulières d'un jour à l'autre." else "Durée régulière d'une nuit à l'autre."}",
-            dates.map { d -> d to map[d]?.sleepSeconds?.takeIf { it > 0 }?.let { (it / 3600 * 10).roundToInt() / 10.0 } }, false, (avg / 3600 * 100).roundToInt() / 100.0,
+            dates.map { d -> d to map[d]?.sleepSeconds?.takeIf { it > 0 }?.let { (it / 3600 * 10).roundToInt() / 10.0 } }, false, (avg / 3600 * 100).roundToInt() / 100.0
         )
     }
 
@@ -149,7 +149,7 @@ object HealthSummary {
             "hrv", "VFC", avg.roundToInt().toString(), "ms", status, if (status == "low") "Sous ta norme" else if (status == "good") "Au-dessus" else "Équilibrée",
             "ta plage normale : ${low.roundToInt()} à ${high.roundToInt()} ms",
             "Moyenne des 7 dernières nuits.${if (status == "low") " Une VFC sous ta plage signale une fatigue ou un stress : allège l'intensité quelques jours." else ""}$rhrText",
-            dates.mapIndexed { i, d -> d to smooth[i]?.roundToInt()?.toDouble() }, false, avg.roundToInt().toDouble(), low.roundToInt().toDouble() to high.roundToInt().toDouble(),
+            dates.mapIndexed { i, d -> d to smooth[i]?.roundToInt()?.toDouble() }, false, avg.roundToInt().toDouble(), low.roundToInt().toDouble() to high.roundToInt().toDouble()
         )
     }
 
@@ -168,12 +168,15 @@ object HealthSummary {
         val gap = if (before.size >= 3) (1000 / median(before) - 1000 / now).roundToInt() else null
         val status = if (gap == null || abs(gap) < 3) "normal" else if (gap > 0) "good" else "low"
         // Sparkline: median of the 28 days ending on each date (smooth enough to read a trend)
-        val series = dates.map { d -> val w = between(add(d, -27), d); d to if (w.size >= 3) (1000 / median(w) * 10).roundToInt() / 10.0 else null }
+        val series = dates.map { d ->
+            val w = between(add(d, -27), d)
+            d to if (w.size >= 3) (1000 / median(w) * 10).roundToInt() / 10.0 else null
+        }
         return HealthMetric(
             "fitness", "Condition", Txt.pace(now).replace("/km", ""), "/km à ${EFFICIENCY_HR.roundToInt()} bpm", status, if (status == "good") "En progrès" else if (status == "low") "En baisse" else "Stable",
             if (gap == null) null else if (gap == 0) "comme les 2 mois d'avant" else "${abs(gap)} s/km ${if (gap > 0) "plus vite" else "plus lent"} que les 2 mois d'avant",
             "Ton allure à ${EFFICIENCY_HR.roundToInt()} bpm sur tes footings réguliers des 4 dernières semaines : plus elle baisse, plus tu es en forme.",
-            series, true, (gap ?: 0).toDouble(),
+            series, true, (gap ?: 0).toDouble()
         )
     }
 
@@ -183,8 +186,13 @@ object HealthSummary {
         val zone = Insights.zoneOf(fatigue)
         return HealthMetric(
             "fatigue", "Fatigue", dec(fatigue), "/ 10", if (zone == "high" || zone == "overload") "low" else "good",
-            when (zone) { "fresh" -> "Frais"; "optimal" -> "Équilibrée"; "high" -> "Élevée"; else -> "Surcharge" },
-            "3 à 7 = équilibré", Insights.adviceOf(zone), analysis.load.takeLast(days).map { it.date to it.fatigue }, false, fatigue,
+            when (zone) {
+                "fresh" -> "Frais"
+                "optimal" -> "Équilibrée"
+                "high" -> "Élevée"
+                else -> "Surcharge"
+            },
+            "3 à 7 = équilibré", Insights.adviceOf(zone), analysis.load.takeLast(days).map { it.date to it.fatigue }, false, fatigue
         )
     }
 }

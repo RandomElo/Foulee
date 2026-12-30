@@ -118,11 +118,8 @@ pub fn parser_env(contenu: &str) -> Vec<(String, String)> {
 }
 
 /// Correspondance variable d'environnement -> nom de secret.
-const ENV_VERS_SECRET: &[(&str, &str)] = &[
-    ("FOULEE_GARMIN_EMAIL", "garmin-email"),
-    ("FOULEE_GARMIN_PASSWORD", "garmin-motdepasse"),
-    ("FOULEE_NOLIO_API_KEY", "nolio-cle"),
-];
+const ENV_VERS_SECRET: &[(&str, &str)] =
+    &[("FOULEE_GARMIN_EMAIL", "garmin-email"), ("FOULEE_GARMIN_PASSWORD", "garmin-motdepasse"), ("FOULEE_NOLIO_API_KEY", "nolio-cle")];
 
 /// Valeurs à ranger depuis un .env : seulement celles qui sont renseignées (pas « change-me ») et connues.
 pub fn secrets_du_env(contenu: &str) -> Vec<(&'static str, String)> {

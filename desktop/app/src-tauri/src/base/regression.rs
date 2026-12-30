@@ -40,17 +40,49 @@ fn chaque_version_publiee_monte_a_la_derniere_sans_perdre_les_donnees() {
 fn le_schema_final_a_les_tables_et_colonnes_attendues() {
     let p = chemin("schema");
     let c = ouvrir(&p, CLE).unwrap();
-    let noms: Vec<String> = selectionner(&c, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name", &[]).unwrap().iter().map(|r| r["name"].as_str().unwrap().to_string()).collect();
+    let noms: Vec<String> = selectionner(&c, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name", &[])
+        .unwrap()
+        .iter()
+        .map(|r| r["name"].as_str().unwrap().to_string())
+        .collect();
     assert_eq!(noms, ["activities", "daily", "feelings", "lap_roles", "laps", "nolio_evenements", "reglages", "strava_activites", "traces"]);
-    let colonnes: Vec<String> = selectionner(&c, "SELECT name FROM pragma_table_info('activities')", &[]).unwrap().iter().map(|r| r["name"].as_str().unwrap().to_string()).collect();
-    assert_eq!(colonnes, ["id", "source", "external_id", "start_local", "type", "distance", "duration", "avg_speed", "avg_hr", "max_hr", "training_load", "name", "elevation", "manual_category", "trimp", "min_temperature", "aerobic_te", "hr_zones"]);
+    let colonnes: Vec<String> =
+        selectionner(&c, "SELECT name FROM pragma_table_info('activities')", &[]).unwrap().iter().map(|r| r["name"].as_str().unwrap().to_string()).collect();
+    assert_eq!(
+        colonnes,
+        [
+            "id",
+            "source",
+            "external_id",
+            "start_local",
+            "type",
+            "distance",
+            "duration",
+            "avg_speed",
+            "avg_hr",
+            "max_hr",
+            "training_load",
+            "name",
+            "elevation",
+            "manual_category",
+            "trimp",
+            "min_temperature",
+            "aerobic_te",
+            "hr_zones"
+        ]
+    );
     let _ = std::fs::remove_file(&p);
 }
 
 #[test]
 fn les_types_du_webview_font_l_aller_retour() {
     let c = Connection::open_in_memory().unwrap();
-    let lu = selectionner(&c, "SELECT ?1 AS n, ?2 AS b, ?3 AS i, ?4 AS r, ?5 AS t", &[Json::Null, Json::from(true), Json::from(9_000_000_000_i64), Json::from(1.5), Json::from("é'\"")]).unwrap();
+    let lu = selectionner(
+        &c,
+        "SELECT ?1 AS n, ?2 AS b, ?3 AS i, ?4 AS r, ?5 AS t",
+        &[Json::Null, Json::from(true), Json::from(9_000_000_000_i64), Json::from(1.5), Json::from("é'\"")],
+    )
+    .unwrap();
     assert_eq!(Json::Object(lu[0].clone()), serde_json::json!({ "n": null, "b": 1, "i": 9_000_000_000_i64, "r": 1.5, "t": "é'\"" }));
     assert!(selectionner(&c, "SELECT ?1", &[serde_json::json!([1])]).is_err());
     assert!(selectionner(&c, "SELECT x'00'", &[]).is_err());

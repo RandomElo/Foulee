@@ -5,12 +5,12 @@
 //!
 //! Adresses et jeton repérés le 2026-11-14 sur une session réelle : elles ne sont pas documentées par Garmin et peuvent changer, d'où des erreurs lisibles.
 
+use crate::annulation::Annule;
+use crate::dates::{decaler, jour_de};
 use crate::garmin_api::{Client, ErreurGarmin};
 use crate::json::nombre;
-use crate::dates::{decaler, jour_de};
-use rusqlite::{params, Connection};
-use serde_json::{json, Value};
-use crate::annulation::Annule;
+use rusqlite::{Connection, params};
+use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -73,7 +73,11 @@ pub struct Activite {
 /// Une activité de la liste de Garmin. Refuse ce qui n'a pas d'identifiant ni de départ lisibles. L'heure est normalisée en « AAAA-MM-JJTHH:MM:SS ».
 pub fn activite_depuis(v: &Value) -> Result<Activite, String> {
     let id = v["id"].as_i64().filter(|&i| i > 0).ok_or_else(|| format!("activité Garmin sans identifiant : {}", v["id"]))?;
-    let debut = v["debut"].as_str().map(|s| s.trim().replace(' ', "T")).filter(|s| s.len() >= 19 && jour_de(&s[..10]).is_ok()).ok_or_else(|| format!("activité {id} : départ illisible"))?;
+    let debut = v["debut"]
+        .as_str()
+        .map(|s| s.trim().replace(' ', "T"))
+        .filter(|s| s.len() >= 19 && jour_de(&s[..10]).is_ok())
+        .ok_or_else(|| format!("activité {id} : départ illisible"))?;
     Ok(Activite {
         garmin_id: id,
         start_local: debut[..19].to_string(),
@@ -149,7 +153,16 @@ pub struct Jour {
 pub fn jour_depuis(v: &Value) -> Result<Option<Jour>, String> {
     let date = v["date"].as_str().filter(|d| jour_de(d).is_ok()).ok_or_else(|| format!("jour illisible : {}", v["date"]))?.to_string();
     let positif = |k: &str| nombre(&v[k]).filter(|x| *x >= 0.0);
-    let j = Jour { date, fc_repos: positif("fcRepos"), stress: positif("stress"), batterie: positif("batterie"), sommeil_s: positif("sommeilS"), score_sommeil: positif("scoreSommeil"), vfc: positif("vfc"), pas: positif("pas") };
+    let j = Jour {
+        date,
+        fc_repos: positif("fcRepos"),
+        stress: positif("stress"),
+        batterie: positif("batterie"),
+        sommeil_s: positif("sommeilS"),
+        score_sommeil: positif("scoreSommeil"),
+        vfc: positif("vfc"),
+        pas: positif("pas"),
+    };
     let vide = [j.fc_repos, j.stress, j.batterie, j.sommeil_s, j.score_sommeil, j.vfc, j.pas].iter().all(Option::is_none);
     Ok(if vide { None } else { Some(j) })
 }
@@ -194,7 +207,9 @@ pub fn enregistrer_activites(conn: &Connection, acts: &[Activite]) -> Result<(us
 /// Remplace les tours d'une activité Garmin (une activité sans tours en garde zéro : elle ne sera plus redemandée tant qu'elle n'est pas marquée).
 pub fn enregistrer_tours(conn: &Connection, garmin_id: i64, tours: &[Tour]) -> Result<(), String> {
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-    let id: i64 = tx.query_row("SELECT id FROM activities WHERE source = 'garmin' AND external_id = ?1", [garmin_id.to_string()], |r| r.get(0)).map_err(|_| format!("activité {garmin_id} inconnue"))?;
+    let id: i64 = tx
+        .query_row("SELECT id FROM activities WHERE source = 'garmin' AND external_id = ?1", [garmin_id.to_string()], |r| r.get(0))
+        .map_err(|_| format!("activité {garmin_id} inconnue"))?;
     tx.execute("DELETE FROM laps WHERE activity_id = ?1", [id]).map_err(|e| e.to_string())?;
     // Aucun tour chez Garmin : mémorisé, sinon la course serait redemandée à chaque synchronisation.
     if tours.is_empty() {
@@ -230,7 +245,8 @@ pub fn sans_tours(conn: &Connection, limite: i64) -> Result<Vec<i64>, String> {
     let mut st = conn
         .prepare("SELECT external_id FROM activities a WHERE source = 'garmin' AND type LIKE '%running%' AND coalesce(distance,0) >= 1000 AND NOT EXISTS (SELECT 1 FROM laps WHERE activity_id = a.id) AND NOT EXISTS (SELECT 1 FROM reglages WHERE cle = 'tours_vides_' || a.external_id) ORDER BY start_local DESC LIMIT ?1")
         .map_err(|e| e.to_string())?;
-    let ids = st.query_map([limite], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?.filter_map(|r| r.ok()).filter_map(|s| s.parse::<i64>().ok()).collect();
+    let ids =
+        st.query_map([limite], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?.filter_map(|r| r.ok()).filter_map(|s| s.parse::<i64>().ok()).collect();
     Ok(ids)
 }
 
@@ -238,7 +254,8 @@ pub fn sans_tours(conn: &Connection, limite: i64) -> Result<Vec<i64>, String> {
 pub fn jours_a_lire(conn: &Connection, aujourdhui: &str, max_rattrapage: usize) -> Result<Vec<String>, String> {
     let debut = decaler(aujourdhui, -(JOURS_FENETRE - 1))?;
     let mut st = conn.prepare("SELECT date FROM daily WHERE date >= ?1 AND sleep_seconds IS NOT NULL").map_err(|e| e.to_string())?;
-    let complets: std::collections::HashSet<String> = st.query_map([&debut], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?.filter_map(|r| r.ok()).collect();
+    let complets: std::collections::HashSet<String> =
+        st.query_map([&debut], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?.filter_map(|r| r.ok()).collect();
     let mut jours: Vec<String> = (0..JOURS_RECENTS).map(|i| decaler(aujourdhui, -i)).collect::<Result<_, _>>()?;
     let mut rattrapage = 0;
     for i in JOURS_RECENTS..JOURS_FENETRE {
@@ -264,7 +281,8 @@ pub fn enregistrer_prenom(conn: &Connection, nom_complet: &str) -> Result<(), St
     if deja.as_deref().is_some_and(|p| !p.trim().is_empty()) {
         return Ok(());
     }
-    conn.execute("INSERT INTO reglages (cle, valeur) VALUES ('prenom', ?1) ON CONFLICT (cle) DO UPDATE SET valeur = excluded.valeur", [prenom]).map_err(|e| e.to_string())?;
+    conn.execute("INSERT INTO reglages (cle, valeur) VALUES ('prenom', ?1) ON CONFLICT (cle) DO UPDATE SET valeur = excluded.valeur", [prenom])
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -273,9 +291,11 @@ pub fn enregistrer_prenom(conn: &Connection, nom_complet: &str) -> Result<(), St
 fn lire_photo(client: &Client, profil: &Value, base: &mut impl AccesBase) -> Result<(), String> {
     let url = profil["profileImageUrlMedium"].as_str().unwrap_or("");
     let deja = base.avec(|c| {
-        let deja = c.query_row("SELECT 1 FROM reglages u, reglages p WHERE u.cle = 'photo_url' AND u.valeur = ?1 AND p.cle = 'photo'", [url], |_| Ok(())).is_ok();
+        let deja =
+            c.query_row("SELECT 1 FROM reglages u, reglages p WHERE u.cle = 'photo_url' AND u.valeur = ?1 AND p.cle = 'photo'", [url], |_| Ok(())).is_ok();
         if !deja {
-            c.execute("DELETE FROM reglages WHERE cle = 'photo' AND NOT EXISTS (SELECT 1 FROM reglages WHERE cle = 'photo_url' AND valeur = ?1)", [url]).map_err(|e| e.to_string())?;
+            c.execute("DELETE FROM reglages WHERE cle = 'photo' AND NOT EXISTS (SELECT 1 FROM reglages WHERE cle = 'photo_url' AND valeur = ?1)", [url])
+                .map_err(|e| e.to_string())?;
         }
         Ok(deja)
     })?;
@@ -285,7 +305,8 @@ fn lire_photo(client: &Client, profil: &Value, base: &mut impl AccesBase) -> Res
     let Some(photo) = client.photo(url) else { return Ok(()) };
     base.avec(|c| {
         for (cle, valeur) in [("photo", photo.as_str()), ("photo_url", url)] {
-            c.execute("INSERT INTO reglages (cle, valeur) VALUES (?1, ?2) ON CONFLICT (cle) DO UPDATE SET valeur = excluded.valeur", [cle, valeur]).map_err(|e| e.to_string())?;
+            c.execute("INSERT INTO reglages (cle, valeur) VALUES (?1, ?2) ON CONFLICT (cle) DO UPDATE SET valeur = excluded.valeur", [cle, valeur])
+                .map_err(|e| e.to_string())?;
         }
         Ok(())
     })
@@ -303,7 +324,14 @@ pub type Points = Vec<[f64; 2]>;
 /// Les points des détails d'une activité (« geoPolylineDTO », comme Sync.kt), arrondis au mètre ; les points sans position sont écartés.
 fn points_depuis(v: &Value) -> Points {
     let arrondi = |x: f64| (x * 100_000.0).round() / 100_000.0;
-    v["geoPolylineDTO"]["polyline"].as_array().map(|l| l.iter().filter_map(|p| Some([arrondi(nombre(&p["lat"]).filter(|x| x.abs() <= 90.0)?), arrondi(nombre(&p["lon"]).filter(|x| x.abs() <= 180.0)?)])).collect()).unwrap_or_default()
+    v["geoPolylineDTO"]["polyline"]
+        .as_array()
+        .map(|l| {
+            l.iter()
+                .filter_map(|p| Some([arrondi(nombre(&p["lat"]).filter(|x| x.abs() <= 90.0)?), arrondi(nombre(&p["lon"]).filter(|x| x.abs() <= 180.0)?)]))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// Donne le parcours de chaque activité demandée : ceux de la base tout de suite, puis ceux qui manquent, lus sur Garmin et gardés (vides compris,
@@ -360,7 +388,9 @@ fn traces_connues(c: &Connection, ids: &[i64]) -> Result<Traces, String> {
     let mut st = c
         .prepare("SELECT a.id, t.points, CASE WHEN a.source = 'garmin' THEN a.external_id END FROM activities a LEFT JOIN traces t ON t.activity_id = a.id WHERE a.id IN (SELECT value FROM json_each(?1))")
         .map_err(|e| e.to_string())?;
-    let lignes = st.query_map([liste], |r| Ok((r.get::<_, i64>(0)?, (r.get::<_, Option<String>>(1)?, r.get::<_, Option<String>>(2)?.and_then(|g| g.parse().ok()))))).map_err(|e| e.to_string())?;
+    let lignes = st
+        .query_map([liste], |r| Ok((r.get::<_, i64>(0)?, (r.get::<_, Option<String>>(1)?, r.get::<_, Option<String>>(2)?.and_then(|g| g.parse().ok())))))
+        .map_err(|e| e.to_string())?;
     lignes.collect::<Result<_, _>>().map_err(|e| e.to_string())
 }
 
@@ -457,7 +487,11 @@ impl Lecture<'_> {
 
     fn activites(&mut self, base: &mut impl AccesBase) -> Result<(), String> {
         let complet = self.complet;
-        let voulu = if complet { facultatif(self.client, "/activitylist-service/activities/count")?["totalCount"].as_i64().unwrap_or(0).clamp(1, MAX_ACTIVITES) } else { ACTIVITES_PASSAGE_COURANT };
+        let voulu = if complet {
+            facultatif(self.client, "/activitylist-service/activities/count")?["totalCount"].as_i64().unwrap_or(0).clamp(1, MAX_ACTIVITES)
+        } else {
+            ACTIVITES_PASSAGE_COURANT
+        };
         let limite = if complet { PAR_PAGE } else { ACTIVITES_PASSAGE_COURANT as u32 };
         let mut debut: u32 = 0;
         loop {
@@ -533,8 +567,8 @@ impl Lecture<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::AtomicBool;
     use serde_json::json;
+    use std::sync::atomic::AtomicBool;
 
     fn base() -> Connection {
         let c = Connection::open_in_memory().unwrap();
@@ -556,7 +590,13 @@ mod tests {
         // Champs absents : tolérés. Type absent : « other » comme sur Android.
         let b = activite_depuis(&json!({ "id": 5, "debut": "2026-11-12 07:00:00" })).unwrap();
         assert_eq!((b.type_.as_str(), b.nom.as_str(), b.distance), ("other", "Activité", None));
-        for mauvaise in [json!({}), json!({ "id": 0, "debut": "2026-11-12 07:00:00" }), json!({ "id": 5, "debut": "hier" }), json!({ "id": 5, "debut": "2026-02-30 07:00:00" }), json!({ "id": "x", "debut": "2026-11-12 07:00:00" })] {
+        for mauvaise in [
+            json!({}),
+            json!({ "id": 0, "debut": "2026-11-12 07:00:00" }),
+            json!({ "id": 5, "debut": "hier" }),
+            json!({ "id": 5, "debut": "2026-02-30 07:00:00" }),
+            json!({ "id": "x", "debut": "2026-11-12 07:00:00" }),
+        ] {
             assert!(activite_depuis(&mauvaise).is_err(), "{mauvaise} aurait dû être refusée");
         }
     }
@@ -576,7 +616,12 @@ mod tests {
         let c = base();
         enregistrer_activites(&c, &[a.clone()]).unwrap();
         c.execute("UPDATE activities SET manual_category = 'easy'", []).unwrap();
-        let ligne = |c: &Connection| c.query_row("SELECT min_temperature, aerobic_te, hr_zones, manual_category FROM activities", [], |r| Ok((r.get::<_, Option<f64>>(0)?, r.get::<_, Option<f64>>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, Option<String>>(3)?))).unwrap();
+        let ligne = |c: &Connection| {
+            c.query_row("SELECT min_temperature, aerobic_te, hr_zones, manual_category FROM activities", [], |r| {
+                Ok((r.get::<_, Option<f64>>(0)?, r.get::<_, Option<f64>>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, Option<String>>(3)?))
+            })
+            .unwrap()
+        };
         assert_eq!(ligne(&c), (Some(8.5), Some(3.9), Some("60,1200,900,300,0".to_string()), Some("easy".to_string())));
         let mut b = a;
         b.temp_min = Some(11.0);
@@ -591,7 +636,13 @@ mod tests {
         let (hotes, _) = crate::garmin_api::faux::lancer(Mode::Normal);
         let origine = hotes.api.clone();
         let client = Client::nouveau(hotes, None).unwrap();
-        let lire = |chemin: &str| lire_photo(&client, &json!({ "profileImageUrlMedium": format!("{origine}{chemin}") }), &mut |f: &mut dyn FnMut(&Connection) -> Result<(), String>| f(&c)).unwrap();
+        let lire = |chemin: &str| {
+            lire_photo(&client, &json!({ "profileImageUrlMedium": format!("{origine}{chemin}") }), &mut |f: &mut dyn FnMut(
+                &Connection,
+            )
+                -> Result<(), String>| f(&c))
+            .unwrap()
+        };
         let photo = || c.query_row("SELECT valeur FROM reglages WHERE cle = 'photo'", [], |r| r.get::<_, String>(0)).ok();
         lire("/photos/moi.png");
         assert!(photo().unwrap().starts_with("data:image/png;base64,"));
@@ -641,7 +692,9 @@ mod tests {
 
     #[test]
     fn les_tours_gardent_l_ordre_et_les_etapes_nulles() {
-        let t = tours_depuis(&json!([{ "distance": 1000.0, "duree": 300.0, "intensite": "ACTIVE", "etape": 2 }, { "distance": 200.0, "intensite": "null", "etape": null }]));
+        let t = tours_depuis(
+            &json!([{ "distance": 1000.0, "duree": 300.0, "intensite": "ACTIVE", "etape": 2 }, { "distance": 200.0, "intensite": "null", "etape": null }]),
+        );
         assert_eq!(t.len(), 2);
         assert_eq!((t[0].idx, t[0].intensite.as_deref(), t[0].etape), (0, Some("ACTIVE"), Some(2)));
         assert_eq!((t[1].idx, t[1].intensite.clone(), t[1].etape), (1, None, None));
@@ -667,7 +720,8 @@ mod tests {
         b.nom = "Sortie renommée".into();
         b.distance = Some(10500.0);
         assert_eq!(enregistrer_activites(&c, &[b]).unwrap(), (0, 1));
-        let (cat, trimp, nom): (Option<String>, Option<f64>, String) = c.query_row("SELECT manual_category, trimp, name FROM activities WHERE external_id = '1'", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
+        let (cat, trimp, nom): (Option<String>, Option<f64>, String) =
+            c.query_row("SELECT manual_category, trimp, name FROM activities WHERE external_id = '1'", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
         assert_eq!((cat.as_deref(), trimp, nom.as_str()), (Some("long"), Some(55.0), "Sortie renommée"));
         let n: i64 = c.query_row("SELECT count(*) FROM activities", [], |r| r.get(0)).unwrap();
         assert_eq!(n, 2);
@@ -676,15 +730,35 @@ mod tests {
     #[test]
     fn les_tours_se_remplacent_et_les_courses_sans_tours_sont_demandees_en_premier_les_plus_recentes() {
         let c = base();
-        let acts: Vec<Activite> = [(1, "2026-11-01 07:00:00", "running", 10000.0), (2, "2026-11-12 07:00:00", "running", 8000.0), (3, "2026-11-10 07:00:00", "cycling", 30000.0), (4, "2026-11-11 07:00:00", "running", 500.0), (5, "2026-11-05 07:00:00", "treadmill_running", 5000.0)]
-            .iter()
-            .map(|(i, d, t, k)| activite_depuis(&act(*i, d, t, *k)).unwrap())
-            .collect();
+        let acts: Vec<Activite> = [
+            (1, "2026-11-01 07:00:00", "running", 10000.0),
+            (2, "2026-11-12 07:00:00", "running", 8000.0),
+            (3, "2026-11-10 07:00:00", "cycling", 30000.0),
+            (4, "2026-11-11 07:00:00", "running", 500.0),
+            (5, "2026-11-05 07:00:00", "treadmill_running", 5000.0),
+        ]
+        .iter()
+        .map(|(i, d, t, k)| activite_depuis(&act(*i, d, t, *k)).unwrap())
+        .collect();
         enregistrer_activites(&c, &acts).unwrap();
         // Ni le vélo, ni la course de 500 m : seulement les courses d'au moins 1 km, la plus récente d'abord.
         assert_eq!(sans_tours(&c, 10).unwrap(), vec![2, 5, 1]);
         assert_eq!(sans_tours(&c, 2).unwrap(), vec![2, 5]);
-        let t = |n: usize| (0..n).map(|i| Tour { idx: i as i64, distance: Some(1000.0), duree: Some(300.0), vitesse: None, fc: None, fc_max: None, denivele: None, intensite: None, etape: None }).collect::<Vec<_>>();
+        let t = |n: usize| {
+            (0..n)
+                .map(|i| Tour {
+                    idx: i as i64,
+                    distance: Some(1000.0),
+                    duree: Some(300.0),
+                    vitesse: None,
+                    fc: None,
+                    fc_max: None,
+                    denivele: None,
+                    intensite: None,
+                    etape: None,
+                })
+                .collect::<Vec<_>>()
+        };
         enregistrer_tours(&c, 2, &t(3)).unwrap();
         enregistrer_tours(&c, 2, &t(2)).unwrap();
         let n: i64 = c.query_row("SELECT count(*) FROM laps", [], |r| r.get(0)).unwrap();
@@ -706,7 +780,23 @@ mod tests {
         c.execute("INSERT INTO daily (date, steps) VALUES ('2026-11-10', 9000)", []).unwrap();
         let apres = jours_a_lire(&c, auj, 3).unwrap();
         assert_eq!(&apres[3..], ["2026-11-10", "2026-11-09", "2026-11-08"], "le 11 est complet, le 10 n'a pas sa nuit");
-        assert_eq!(enregistrer_jours(&c, &[Jour { date: "2026-11-10".into(), fc_repos: Some(40.0), stress: None, batterie: None, sommeil_s: Some(25000.0), score_sommeil: None, vfc: None, pas: Some(9000.0) }]).unwrap(), 1);
+        assert_eq!(
+            enregistrer_jours(
+                &c,
+                &[Jour {
+                    date: "2026-11-10".into(),
+                    fc_repos: Some(40.0),
+                    stress: None,
+                    batterie: None,
+                    sommeil_s: Some(25000.0),
+                    score_sommeil: None,
+                    vfc: None,
+                    pas: Some(9000.0)
+                }]
+            )
+            .unwrap(),
+            1
+        );
         assert!(!jours_a_lire(&c, auj, 3).unwrap().contains(&"2026-11-10".to_string()), "le 10 a maintenant sa nuit");
     }
 
@@ -728,7 +818,7 @@ mod tests {
 
     // ---------- Synchronisation complète contre le faux Garmin (sans navigateur) ----------
 
-    use crate::garmin_api::faux::{lancer, Mode};
+    use crate::garmin_api::faux::{Mode, lancer};
 
     fn client_connecte(mode: Mode) -> Client {
         let (hotes, _) = lancer(mode);
@@ -755,13 +845,26 @@ mod tests {
         assert!(b.ignorees.is_empty(), "{:?}", b.ignorees);
         let prenom: String = c.query_row("SELECT valeur FROM reglages WHERE cle = 'prenom'", [], |r| r.get(0)).unwrap();
         assert_eq!(prenom, "Camille");
-        let (debut, type_): (String, String) = c.query_row("SELECT start_local, type FROM activities WHERE external_id = '101'", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        let (debut, type_): (String, String) =
+            c.query_row("SELECT start_local, type FROM activities WHERE external_id = '101'", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
         assert_eq!((debut.as_str(), type_.as_str()), ("2026-11-12T16:52:03", "running"));
-        let tours: i64 = c.query_row("SELECT count(*) FROM laps l JOIN activities a ON a.id = l.activity_id WHERE a.external_id = '101'", [], |r| r.get(0)).unwrap();
+        let tours: i64 =
+            c.query_row("SELECT count(*) FROM laps l JOIN activities a ON a.id = l.activity_id WHERE a.external_id = '101'", [], |r| r.get(0)).unwrap();
         assert_eq!(tours, 2);
-        let (repos, stress, sommeil, vfc): (f64, Option<f64>, f64, Option<f64>) = c.query_row("SELECT resting_hr, avg_stress, sleep_seconds, hrv_night FROM daily ORDER BY date DESC LIMIT 1", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap();
-        assert_eq!((repos, stress, sommeil, vfc), (41.0, None, 27000.0, Some(61.0)), "stress négatif = rien ; VFC de repli sur la nuit quand l'appel VFC est vide");
-        assert!(etapes.iter().any(|e| e == "Activités 5/5") && etapes.iter().any(|e| e.starts_with("Tours")) && etapes.iter().any(|e| e.starts_with("Santé")), "{etapes:?}");
+        let (repos, stress, sommeil, vfc): (f64, Option<f64>, f64, Option<f64>) = c
+            .query_row("SELECT resting_hr, avg_stress, sleep_seconds, hrv_night FROM daily ORDER BY date DESC LIMIT 1", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })
+            .unwrap();
+        assert_eq!(
+            (repos, stress, sommeil, vfc),
+            (41.0, None, 27000.0, Some(61.0)),
+            "stress négatif = rien ; VFC de repli sur la nuit quand l'appel VFC est vide"
+        );
+        assert!(
+            etapes.iter().any(|e| e == "Activités 5/5") && etapes.iter().any(|e| e.starts_with("Tours")) && etapes.iter().any(|e| e.starts_with("Santé")),
+            "{etapes:?}"
+        );
 
         // Passage courant : rien de nouveau, la course en panne (105 : 500 m, hors tours) ne casse rien.
         let b2 = lancer_sync(&mut client, false, &c, &AtomicBool::new(false), &mut Vec::new()).unwrap();
@@ -795,10 +898,18 @@ mod tests {
     fn les_mises_en_forme_de_l_api_suivent_les_champs_de_garmin() {
         let a = activite_depuis(&activite_brute(&json!({ "activityId": 7, "activityName": "Footing", "startTimeLocal": "2026-11-12 07:00:00", "activityType": { "typeKey": "running" }, "distance": 8000.0, "averageHR": 148.0 }))).unwrap();
         assert_eq!((a.garmin_id, a.nom.as_str(), a.type_.as_str(), a.distance, a.fc), (7, "Footing", "running", Some(8000.0), Some(148.0)));
-        assert_eq!(tours_depuis(&tours_bruts(&json!({ "lapDTOs": [{ "distance": 1000.0, "wktStepIndex": null }, { "distance": 200.0, "wktStepIndex": 3, "intensityType": "REST" }] }))).len(), 2);
+        assert_eq!(
+            tours_depuis(&tours_bruts(
+                &json!({ "lapDTOs": [{ "distance": 1000.0, "wktStepIndex": null }, { "distance": 200.0, "wktStepIndex": 3, "intensityType": "REST" }] })
+            ))
+            .len(),
+            2
+        );
         assert!(tours_depuis(&tours_bruts(&json!({}))).is_empty());
         // VFC : l'appel dédié gagne, sinon la moyenne de la nuit.
-        let j = jour_depuis(&jour_brut("2026-11-12", &json!({}), &json!({ "avgOvernightHrv": 55.0 }), &json!({ "hrvSummary": { "lastNightAvg": 63.0 } }))).unwrap().unwrap();
+        let j = jour_depuis(&jour_brut("2026-11-12", &json!({}), &json!({ "avgOvernightHrv": 55.0 }), &json!({ "hrvSummary": { "lastNightAvg": 63.0 } })))
+            .unwrap()
+            .unwrap();
         assert_eq!(j.vfc, Some(63.0));
         let j = jour_depuis(&jour_brut("2026-11-12", &json!({}), &json!({ "avgOvernightHrv": 55.0 }), &Value::Null)).unwrap().unwrap();
         assert_eq!(j.vfc, Some(55.0));

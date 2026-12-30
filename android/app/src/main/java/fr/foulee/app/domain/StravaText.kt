@@ -1,8 +1,7 @@
 package fr.foulee.app.domain
 
-import kotlin.math.abs
-import kotlin.math.pow
 import fr.foulee.app.data.ActivityRow
+import kotlin.math.abs
 
 /** The name and the description the app would put on a Strava interval session. */
 class StravaText(val name: String, val description: String, val interval: Boolean = true)
@@ -24,7 +23,10 @@ object StravaTextBuilder {
     fun ownText(description: String): String {
         val kept = mutableListOf<String>()
         for (line in description.replace("\r\n", "\n").lines()) {
-            if (!line.trim().endsWith(SIGNATURE)) { kept += line; continue }
+            if (!line.trim().endsWith(SIGNATURE)) {
+                kept += line
+                continue
+            }
             while (kept.isNotEmpty() && (kept.last().isBlank() || addedLine.matches(kept.last().trim()))) kept.removeAt(kept.lastIndex)
         }
         return kept.joinToString("\n").trim()
@@ -67,8 +69,10 @@ object StravaTextBuilder {
         val layout = Intervals.layout(analysis)
         val inName = layout.entries.size < Intervals.MAX_RECOVERIES_IN_TITLE
         val recoveries = layout.entries.map { it.second }.let { all -> if (all.distinct().size == 1) all.distinct() else all }
-        val name = plain((if (spe != null) "Spé $spe - " else "Fractionné - ") + layout.efforts +
-            if (inName && recoveries.isNotEmpty()) " ( r : ${recoveries.joinToString(" + ")} )" else "")
+        val name = plain(
+            (if (spe != null) "Spé $spe - " else "Fractionné - ") + layout.efforts +
+                if (inName && recoveries.isNotEmpty()) " ( r : ${recoveries.joinToString(" + ")} )" else ""
+        )
         val lines = analysis.groups.map { g -> "${plain(g.label)} : ${pace(g.avgSpeed)}" } +
             (if (!inName) listOf(plain("Récups : " + layout.entries.joinToString(" · ") { (element, rec) -> "$element : $rec" })) else emptyList())
         return StravaText(name, describe(lines, load, remark, week, recovery))

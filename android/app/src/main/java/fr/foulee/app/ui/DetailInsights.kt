@@ -3,20 +3,20 @@ package fr.foulee.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
@@ -32,12 +32,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.time.LocalDate
-import kotlin.math.abs
-import kotlin.math.roundToInt
 import fr.foulee.app.data.ActivityRow
 import fr.foulee.app.domain.Fmt
 import fr.foulee.app.domain.SessionAnalysis
+import java.time.LocalDate
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Percent (for the gauge, null when there is nothing to compare) and a short sentence. */
 /** [detail]: why, for this session, in one line. [help]: how the part is calculated, shown behind its "i". */
@@ -95,19 +95,51 @@ internal fun insight(key: String, a: ActivityRow, snap: Snapshot, session: Sessi
             val p = snap.analysis.globalAfter(a) ?: return null
             fun times(v: Double) = "× ${Fmt.num(v, 2)}"
             val parts = buildList {
-                add(InsightPart("Charge d'entraînement", times(p.trainingRatio), (p.trainingRatio / 1.8).toFloat().coerceIn(0f, 1f), 0, "tes 7 derniers jours contre tes 6 dernières semaines",
-                    HelpSpec("La charge de ton cœur (fréquence cardiaque, tous sports) de ces derniers jours, comparée à ce que tu encaisses d'habitude.",
-                        listOf(ScaleSpec("Ta charge, par rapport à ton habitude", (p.trainingRatio / 1.8).toFloat().coerceIn(0f, 1f), times(p.trainingRatio), listOf(0f to "0", (1 / 1.8).toFloat() to "× 1 = ton habitude", 1f to "× 1,8"))),
-                        listOf("Les jours récents comptent plus que les anciens", "Un jour de repos baisse la valeur d'environ 11 %", "Comptée avec ta fréquence cardiaque, pas avec la charge de Garmin"))))
-                p.volumeRatio?.let { add(InsightPart("Volume couru", times(it), (it / 1.8).toFloat().coerceIn(0f, 1f), 1, "${Math.round(p.weekKm)} km en ${p.weekSessions} séance${if (p.weekSessions > 1) "s" else ""} sur 7 jours",
-                    HelpSpec("Les kilomètres de ces derniers jours comparés à tes kilomètres habituels. Ils voient le volume facile, que la fréquence cardiaque compte à peine.",
-                        listOf(ScaleSpec("Tes kilomètres, par rapport à ton habitude", (it / 1.8).toFloat().coerceIn(0f, 1f), times(it), listOf(0f to "0", (1 / 1.8).toFloat() to "× 1 = ton habitude", 1f to "× 1,8"))),
-                        listOf("Seule la course à pied compte", "Il pèse pour 40 % du rapport, le cœur pour 60 %")))) }
+                add(
+                    InsightPart(
+                        "Charge d'entraînement",
+                        times(p.trainingRatio),
+                        (p.trainingRatio / 1.8).toFloat().coerceIn(0f, 1f),
+                        0,
+                        "tes 7 derniers jours contre tes 6 dernières semaines",
+                        HelpSpec(
+                            "La charge de ton cœur (fréquence cardiaque, tous sports) de ces derniers jours, comparée à ce que tu encaisses d'habitude.",
+                            listOf(ScaleSpec("Ta charge, par rapport à ton habitude", (p.trainingRatio / 1.8).toFloat().coerceIn(0f, 1f), times(p.trainingRatio), listOf(0f to "0", (1 / 1.8).toFloat() to "× 1 = ton habitude", 1f to "× 1,8"))),
+                            listOf("Les jours récents comptent plus que les anciens", "Un jour de repos baisse la valeur d'environ 11 %", "Comptée avec ta fréquence cardiaque, pas avec la charge de Garmin")
+                        )
+                    )
+                )
+                p.volumeRatio?.let {
+                    add(
+                        InsightPart(
+                            "Volume couru",
+                            times(it),
+                            (it / 1.8).toFloat().coerceIn(0f, 1f),
+                            1,
+                            "${Math.round(p.weekKm)} km en ${p.weekSessions} séance${if (p.weekSessions > 1) "s" else ""} sur 7 jours",
+                            HelpSpec(
+                                "Les kilomètres de ces derniers jours comparés à tes kilomètres habituels. Ils voient le volume facile, que la fréquence cardiaque compte à peine.",
+                                listOf(ScaleSpec("Tes kilomètres, par rapport à ton habitude", (it / 1.8).toFloat().coerceIn(0f, 1f), times(it), listOf(0f to "0", (1 / 1.8).toFloat() to "× 1 = ton habitude", 1f to "× 1,8"))),
+                                listOf("Seule la course à pied compte", "Il pèse pour 40 % du rapport, le cœur pour 60 %")
+                            )
+                        )
+                    )
+                }
                 val recoveryWord = if (!p.hasWatch) "montre non synchronisée" else if (p.deficit < 0.15) "comme d'habitude" else if (p.deficit < 0.5) "en baisse" else "en déficit"
-                add(InsightPart("Récupération", recoveryWord, p.deficit.toFloat(), 2, if (p.unfavorable.isEmpty()) "VFC, FC de repos et sommeil sur 7 nuits" else p.unfavorable.joinToString(", ") { it.first } + " en dessous de ton habitude",
-                    HelpSpec("Tes 7 dernières nuits (VFC, FC de repos, sommeil) comparées à tes deux mois d'avant.",
-                        listOf(ScaleSpec("Ton déficit de récupération", p.deficit.toFloat(), recoveryWord, listOf(0f to "comme d'habitude", 1f to "déficit net"))),
-                        listOf("Elle n'alourdit la charge que si tu charges plus que d'habitude et que ta récupération se dégrade", "Une bonne récupération ne fait jamais descendre la charge sous ce que dit l'entraînement seul", "Sans synchro de la montre, elle compte pour rien"))))
+                add(
+                    InsightPart(
+                        "Récupération",
+                        recoveryWord,
+                        p.deficit.toFloat(),
+                        2,
+                        if (p.unfavorable.isEmpty()) "VFC, FC de repos et sommeil sur 7 nuits" else p.unfavorable.joinToString(", ") { it.first } + " en dessous de ton habitude",
+                        HelpSpec(
+                            "Tes 7 dernières nuits (VFC, FC de repos, sommeil) comparées à tes deux mois d'avant.",
+                            listOf(ScaleSpec("Ton déficit de récupération", p.deficit.toFloat(), recoveryWord, listOf(0f to "comme d'habitude", 1f to "déficit net"))),
+                            listOf("Elle n'alourdit la charge que si tu charges plus que d'habitude et que ta récupération se dégrade", "Une bonne récupération ne fait jamais descendre la charge sous ce que dit l'entraînement seul", "Sans synchro de la montre, elle compte pour rien")
+                        )
+                    )
+                )
             }
             val why = when {
                 p.ratio >= 1.05 -> "Tu charges ${Math.round((p.ratio - 1) * 100)} % de plus que d'habitude."
@@ -172,7 +204,7 @@ fun SmallInfoButton(onClick: () -> Unit) {
     val shape = if (pal.neo) RoundedCornerShape(8.dp) else androidx.compose.foundation.shape.CircleShape
     Box(
         Modifier.size(26.dp).clip(shape).then(if (pal.neo) Modifier.background(pal.sky).border(2.dp, pal.border, shape) else Modifier.background(pal.accent.copy(alpha = 0.14f))).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.Center
     ) { Text("i", color = if (pal.neo) pal.ink else pal.accent, fontSize = 13.sp, fontWeight = FontWeight.Black, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic) }
 }
 

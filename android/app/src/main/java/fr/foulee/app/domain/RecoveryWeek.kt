@@ -1,8 +1,8 @@
 package fr.foulee.app.domain
 
-import java.time.LocalDate
 import fr.foulee.app.data.ActivityRow
 import fr.foulee.app.data.DailyRow
+import java.time.LocalDate
 
 /** One line of the card: the value of the week beside the usual one. */
 class RecoveryLine(val label: String, val value: String, val usual: String)
@@ -21,7 +21,7 @@ class RecoveryWeek(
     val lines: List<RecoveryLine>,
     /** The low nights: "mer. 25 (VFC 47 ms)" */
     val low: List<String>,
-    val nights: List<RecoveryNight>,
+    val nights: List<RecoveryNight>
 )
 
 /**
@@ -61,13 +61,13 @@ object RecoveryWeeks {
         /** -1 when going up is bad (resting heart rate) */
         val sign: Int,
         val value: (Double) -> String,
-        val usual: (Double) -> String,
+        val usual: (Double) -> String
     )
 
     private val MEASURES = listOf(
         Measure("VFC", "VFC", { it.hrvNight }, 3.0, 1, { "${Insights.dec(it)}${Txt.NBSP}ms" }, { Insights.dec(it) }),
         Measure("FC de repos", "FC repos", { it.restingHr }, 1.0, -1, { "${Insights.dec(it)}${Txt.NBSP}bpm" }, { Insights.dec(it) }),
-        Measure("Sommeil", "sommeil", { it.sleepSeconds }, 20.0 * 60, 1, { Txt.hours(it) }, { Txt.hours(it) }),
+        Measure("Sommeil", "sommeil", { it.sleepSeconds }, 20.0 * 60, 1, { Txt.hours(it) }, { Txt.hours(it) })
     )
 
     private class Ref(val m: Measure, val usual: Double, val spread: Double)

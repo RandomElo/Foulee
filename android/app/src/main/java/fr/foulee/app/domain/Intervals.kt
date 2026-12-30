@@ -1,11 +1,11 @@
 package fr.foulee.app.domain
 
+import fr.foulee.app.data.Lap
+import fr.foulee.app.data.Sample
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
-import fr.foulee.app.data.Lap
-import fr.foulee.app.data.Sample
 
 /** Role of a lap in an interval session */
 enum class LapRole(val label: String) { WARMUP("Échauffement"), WORK("Effort"), RECOVERY("Récup"), COOLDOWN("Retour au calme"), OTHER("–") }
@@ -20,14 +20,26 @@ class RecoveryKind(val label: String, val measured: Boolean, val laps: List<LapI
 class Recovery(val duration: Double, val distance: Double, val speed: Double, val label: String, val measured: Boolean? = null)
 
 class RepGroup(
-    val label: String, val timeBased: Boolean, val reps: List<LapInfo>, val avgSpeed: Double, val avgDuration: Double, val avgDistance: Double,
-    val avgHr: Int?, val bestSpeed: Double, val worstSpeed: Double, val recovery: Recovery?,
+    val label: String,
+    val timeBased: Boolean,
+    val reps: List<LapInfo>,
+    val avgSpeed: Double,
+    val avgDuration: Double,
+    val avgDistance: Double,
+    val avgHr: Int?,
+    val bestSpeed: Double,
+    val worstSpeed: Double,
+    val recovery: Recovery?
 )
 
 class IntervalAnalysis(
-    val title: String, val structured: Boolean, val groups: List<RepGroup>, val laps: List<LapInfo>, val recoveryKinds: List<RecoveryKind> = emptyList(),
+    val title: String,
+    val structured: Boolean,
+    val groups: List<RepGroup>,
+    val laps: List<LapInfo>,
+    val recoveryKinds: List<RecoveryKind> = emptyList(),
     /** The group of each effort, in the order they were run (0, 1, 2, 1, 2, 1, 2…): shows the blocks that repeat */
-    val sequence: List<Int> = emptyList(),
+    val sequence: List<Int> = emptyList()
 )
 
 /** How the efforts read in a title: [efforts] ("3 min + 5 × (400 m + 300 m + 200 m)"), and the recovery that follows each element of it ([entries]: element, recovery). */
@@ -40,6 +52,7 @@ class Layout(val efforts: String, val entries: List<Pair<String, String>>, val b
 object Intervals {
     // Minimum speed ratio between efforts and recoveries for manual laps (auto-lap runs stay below)
     private const val MIN_GAP = 1.12
+
     // Reps of the same type: distances within 15 %
     private const val SAME_DISTANCE = 0.15
     private const val NBSP = " "
@@ -81,12 +94,16 @@ object Intervals {
     private fun structuredRoles(laps: List<Lap>): List<LapRole>? {
         if (laps.none { it.intensityType != null }) return null
         val roles = laps.map { l ->
-            if (isTiny(l)) LapRole.OTHER else when (l.intensityType) {
-                "WARMUP" -> LapRole.WARMUP
-                "COOLDOWN" -> LapRole.COOLDOWN
-                "REST", "RECOVERY" -> LapRole.RECOVERY
-                "ACTIVE", "INTERVAL" -> LapRole.WORK
-                else -> LapRole.OTHER
+            if (isTiny(l)) {
+                LapRole.OTHER
+            } else {
+                when (l.intensityType) {
+                    "WARMUP" -> LapRole.WARMUP
+                    "COOLDOWN" -> LapRole.COOLDOWN
+                    "REST", "RECOVERY" -> LapRole.RECOVERY
+                    "ACTIVE", "INTERVAL" -> LapRole.WORK
+                    else -> LapRole.OTHER
+                }
             }
         }
         if (roles.count { it == LapRole.WORK } < 2) return null
@@ -111,7 +128,10 @@ object Intervals {
         var widestThreshold = 0.0
         for (i in 0 until speeds.size - 1) {
             val gap = speeds[i] / speeds[i + 1]
-            if (gap > widestGap) { widestGap = gap; widestThreshold = (speeds[i] + speeds[i + 1]) / 2 }
+            if (gap > widestGap) {
+                widestGap = gap
+                widestThreshold = (speeds[i] + speeds[i + 1]) / 2
+            }
         }
         fun cutAt(threshold: Double, gap: Double): Cut? {
             val fast = candidates.count { speedOf(it) > threshold }
@@ -121,7 +141,9 @@ object Intervals {
         }
         val widest = cutAt(widestThreshold, widestGap) ?: return null
         // Every effort but the last has a recovery after it (2 × 25 min: effort, recovery, effort): that alternates as well as it can
-        val chosen = if (widest.alternations >= 0.6 * widest.fast || widest.alternations >= widest.fast - 1) widest else {
+        val chosen = if (widest.alternations >= 0.6 * widest.fast || widest.alternations >= widest.fast - 1) {
+            widest
+        } else {
             (0 until speeds.size - 1).mapNotNull { i -> cutAt((speeds[i] + speeds[i + 1]) / 2, speeds[i] / speeds[i + 1]) }
                 .maxWithOrNull(compareBy<Cut> { it.alternations }.thenBy { it.gap }) ?: return null
         }
@@ -163,6 +185,7 @@ object Intervals {
 
     /** A timed effort ends a second or so from a round time (30, 45, 60 s…), whatever distance it covered. */
     private const val TIMED_TOLERANCE = 1.5
+
     // A lap of 5 min or more pressed by hand ends a couple of seconds off the minute
     private const val LONG_TIMED_TOLERANCE = 3.0
     private fun timedKey(l: Lap): Double? {
@@ -181,6 +204,7 @@ object Intervals {
         if (work.size >= 2 && isLongRoundTime(work.map { it.lap.duration ?: 0.0 }, work.map { it.lap.distance ?: 0.0 })) return true
         if (work.size < 4 || work.count { timedKey(it.lap) != null } < work.size * 0.9) return false
         val clusters = work.filter { timedKey(it.lap) != null }.groupBy { timedKey(it.lap)!! }
+
         // One round time (6 × 3 min 30) or several; and in each one the distances wander (a few %): 1000 m run in 4:00 flat have steady distances, those are distance reps
         // A single round time is only trusted for long efforts (6 × 3 min 30): 300 m run in a minute are as well a distance
         // A single short time (17 × 30 s on a hill) needs many reps and distances that wander clearly more than the durations; a long one (6 × 6 min) does not
@@ -421,8 +445,10 @@ object Intervals {
         if (infos.filter { it.role == LapRole.WORK }.all { (it.lap.distance ?: 0.0) >= 5000 } && !hasRealRecovery(infos)) return null
 
         val timedSession = tagged == null && isTimedSession(infos.filter { it.role == LapRole.WORK })
+
         // Group efforts: by workout step when known, otherwise by similar distance (or by round time in a timed session)
         class Bucket(val step: Int?, val roundKey: Double?, val timedKey: Double?, val distances: MutableList<Double> = mutableListOf(), val reps: MutableList<LapInfo> = mutableListOf())
+
         // Reps on a round distance are the same type only on the same round distance (1000 m and 1100 m are not); the others by similarity
         fun sameType(b: Bucket, d: Double): Boolean {
             if (b.roundKey != null && onRoundDistance(d)) return roundDistance(d) == b.roundKey
@@ -437,8 +463,11 @@ object Intervals {
             // Efforts that end on a round time are one type per time (6 × 1 min, 6 × 45 s), even when the distances differ by 10 %
             // An effort a few seconds off its time (33 s among 30 s ones) belongs to the nearest type of the session
             val timed = if (step == null && timedSession) timedKey(info.lap) ?: sessionKeys.minByOrNull { abs(it - info.lap.duration!!) }?.takeIf { abs(it - info.lap.duration!!) <= 0.12 * it } else null
-            var bucket = if (step != null) buckets.firstOrNull { it.step == step }
-            else buckets.firstOrNull { it.step == null && if (timed != null) it.timedKey == timed else it.timedKey == null && sameType(it, d) }
+            var bucket = if (step != null) {
+                buckets.firstOrNull { it.step == step }
+            } else {
+                buckets.firstOrNull { it.step == null && if (timed != null) it.timedKey == timed else it.timedKey == null && sameType(it, d) }
+            }
             if (bucket == null) {
                 bucket = Bucket(step, if (onRoundDistance(d)) roundDistance(d) else null, timed)
                 buckets += bucket
@@ -485,7 +514,7 @@ object Intervals {
             return RepGroup(
                 if (tempo) nominalDuration(nearestMultiple(durations[0], 60)) else if (timeBased) nominalDuration(mean(durations)) else nominalDistance(mean(distances)), timeBased, reps,
                 distances.sum() / durations.sum(), mean(durations), mean(distances), if (hrs.isNotEmpty()) mean(hrs).roundToInt() else null,
-                speeds.max(), speeds.min(), if (recoveries.isNotEmpty()) describeRecovery(recoveries, recoveryKinds) else null,
+                speeds.max(), speeds.min(), if (recoveries.isNotEmpty()) describeRecovery(recoveries, recoveryKinds) else null
             )
         }
 
@@ -493,16 +522,27 @@ object Intervals {
         val groups = mutableListOf<RepGroup>()
         for (group in buckets.map { buildGroup(it.reps) }) {
             val twin = groups.indexOfFirst { it.label == group.label && it.timeBased == group.timeBased }
-            if (twin == -1) groups += group
-            else groups[twin] = buildGroup((groups[twin].reps + group.reps).sortedBy { infos.indexOf(it) })
+            if (twin == -1) {
+                groups += group
+            } else {
+                groups[twin] = buildGroup((groups[twin].reps + group.reps).sortedBy { infos.indexOf(it) })
+            }
         }
-        groups.forEachIndexed { gi, g -> g.reps.forEachIndexed { ri, r -> r.group = gi; r.rep = ri + 1 } }
+        groups.forEachIndexed { gi, g ->
+            g.reps.forEachIndexed { ri, r ->
+                r.group = gi
+                r.rep = ri + 1
+            }
+        }
 
         val sequence = infos.filter { it.role == LapRole.WORK }.mapNotNull { it.group }
         val draft = IntervalAnalysis("", tagged != null, groups, infos, recoveryKinds, sequence)
         val layout = layout(draft)
-        val title = if (layout.block) layout.efforts + (if (layout.entries.size < MAX_RECOVERIES_IN_TITLE) " (r$NBSP: ${layout.entries.map { it.second }.joinToString(" + ")})" else "")
-        else groups.joinToString(" + ") { g -> "${if (g.reps.size > 1) "${g.reps.size} × " else ""}${g.label}${g.recovery?.let { " (r$NBSP: ${it.label})" } ?: ""}" }
+        val title = if (layout.block) {
+            layout.efforts + (if (layout.entries.size < MAX_RECOVERIES_IN_TITLE) " (r$NBSP: ${layout.entries.map { it.second }.joinToString(" + ")})" else "")
+        } else {
+            groups.joinToString(" + ") { g -> "${if (g.reps.size > 1) "${g.reps.size} × " else ""}${g.label}${g.recovery?.let { " (r$NBSP: ${it.label})" } ?: ""}" }
+        }
         return IntervalAnalysis(title, tagged != null, groups, infos, recoveryKinds, sequence)
     }
 

@@ -1,30 +1,32 @@
 package fr.foulee.app
 
 import android.content.ContentValues
-import org.junit.Assert.*
-import org.junit.Before
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import fr.foulee.app.data.ActivityDetail
 import fr.foulee.app.data.ActivityRow
 import fr.foulee.app.data.DailyRow
 import fr.foulee.app.data.Db
 import fr.foulee.app.data.FitnessRow
 import fr.foulee.app.data.Lap
-import fr.foulee.app.data.Run
 import fr.foulee.app.data.RunRecord
 import fr.foulee.app.data.Sample
 import fr.foulee.app.data.Secret
 import fr.foulee.app.data.Settings
 import fr.foulee.app.sync.StravaActivity
 import fr.foulee.app.ui.AppState
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class DbTest {
     private lateinit var db: Db
 
-    @Before fun neuve() { db = Db(contexte); db.clear() }
+    @Before fun neuve() {
+        db = Db(contexte)
+        db.clear()
+    }
 
     private fun colonnes(table: String) = db.readableDatabase.rawQuery("PRAGMA table_info($table)", null).use { c -> generateSequence { if (c.moveToNext()) c.getString(1) else null }.toSet() }
     private fun tables() = db.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { c -> generateSequence { if (c.moveToNext()) c.getString(0) else null }.toSet() }
@@ -36,7 +38,11 @@ class DbTest {
 
     @Test fun `upsert garde le titre, le type choisi et le TRIMP`() {
         db.upsert(activite(1))
-        db.setIntervalTitle(1, "3 × 1000 m"); db.setManualCategory(1, "competition"); db.setTrimp(1, 77.0); db.setSpeciality(1, "5 km"); db.setRecoveryMode(1, "200 m", true)
+        db.setIntervalTitle(1, "3 × 1000 m")
+        db.setManualCategory(1, "competition")
+        db.setTrimp(1, 77.0)
+        db.setSpeciality(1, "5 km")
+        db.setRecoveryMode(1, "200 m", true)
         db.upsert(activite(1, distance = 12000.0))
         val a = db.activities().single()
         assertEquals(12000.0, a.distance!!, 0.0)
@@ -68,17 +74,25 @@ class DbTest {
     @Test fun `courbes, tours et parcours font l'aller retour, nulls compris`() {
         db.saveDetail(5, ActivityDetail(listOf(Sample(0.0, 0.0, null, null, 12.0)), listOf(48.1 to 2.2), listOf(tour)))
         val d = db.detail(5)!!
-        assertNull(d.samples[0].hr); assertEquals(12.0, d.samples[0].ele!!, 0.0)
-        assertEquals(listOf(48.1 to 2.2), d.track); assertEquals(listOf(48.1 to 2.2), db.track(5))
-        assertNull(d.laps[0].maxHr); assertNull(d.laps[0].stepIndex); assertEquals("ACTIVE", d.laps[0].intensityType)
-        assertEquals(setOf(5L), db.detailIds()); assertEquals(setOf(5L), db.lapIds())
+        assertNull(d.samples[0].hr)
+        assertEquals(12.0, d.samples[0].ele!!, 0.0)
+        assertEquals(listOf(48.1 to 2.2), d.track)
+        assertEquals(listOf(48.1 to 2.2), db.track(5))
+        assertNull(d.laps[0].maxHr)
+        assertNull(d.laps[0].stepIndex)
+        assertEquals("ACTIVE", d.laps[0].intensityType)
+        assertEquals(setOf(5L), db.detailIds())
+        assertEquals(setOf(5L), db.lapIds())
         db.deleteDetail(5)
         assertNull(db.detail(5))
     }
 
     @Test fun `des tours seuls ne comptent pas comme courbes et n'ecrasent pas les courbes`() {
         db.saveLaps(6, listOf(tour))
-        assertEquals(setOf(6L), db.lapIds()); assertEquals(emptySet<Long>(), db.detailIds()); assertNull(db.detail(6)); assertNull(db.track(6))
+        assertEquals(setOf(6L), db.lapIds())
+        assertEquals(emptySet<Long>(), db.detailIds())
+        assertNull(db.detail(6))
+        assertNull(db.track(6))
         db.saveDetail(7, ActivityDetail(listOf(Sample(0.0, 0.0, null, null, null)), emptyList(), emptyList()))
         db.saveLaps(7, listOf(tour))
         assertEquals(1, db.detail(7)!!.samples.size)
@@ -94,15 +108,21 @@ class DbTest {
         db.setStravaMatch("12", 1)
         db.upsertStrava(listOf(strava("12", "Nouveau nom")))
         val s = db.stravaActivities().single()
-        assertEquals("Nouveau nom", s.name); assertEquals(1L, s.garminId); assertEquals(listOf("Race"), s.labels)
-        assertEquals(setOf(1L), db.matchedGarminIds()); assertEquals(1, db.stravaCount())
+        assertEquals("Nouveau nom", s.name)
+        assertEquals(1L, s.garminId)
+        assertEquals(listOf("Race"), s.labels)
+        assertEquals(setOf(1L), db.matchedGarminIds())
+        assertEquals(1, db.stravaCount())
     }
 
     @Test fun `les sorties Strava seules deviennent des lignes a identifiant negatif`() {
         db.upsertStrava(listOf(strava("12"), strava("abc"), strava("13")))
         db.setStravaMatch("13", 1)
         val l = db.stravaOnlyRows().single()
-        assertEquals(-12L, l.id); assertEquals("running", l.type); assertEquals(10000.0 / 2900, l.averageSpeed!!, 1e-9); assertEquals(3000.0, l.duration!!, 0.0)
+        assertEquals(-12L, l.id)
+        assertEquals("running", l.type)
+        assertEquals(10000.0 / 2900, l.averageSpeed!!, 1e-9)
+        assertEquals(3000.0, l.duration!!, 0.0)
     }
 
     @Test fun `envois Strava memorises et remplaces`() {
@@ -124,30 +144,45 @@ class DbTest {
 
     @Test fun `journaux bornes et purges`() {
         repeat(60) { db.addRun(RunRecord(it.toLong(), it.toLong(), "today", "manual", "success", null, 0, 0)) }
-        assertEquals(50, db.runs(100).size); assertEquals(59L, db.runs(1)[0].startedAt)
-        db.addLog("W", "essai", "x".repeat(700)); db.addLog("I", "essai", "activité 42")
+        assertEquals(50, db.runs(100).size)
+        assertEquals(59L, db.runs(1)[0].startedAt)
+        db.addLog("W", "essai", "x".repeat(700))
+        db.addLog("I", "essai", "activité 42")
         assertEquals(600, db.logs(onlyProblems = true).first().msg.length)
         assertEquals(1, db.logsMatching("42").size)
-        db.addCheck(1000, "alarme", "rien", 0, 5); db.addCheck(2000, "garmin-notif", "x", 0, 0)
-        assertEquals(1, db.checkCountSince(0)); assertEquals(2, db.checks().size)
-        db.addDetection(1, 0, 600_000, "alarme"); db.addDetection(1, 0, 999_000, "autre")
+        db.addCheck(1000, "alarme", "rien", 0, 5)
+        db.addCheck(2000, "garmin-notif", "x", 0, 0)
+        assertEquals(1, db.checkCountSince(0))
+        assertEquals(2, db.checks().size)
+        db.addDetection(1, 0, 600_000, "alarme")
+        db.addDetection(1, 0, 999_000, "autre")
         assertEquals(10.0, db.detections().single().delayMinutes, 0.0)
     }
 
     @Test fun `clear vide toutes les tables de donnees`() {
-        db.upsert(activite(1)); db.upsert(DailyRow("2026-11-10", 1.0, null, null, null, null, null)); db.saveLaps(1, listOf(tour))
-        db.upsertStrava(listOf(strava("1"))); db.markStravaSent(listOf(Triple("a", "b", "c"))); db.addCheck(1, "a", "b", 0, 0); db.addDetection(1, 0, 1, "a")
+        db.upsert(activite(1))
+        db.upsert(DailyRow("2026-11-10", 1.0, null, null, null, null, null))
+        db.saveLaps(1, listOf(tour))
+        db.upsertStrava(listOf(strava("1")))
+        db.markStravaSent(listOf(Triple("a", "b", "c")))
+        db.addCheck(1, "a", "b", 0, 0)
+        db.addDetection(1, 0, 1, "a")
         db.clear()
         for (t in listOf("activities", "daily", "fitness", "sync_runs", "activity_details", "strava_activities", "strava_sent", "checks", "detections")) {
-            db.readableDatabase.rawQuery("SELECT COUNT(*) FROM $t", null).use { it.moveToFirst(); assertEquals(t, 0, it.getInt(0)) }
+            db.readableDatabase.rawQuery("SELECT COUNT(*) FROM $t", null).use {
+                it.moveToFirst()
+                assertEquals(t, 0, it.getInt(0))
+            }
         }
         assertTrue(db.isEmpty())
     }
 
     @Test fun `une base en version 9 gagne les colonnes et les tables sans rien perdre`() {
-        db.upsert(activite(1)); db.setManualCategory(1, "long")
+        db.upsert(activite(1))
+        db.setManualCategory(1, "long")
         db.writableDatabase.run {
-            execSQL("ALTER TABLE activities DROP COLUMN recovery_modes"); execSQL("ALTER TABLE activities DROP COLUMN speciality")
+            execSQL("ALTER TABLE activities DROP COLUMN recovery_modes")
+            execSQL("ALTER TABLE activities DROP COLUMN speciality")
             for (t in listOf("checks", "detections", "app_log")) execSQL("DROP TABLE $t")
             version = 9
         }
@@ -161,7 +196,9 @@ class DbTest {
     @Test fun `une base en version 6 relit ses jours et cree la forme`() {
         db.upsert(DailyRow("2026-11-10", 45.0, null, null, null, null, null))
         db.writableDatabase.run {
-            execSQL("ALTER TABLE activities DROP COLUMN vo2"); execSQL("ALTER TABLE activities DROP COLUMN recovery_modes"); execSQL("ALTER TABLE activities DROP COLUMN speciality")
+            execSQL("ALTER TABLE activities DROP COLUMN vo2")
+            execSQL("ALTER TABLE activities DROP COLUMN recovery_modes")
+            execSQL("ALTER TABLE activities DROP COLUMN speciality")
             for (c in listOf("steps", "bb_low", "deep", "light", "rem", "awake", "ver")) execSQL("ALTER TABLE daily DROP COLUMN $c")
             for (t in listOf("fitness", "strava_activities", "strava_sent", "checks", "detections", "app_log")) execSQL("DROP TABLE $t")
             version = 6
@@ -196,9 +233,16 @@ class DbTest {
         if (v < 10) sans("activities", "recovery_modes")
         if (v < 9) jeter("strava_sent")
         if (v < 8) jeter("strava_activities")
-        if (v < 7) { sans("activities", "vo2"); sans("daily", "steps", "bb_low", "deep", "light", "rem", "awake", "ver"); jeter("fitness") }
+        if (v < 7) {
+            sans("activities", "vo2")
+            sans("daily", "steps", "bb_low", "deep", "light", "rem", "awake", "ver")
+            jeter("fitness")
+        }
         if (v < 6) sans("activities", "tmin")
-        if (v < 5) { sans("activities", "hr_zones", "aerobic_te", "anaerobic_te", "te_label", "cadence", "stride", "interval_title", "manual_category", "trimp"); if (v >= 4) sans("activity_details", "laps") }
+        if (v < 5) {
+            sans("activities", "hr_zones", "aerobic_te", "anaerobic_te", "te_label", "cadence", "stride", "interval_title", "manual_category", "trimp")
+            if (v >= 4) sans("activity_details", "laps")
+        }
         if (v < 4) jeter("activity_details")
         if (v < 3) jeter("sync_runs")
         version = v
@@ -209,7 +253,9 @@ class DbTest {
         val attendu = schema()
         for (v in 2..12) {
             db.clear()
-            db.upsert(activite(1)); db.setManualCategory(1, "long"); db.upsert(DailyRow("2026-11-10", 45.0, null, null, null, null, null))
+            db.upsert(activite(1))
+            db.setManualCategory(1, "long")
+            db.upsert(DailyRow("2026-11-10", 45.0, null, null, null, null, null))
             db.saveDetail(1, ActivityDetail(listOf(Sample(0.0, 0.0, null, null, null)), emptyList(), listOf(tour)))
             vieillir(v)
             db.close()
@@ -265,9 +311,13 @@ class DbTest {
         w.beginTransaction()
         repeat(3000) { w.execSQL("INSERT INTO app_log (at, level, tag, msg) VALUES (?, 'I', 't', 'ancien')", arrayOf(System.currentTimeMillis())) }
         w.execSQL("INSERT INTO app_log (at, level, tag, msg) VALUES (0, 'I', 't', 'périmé')")
-        w.setTransactionSuccessful(); w.endTransaction()
+        w.setTransactionSuccessful()
+        w.endTransaction()
         repeat(150) { db.addLog("I", "t", "nouveau $it") }
-        val total = w.rawQuery("SELECT COUNT(*) FROM app_log", null).use { it.moveToFirst(); it.getInt(0) }
+        val total = w.rawQuery("SELECT COUNT(*) FROM app_log", null).use {
+            it.moveToFirst()
+            it.getInt(0)
+        }
         assertTrue("$total lignes", total in 3000..3099)
         assertEquals("nouveau 149", db.logs(1)[0].msg)
         assertTrue(db.logsMatching("périmé").isEmpty())
@@ -289,11 +339,23 @@ class DbTest {
             db.writableDatabase.execSQL("INSERT OR REPLACE INTO $t (${obligatoires.joinToString { it.first }}) VALUES (${obligatoires.joinToString { "1" }})")
         }
         db.clear()
-        for (t in tables) assertEquals(t, 0, db.readableDatabase.rawQuery("SELECT COUNT(*) FROM $t", null).use { it.moveToFirst(); it.getInt(0) })
+        for (t in tables) assertEquals(
+            t,
+            0,
+            db.readableDatabase.rawQuery("SELECT COUNT(*) FROM $t", null).use {
+                it.moveToFirst()
+                it.getInt(0)
+            }
+        )
     }
 
     @Test fun `une transaction interrompue n'ecrit rien`() {
-        assertThrows(IllegalStateException::class.java) { db.inTransaction { db.addCheck(1, "t", "rien", 0, 0); error("panne") } }
+        assertThrows(IllegalStateException::class.java) {
+            db.inTransaction {
+                db.addCheck(1, "t", "rien", 0, 0)
+                error("panne")
+            }
+        }
         assertTrue(db.checks().isEmpty())
     }
 }

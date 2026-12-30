@@ -6,12 +6,13 @@
   "main": "src/index.ts",
   "types": "src/index.ts",
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run --coverage --coverage.thresholds.statements=90 --coverage.thresholds.branches=75 --coverage.thresholds.functions=90 --coverage.thresholds.lines=90",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",
+    "@vitest/coverage-v8": "^5.1.2",
     "typescript": "~6.0.3",
-    "vitest": "^3"
+    "vitest": "^5.1.2"
   }
 }

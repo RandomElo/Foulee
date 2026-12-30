@@ -5,7 +5,7 @@
 
 use base64::Engine;
 use hmac::{Hmac, Mac};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::time::Duration;
@@ -32,8 +32,19 @@ pub struct Hotes {
 
 impl Hotes {
     pub fn reels() -> Self {
-        Hotes { sso: "https://sso.garmin.com".into(), api: "https://connectapi.garmin.com".into(), consommateur: "https://thegarth.s3.amazonaws.com/oauth_consumer.json".into(),
-            photos: ["https://s3.amazonaws.com/garmin-connect-prod/", "https://garmin-connect-prod.s3.amazonaws.com/", "https://connect.garmin.com/", "https://static.garmincdn.com/"].map(String::from).to_vec() }
+        Hotes {
+            sso: "https://sso.garmin.com".into(),
+            api: "https://connectapi.garmin.com".into(),
+            consommateur: "https://thegarth.s3.amazonaws.com/oauth_consumer.json".into(),
+            photos: [
+                "https://s3.amazonaws.com/garmin-connect-prod/",
+                "https://garmin-connect-prod.s3.amazonaws.com/",
+                "https://connect.garmin.com/",
+                "https://static.garmincdn.com/",
+            ]
+            .map(String::from)
+            .to_vec(),
+        }
     }
 }
 
@@ -93,7 +104,16 @@ fn requete_encodee(params: &[(&str, &str)]) -> String {
 
 /// L'en-tête `Authorization: OAuth …`. Les paramètres de la requête et du formulaire entrent dans la signature.
 #[allow(clippy::too_many_arguments)]
-pub fn en_tete_oauth1(methode: &str, url: &str, requete: &[(&str, &str)], formulaire: &[(&str, &str)], consommateur: (&str, &str), jeton: Option<(&str, &str)>, nonce: &str, horodatage: i64) -> String {
+pub fn en_tete_oauth1(
+    methode: &str,
+    url: &str,
+    requete: &[(&str, &str)],
+    formulaire: &[(&str, &str)],
+    consommateur: (&str, &str),
+    jeton: Option<(&str, &str)>,
+    nonce: &str,
+    horodatage: i64,
+) -> String {
     let mut oauth: BTreeMap<String, String> = BTreeMap::new();
     oauth.insert("oauth_consumer_key".into(), consommateur.0.into());
     oauth.insert("oauth_nonce".into(), nonce.into());
@@ -126,11 +146,7 @@ fn maintenant() -> i64 {
 }
 
 fn lire_requete(texte: &str) -> BTreeMap<String, String> {
-    texte
-        .split('&')
-        .filter_map(|p| p.split_once('='))
-        .map(|(k, v)| (k.to_string(), percent_decoder(v)))
-        .collect()
+    texte.split('&').filter_map(|p| p.split_once('=')).map(|(k, v)| (k.to_string(), percent_decoder(v))).collect()
 }
 
 fn percent_decoder(s: &str) -> String {
@@ -189,7 +205,13 @@ impl Client {
         if !self.hotes.photos.iter().any(|p| url.starts_with(p.as_str())) || url.contains("..") || url.to_ascii_lowercase().contains("%2e") {
             return None;
         }
-        let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).max_redirects_will_error(false).timeout_global(Some(Duration::from_secs(15))).build().into();
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .max_redirects(0)
+            .max_redirects_will_error(false)
+            .timeout_global(Some(Duration::from_secs(15)))
+            .build()
+            .into();
         let mut reponse = agent.get(url).header("User-Agent", UA_APP).call().ok()?;
         if reponse.status().as_u16() != 200 {
             return None;
@@ -261,7 +283,11 @@ impl Client {
     }
 
     fn en_tetes_page() -> Vec<(&'static str, String)> {
-        vec![("User-Agent", UA_WEB.into()), ("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8".into()), ("Accept-Language", "en-US,en;q=0.9".into())]
+        vec![
+            ("User-Agent", UA_WEB.into()),
+            ("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8".into()),
+            ("Accept-Language", "en-US,en;q=0.9".into()),
+        ]
     }
 
     fn en_tetes_json(&self) -> Vec<(&'static str, String)> {
@@ -290,7 +316,8 @@ impl Client {
         self.consommateur()?;
         self.requete("GET", &format!("{}/mobile/sso/en/sign-in?clientId={CLIENT_ID}", self.hotes.sso), &Self::en_tetes_page(), None)?;
         let corps = json!({ "username": email, "password": mot_de_passe, "rememberMe": false, "captchaToken": "" }).to_string();
-        let (code, texte) = self.requete("POST", &format!("{}/mobile/api/login?{}", self.hotes.sso, self.requete_connexion()), &self.en_tetes_json(), Some(corps))?;
+        let (code, texte) =
+            self.requete("POST", &format!("{}/mobile/api/login?{}", self.hotes.sso, self.requete_connexion()), &self.en_tetes_json(), Some(corps))?;
         let j = self.analyser(code, &texte, "connexion")?;
         match j["responseStatus"]["type"].as_str() {
             Some("SUCCESSFUL") => {
@@ -307,7 +334,8 @@ impl Client {
 
     pub fn verifier_code(&mut self, code_verification: &str) -> Result<(), ErreurGarmin> {
         let corps = json!({ "mfaMethod": self.methode_mfa, "mfaVerificationCode": code_verification, "rememberMyBrowser": false, "reconsentList": [], "mfaSetup": false }).to_string();
-        let (code, texte) = self.requete("POST", &format!("{}/mobile/api/mfa/verifyCode?{}", self.hotes.sso, self.requete_connexion()), &self.en_tetes_json(), Some(corps))?;
+        let (code, texte) =
+            self.requete("POST", &format!("{}/mobile/api/mfa/verifyCode?{}", self.hotes.sso, self.requete_connexion()), &self.en_tetes_json(), Some(corps))?;
         let j = self.analyser(code, &texte, "vérification du code")?;
         if j["responseStatus"]["type"].as_str() != Some("SUCCESSFUL") {
             return Err(auth("Code de vérification refusé."));
@@ -322,7 +350,8 @@ impl Client {
         let url = format!("{}/oauth-service/oauth/preauthorized", self.hotes.api);
         let requete = [("ticket", ticket), ("login-url", SERVICE), ("accepts-mfa-tokens", "true")];
         let en_tete = en_tete_oauth1("GET", &url, &requete, &[], (&consommateur.0, &consommateur.1), None, &nonce_aleatoire(), maintenant());
-        let (code, texte) = self.requete("GET", &format!("{url}?{}", requete_encodee(&requete)), &[("User-Agent", UA_APP.into()), ("Authorization", en_tete)], None)?;
+        let (code, texte) =
+            self.requete("GET", &format!("{url}?{}", requete_encodee(&requete)), &[("User-Agent", UA_APP.into()), ("Authorization", en_tete)], None)?;
         if !(200..300).contains(&code) {
             return Err(auth(format!("Garmin a refusé le ticket de connexion (HTTP {code}).")));
         }
@@ -339,7 +368,16 @@ impl Client {
         let consommateur = self.consommateur()?;
         let formulaire: Vec<(&str, &str)> = if avec_audience { vec![("audience", AUDIENCE)] } else { vec![] };
         let url = format!("{}/oauth-service/oauth/exchange/user/2.0", self.hotes.api);
-        let en_tete = en_tete_oauth1("POST", &url, &[], &formulaire, (&consommateur.0, &consommateur.1), Some((&jetons.oauth1_token, &jetons.oauth1_secret)), &nonce_aleatoire(), maintenant());
+        let en_tete = en_tete_oauth1(
+            "POST",
+            &url,
+            &[],
+            &formulaire,
+            (&consommateur.0, &consommateur.1),
+            Some((&jetons.oauth1_token, &jetons.oauth1_secret)),
+            &nonce_aleatoire(),
+            maintenant(),
+        );
         let (code, texte) = self.requete(
             "POST",
             &url,
@@ -404,8 +442,8 @@ pub(crate) mod faux {
     use super::*;
     use std::io::{Read, Write};
     use std::net::TcpListener;
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[derive(Clone, Copy, PartialEq)]
     pub enum Mode {
@@ -431,8 +469,11 @@ pub(crate) mod faux {
     fn api(chemin: &str, requete: &str) -> (u16, String) {
         let param = |n: &str| requete.split('&').find_map(|p| p.strip_prefix(&format!("{n}="))).unwrap_or("").to_string();
         let activites = [
-            ("2026-11-12 16:52:03", "running", 16191.0, 101), ("2026-11-11 11:44:10", "running", 4216.0, 102), ("2026-11-10 07:00:00", "cycling", 30000.0, 103),
-            ("2026-11-09 17:45:00", "running", 16375.0, 104), ("2026-11-08 10:21:00", "running", 500.0, 105),
+            ("2026-11-12 16:52:03", "running", 16191.0, 101),
+            ("2026-11-11 11:44:10", "running", 4216.0, 102),
+            ("2026-11-10 07:00:00", "cycling", 30000.0, 103),
+            ("2026-11-09 17:45:00", "running", 16375.0, 104),
+            ("2026-11-08 10:21:00", "running", 500.0, 105),
         ];
         if chemin == "/userprofile-service/socialProfile" {
             return corps_json(json!({ "displayName": "abc-123", "fullName": "Camille Dupont" }));
@@ -449,11 +490,15 @@ pub(crate) mod faux {
             if id == "105" {
                 return (500, String::new());
             }
-            return corps_json(json!({ "activityId": id, "lapDTOs": [ { "distance": 1000.0, "duration": 300.0, "averageSpeed": 3.3, "averageHR": 150.0, "maxHR": 160.0, "elevationGain": 2.0, "intensityType": "ACTIVE", "wktStepIndex": 1 }, { "distance": 200.0, "duration": 90.0, "intensityType": "RECOVERY" } ] }));
+            return corps_json(
+                json!({ "activityId": id, "lapDTOs": [ { "distance": 1000.0, "duration": 300.0, "averageSpeed": 3.3, "averageHR": 150.0, "maxHR": 160.0, "elevationGain": 2.0, "intensityType": "ACTIVE", "wktStepIndex": 1 }, { "distance": 200.0, "duration": 90.0, "intensityType": "RECOVERY" } ] }),
+            );
         }
         if let Some(id) = chemin.strip_prefix("/activity-service/activity/").and_then(|r| r.strip_suffix("/details")) {
             return match id {
-                "101" => corps_json(json!({ "geoPolylineDTO": { "polyline": [ { "lat": 48.8566123, "lon": 2.3522219 }, { "lat": null, "lon": 2.0 }, { "lat": 48.857, "lon": 2.353 } ] } })),
+                "101" => corps_json(
+                    json!({ "geoPolylineDTO": { "polyline": [ { "lat": 48.8566123, "lon": 2.3522219 }, { "lat": null, "lon": 2.0 }, { "lat": 48.857, "lon": 2.353 } ] } }),
+                ),
                 "105" => (500, String::new()),
                 _ => corps_json(json!({ "activityId": id })),
             };
@@ -462,7 +507,9 @@ pub(crate) mod faux {
             return corps_json(json!({ "restingHeartRate": 41, "averageStressLevel": -1, "bodyBatteryHighestValue": 90, "totalSteps": 9000 }));
         }
         if chemin == "/sleep-service/sleep/dailySleepData" {
-            return corps_json(json!({ "dailySleepDTO": { "sleepTimeSeconds": 27000, "sleepScores": { "overall": { "value": 82 } } }, "avgOvernightHrv": 61.0 }));
+            return corps_json(
+                json!({ "dailySleepDTO": { "sleepTimeSeconds": 27000, "sleepScores": { "overall": { "value": 82 } } }, "avgOvernightHrv": 61.0 }),
+            );
         }
         if chemin.starts_with("/hrv-service/hrv/") {
             return (204, String::new());
@@ -470,7 +517,15 @@ pub(crate) mod faux {
         (404, String::new())
     }
 
-    fn repondre(mode: Mode, compteurs: &Compteurs, methode: &str, chemin: &str, requete: &str, entetes: &std::collections::HashMap<String, String>, corps: &str) -> (u16, String, Vec<(&'static str, &'static str)>) {
+    fn repondre(
+        mode: Mode,
+        compteurs: &Compteurs,
+        methode: &str,
+        chemin: &str,
+        requete: &str,
+        entetes: &std::collections::HashMap<String, String>,
+        corps: &str,
+    ) -> (u16, String, Vec<(&'static str, &'static str)>) {
         let sans = |(c, t): (u16, String)| (c, t, vec![]);
         let auth_oauth = entetes.get("authorization").cloned().unwrap_or_default();
         match (methode, chemin) {
@@ -482,10 +537,14 @@ pub(crate) mod faux {
                 }
                 let j: Value = serde_json::from_str(corps).unwrap_or(Value::Null);
                 match j["password"].as_str() {
-                    Some("mfa") => sans(corps_json(json!({ "responseStatus": { "type": "MFA_REQUIRED" }, "customerMfaInfo": { "mfaLastMethodUsed": "email" } }))),
+                    Some("mfa") => {
+                        sans(corps_json(json!({ "responseStatus": { "type": "MFA_REQUIRED" }, "customerMfaInfo": { "mfaLastMethodUsed": "email" } })))
+                    }
                     Some("mauvais") => sans(corps_json(json!({ "responseStatus": { "type": "INVALID_USERNAME_PASSWORD" } }))),
                     Some("limite") => sans((429, String::new())),
-                    _ if j["username"] == "eloi@example.com" => sans(corps_json(json!({ "responseStatus": { "type": "SUCCESSFUL" }, "serviceTicketId": "ST-1" }))),
+                    _ if j["username"] == "eloi@example.com" => {
+                        sans(corps_json(json!({ "responseStatus": { "type": "SUCCESSFUL" }, "serviceTicketId": "ST-1" })))
+                    }
                     _ => sans(corps_json(json!({ "responseStatus": { "type": "INVALID_USERNAME_PASSWORD" } }))),
                 }
             }
@@ -499,14 +558,21 @@ pub(crate) mod faux {
             }
             ("GET", "/portal/sso/embed") => sans((200, String::new())),
             ("GET", "/oauth-service/oauth/preauthorized") => {
-                if requete.contains("ticket=ST-1") && auth_oauth.starts_with("OAuth ") && auth_oauth.contains("oauth_consumer_key=\"ck\"") && auth_oauth.contains("oauth_signature=") {
+                if requete.contains("ticket=ST-1")
+                    && auth_oauth.starts_with("OAuth ")
+                    && auth_oauth.contains("oauth_consumer_key=\"ck\"")
+                    && auth_oauth.contains("oauth_signature=")
+                {
                     sans((200, format!("oauth_token={}&oauth_token_secret={}&mfa_token=x", encoder(&jeton_test()), encoder(&secret_test()))))
                 } else {
                     sans((401, String::new()))
                 }
             }
             ("POST", "/oauth-service/oauth/exchange/user/2.0") => {
-                if mode == Mode::Revoque || !auth_oauth.contains(&format!("oauth_token=\"{}\"", encoder(&jeton_test()))) || !auth_oauth.contains("oauth_signature=") {
+                if mode == Mode::Revoque
+                    || !auth_oauth.contains(&format!("oauth_token=\"{}\"", encoder(&jeton_test())))
+                    || !auth_oauth.contains("oauth_signature=")
+                {
                     return sans((401, String::new()));
                 }
                 let n = compteurs.echanges.fetch_add(1, Ordering::SeqCst) + 1;
@@ -571,7 +637,8 @@ pub(crate) mod faux {
                     let mut lignes = tete.lines();
                     let mut premiere = lignes.next().unwrap_or("").split_whitespace();
                     let (methode, cible) = (premiere.next().unwrap_or("").to_string(), premiere.next().unwrap_or("/").to_string());
-                    let entetes: std::collections::HashMap<String, String> = lignes.filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string())).collect();
+                    let entetes: std::collections::HashMap<String, String> =
+                        lignes.filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string())).collect();
                     let longueur: usize = entetes.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
                     while tampon.len() < fin_entetes + 4 + longueur {
                         let n = flux.read(&mut bloc).unwrap_or(0);
@@ -588,7 +655,8 @@ pub(crate) mod faux {
                         return;
                     }
                     let (code, texte, supplementaires) = repondre(mode, &c, &methode, chemin, requete, &entetes, &corps);
-                    let mut reponse = format!("HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n", texte.len());
+                    let mut reponse =
+                        format!("HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n", texte.len());
                     for (k, v) in supplementaires {
                         reponse.push_str(&format!("{k}: {v}\r\n"));
                     }
@@ -598,7 +666,15 @@ pub(crate) mod faux {
                 });
             }
         });
-        (Hotes { sso: origine.clone(), api: origine.clone(), consommateur: format!("{origine}/oauth_consumer.json"), photos: vec![format!("{origine}/photos/")] }, compteurs)
+        (
+            Hotes {
+                sso: origine.clone(),
+                api: origine.clone(),
+                consommateur: format!("{origine}/oauth_consumer.json"),
+                photos: vec![format!("{origine}/photos/")],
+            },
+            compteurs,
+        )
     }
 }
 
@@ -638,7 +714,12 @@ mod tests {
         assert_eq!(c.photo(&format!("{origine}/photos/../ailleurs/moi.png")), None);
         assert_eq!(c.photo(&format!("{origine}/photos/redirige.png")), None, "pas de redirection suivie");
         let reel = Client::nouveau(Hotes::reels(), None).unwrap();
-        for url in ["http://s3.amazonaws.com/garmin-connect-prod/a.png", "https://s3.amazonaws.com/autre-seau/a.png", "https://connect.garmin.com.exemple.test/a.png", "https://exemple.test/a.png"] {
+        for url in [
+            "http://s3.amazonaws.com/garmin-connect-prod/a.png",
+            "https://s3.amazonaws.com/autre-seau/a.png",
+            "https://connect.garmin.com.exemple.test/a.png",
+            "https://exemple.test/a.png",
+        ] {
             assert_eq!(reel.photo(url), None, "{url}");
         }
     }
@@ -652,7 +733,7 @@ mod tests {
         assert_eq!(lire_requete(&format!("oauth_token={}&oauth_token_secret=d%2Fe&vide", "x")).get("oauth_token_secret").map(String::as_str), Some("d/e"));
     }
 
-    use super::faux::{lancer, Mode};
+    use super::faux::{Mode, lancer};
     use std::sync::atomic::Ordering;
 
     fn client(mode: Mode) -> (Client, std::sync::Arc<faux::Compteurs>) {

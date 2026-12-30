@@ -9,12 +9,12 @@ import android.os.PowerManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
-import java.time.LocalTime
-import kotlin.concurrent.thread
 import fr.foulee.app.data.Db
 import fr.foulee.app.data.DetectionRow
 import fr.foulee.app.data.Settings
 import fr.foulee.app.sync.RunChecker
+import java.time.LocalTime
+import kotlin.concurrent.thread
 
 /**
  * How a new run is noticed quickly. Three ways work together:
@@ -44,7 +44,10 @@ object Detection {
     }
 
     private fun pending(context: Context) = PendingIntent.getBroadcast(
-        context, 1, Intent(context, CheckReceiver::class.java).setAction(ACTION_CHECK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        context,
+        1,
+        Intent(context, CheckReceiver::class.java).setAction(ACTION_CHECK),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
 
     /** The next round: not exact on purpose (an exact alarm needs a special permission), but allowed while the phone idles. */

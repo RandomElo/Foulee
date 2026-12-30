@@ -1,8 +1,8 @@
 package fr.foulee.app.domain
 
+import fr.foulee.app.data.Sample
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import fr.foulee.app.data.Sample
 
 /**
  * Hill repeats, read from the elevation curve when the watch has no laps to say so (a session of "10 hills" recorded as one single lap).
@@ -23,7 +23,9 @@ object Hills {
     private const val NBSP = "\u00a0"
 
     /** [start] and [end] in seconds, [gain] in metres, [meters] the distance run up the hill when the curve has distances */
-    class Climb(val start: Double, val end: Double, val gain: Double, val meters: Double? = null) { val seconds get() = end - start }
+    class Climb(val start: Double, val end: Double, val gain: Double, val meters: Double? = null) {
+        val seconds get() = end - start
+    }
 
     private fun median(v: List<Double>): Double {
         val s = v.sorted()
@@ -31,7 +33,10 @@ object Hills {
         return if (s.size % 2 == 1) s[m] else (s[m - 1] + s[m]) / 2
     }
 
-    private fun smooth(e: List<Double>) = e.indices.map { i -> val w = e.subList(maxOf(0, i - 1), minOf(e.size, i + 2)); w.sum() / w.size }
+    private fun smooth(e: List<Double>) = e.indices.map { i ->
+        val w = e.subList(maxOf(0, i - 1), minOf(e.size, i + 2))
+        w.sum() / w.size
+    }
 
     /** The successive lows and highs at least [h] metres apart: (index, isHigh) */
     private fun pivots(e: List<Double>, h: Double = MIN_GAIN): List<Pair<Int, Boolean>> {
@@ -41,11 +46,32 @@ object Hills {
         var mx = 0
         for (i in 1 until e.size) {
             when (dir) {
-                0 -> if (e[i] - e[mn] >= h) { out += mn to false; dir = 1; mx = i }
-                else if (e[mx] - e[i] >= h) { out += mx to true; dir = -1; mn = i }
-                else { if (e[i] < e[mn]) mn = i; if (e[i] > e[mx]) mx = i }
-                1 -> if (e[i] > e[mx]) mx = i else if (e[mx] - e[i] >= h) { out += mx to true; dir = -1; mn = i }
-                else -> if (e[i] < e[mn]) mn = i else if (e[i] - e[mn] >= h) { out += mn to false; dir = 1; mx = i }
+                0 -> if (e[i] - e[mn] >= h) {
+                    out += mn to false
+                    dir = 1
+                    mx = i
+                } else if (e[mx] - e[i] >= h) {
+                    out += mx to true
+                    dir = -1
+                    mn = i
+                } else {
+                    if (e[i] < e[mn]) mn = i
+                    if (e[i] > e[mx]) mx = i
+                }
+                1 -> if (e[i] > e[mx]) {
+                    mx = i
+                } else if (e[mx] - e[i] >= h) {
+                    out += mx to true
+                    dir = -1
+                    mn = i
+                }
+                else -> if (e[i] < e[mn]) {
+                    mn = i
+                } else if (e[i] - e[mn] >= h) {
+                    out += mn to false
+                    dir = 1
+                    mx = i
+                }
             }
         }
         if (dir == 1) out += mx to true else if (dir == -1) out += mn to false
@@ -93,7 +119,6 @@ object Hills {
         }
         return best
     }
-
 
     /** A hill's length rounded the way one calls it: to 10 m under 75 m, to 50 m up to 950 m, to 100 m beyond (111 m is "100 m") */
     private fun roundLength(m: Double): Int {

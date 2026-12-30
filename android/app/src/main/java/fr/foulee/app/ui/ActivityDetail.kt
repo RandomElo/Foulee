@@ -3,7 +3,6 @@ package fr.foulee.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -34,11 +34,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.time.LocalDate
-import kotlin.math.roundToInt
 import fr.foulee.app.data.ActivityDetail
 import fr.foulee.app.data.ActivityRow
 import fr.foulee.app.domain.Analysis
@@ -58,6 +53,11 @@ import fr.foulee.app.domain.StravaTexts
 import fr.foulee.app.domain.StravaTitle
 import fr.foulee.app.domain.WeekReview
 import fr.foulee.app.domain.WeekReviews
+import java.time.LocalDate
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal class Cell(val key: String, val label: String, val value: String, val clickable: Boolean = true)
 
@@ -82,7 +82,7 @@ private fun StravaOnlyDetail(a: ActivityRow, onBack: () -> Unit) {
                 (a.distance?.takeIf { it > 0 })?.let { "Distance" to Fmt.km(it) },
                 a.duration?.let { "Durée" to Fmt.clock(it) },
                 (a.averageSpeed?.takeIf { a.isRun })?.let { "Allure" to Fmt.pace(it) },
-                (a.elevation?.takeIf { it >= 50 })?.let { "Dénivelé" to "${it.roundToInt()} m" },
+                (a.elevation?.takeIf { it >= 50 })?.let { "Dénivelé" to "${it.roundToInt()} m" }
             )
             cells.chunked(2).forEach { pair ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -147,7 +147,7 @@ fun ActivityDetailScreen(state: AppState, snap: Snapshot, opened: ActivityRow, o
         a.averageHr?.let { Cell("hr", "FC moyenne", "${it.roundToInt()} bpm") },
         analysis.globalLoadOn(a)?.let { Cell("week", "Charge globale", "${Fmt.num(it)} / 20") },
         // Elevation only matters when there is some
-        a.elevation?.takeIf { it >= 100 }?.let { Cell("elevation", "Dénivelé", "${it.roundToInt()} m", false) },
+        a.elevation?.takeIf { it >= 100 }?.let { Cell("elevation", "Dénivelé", "${it.roundToInt()} m", false) }
     )
 
     // The altitude curve only when this outing climbs much more than usual, or when the whole week does
@@ -157,126 +157,133 @@ fun ActivityDetailScreen(state: AppState, snap: Snapshot, opened: ActivityRow, o
     if (infoOpen) InfoDialog(state, a, detail, intervals, textOf = { buildText(a, intervals, analysis, remark, weekReview, raceDay) }) { infoOpen = false }
 
     androidx.compose.runtime.CompositionLocalProvider(LocalAccordion provides accordion) {
-    Page {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.clip(RoundedCornerShape(10.dp)).then(if (pal.neo) Modifier.background(pal.yellow).border(pal.outline, pal.border, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 6.dp) else Modifier).clickable(onClick = onBack),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(18.dp), tint = if (pal.neo) pal.ink else pal.accent)
-                Text(if (pal.neo) "ACTIVITÉS" else "Activités", Modifier.padding(start = 6.dp), color = if (pal.neo) pal.ink else pal.accent, fontWeight = if (pal.neo) FontWeight.Black else FontWeight.Medium)
-            }
-            val iShape = if (pal.neo) RoundedCornerShape(10.dp) else androidx.compose.foundation.shape.CircleShape
-            Box(
-                Modifier.size(if (pal.neo) 38.dp else 34.dp).clip(iShape).then(if (pal.neo) Modifier.background(pal.sky).border(pal.outline, pal.border, iShape) else Modifier.background(pal.accent.copy(alpha = 0.14f))).clickable { infoOpen = true },
-                contentAlignment = Alignment.Center,
-            ) { Text("i", color = if (pal.neo) pal.ink else pal.accent, fontSize = 16.sp, fontWeight = if (pal.neo) FontWeight.Black else FontWeight.Bold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic) }
-        }
-        Column {
-            if (pal.neo) Text(Categories.label(a.category).uppercase(), Modifier.clip(RoundedCornerShape(50)).background(categoryColor(pal, a.category)).border(2.dp, pal.border, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp), color = pal.ink, fontSize = 12.sp, fontWeight = FontWeight.Black)
-            else Text(Fmt.typeLabel(a.type), color = pal.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(a.title, Modifier.padding(top = if (pal.neo) 6.dp else 0.dp), fontSize = if (pal.neo) 26.sp else 24.sp, fontWeight = if (pal.neo) FontWeight.Black else FontWeight.SemiBold, color = pal.text, lineHeight = 30.sp)
-            if (checked && intervals == null && a.intervalTitle != null && a.intervalTitle == a.strava?.let { s -> StravaTitle.parse(s.name, s.description, s.labels)?.let { StravaTitle.render(it) } })
-                Muted("d'après ton titre Strava", Modifier.padding(top = 4.dp), size = 13)
-            Muted("${Fmt.longDate(LocalDate.parse(a.startLocal.take(10))).lowercase()} à ${a.startLocal.drop(11).take(5)}", Modifier.padding(top = 4.dp), size = 14)
-            Box(Modifier.padding(top = 10.dp)) { CategoryPicker(state, a) }
-            remark?.let { SessionRemarkLine(it, Modifier.padding(top = 12.dp)) }
-        }
-
-        Card {
-            cells.chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEach { c ->
-                        val selected = metric == c.key
-                        Column(
-                            Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                                .background(if (selected) pal.accent.copy(alpha = 0.1f) else androidx.compose.ui.graphics.Color.Transparent)
-                                .then(if (c.clickable) Modifier.clickable { metric = if (selected) null else c.key } else Modifier)
-                                .padding(horizontal = 10.dp, vertical = 10.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Muted(c.label)
-                                if (c.clickable) Icon(Icons.Filled.ExpandMore, null, Modifier.padding(start = 2.dp).size(14.dp), tint = if (selected) pal.accent else pal.neutral)
-                            }
-                            Text(c.value, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = if (selected) pal.accent else pal.text)
-                        }
-                    }
-                    if (pair.size == 1) Box(Modifier.weight(1f)) {}
-                }
-            }
-            weekPoint?.let { Muted("Semaine qui finit ce jour-là : ${Math.round(it.weekKm)} km et ${it.weekSessions} séance${if (it.weekSessions > 1) "s" else ""}.", Modifier.padding(top = 8.dp, start = 10.dp)) }
-        }
-
-        metric?.let { key ->
-            insight(key, a, snap, sessionAnalysis)?.let { i ->
-                Card(highlight = true) {
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (i.percent != null) Gauge(i.percent, i.gaugeLabel, 150.dp)
-                        Text(i.text, Modifier.padding(top = if (i.percent != null) 8.dp else 0.dp), color = pal.text, textAlign = TextAlign.Start, lineHeight = 21.sp, fontSize = 14.sp)
-                        i.zoneValue?.let { LoadZoneGauge(it, Modifier.padding(top = 16.dp)) }
-                        if (i.parts.isNotEmpty()) InsightParts(i.parts)
-                    }
-                }
-            }
-        }
-
-        // Nothing else shows for a moment while the curves and the analysis load from the base
-        if (!checked || (a.intervalTitle != null && !analysisDone)) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            Muted("Chargement…", Modifier.padding(start = 10.dp), size = 14)
-        }
-        sessionAnalysis?.let { SessionAnalysisCard(it) }
-        weekReview?.let { WeekReviewCard(it) }
-        intervals?.let { iv -> IntervalCard(iv, remember(detail) { detail?.let { Intervals.notes(it.laps, it.samples) } ?: emptyList() }) }
-        detail?.let { Curves(it, a, showAltitude) }
-        if (a.teLabel != null || a.aerobicTe != null) TrainingEffectCard(a)
-        // Kilometer splits mean little on an interval session: the reps table replaces them
-        detail?.let { d ->
-            val splits = remember(d) { Splits.compute(d.samples) }
-            if (splits.isNotEmpty() && intervals == null) SplitsCard(splits, a.isRun)
-            val lapRows = intervals?.laps ?: d.laps.map { LapInfo(it, LapRole.OTHER) }
-            // What the app would write on Strava for this session, folded, just before the watch laps
-            buildText(a, intervals, analysis, remark, weekReview, raceDay)?.let { text ->
-                FoldCard(title = "Texte pour Strava") {
-                    androidx.compose.foundation.text.selection.SelectionContainer {
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(pal.track).padding(12.dp)) {
-                            Text(text.name, color = pal.text, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
-                            Text(text.description, Modifier.padding(top = 8.dp), color = pal.muted, fontSize = 12.sp, lineHeight = 17.sp)
-                        }
-                    }
-                    TextActions(state, a, if (text.interval) intervals else null, text)
-                }
-            }
-            if (lapRows.size > 1) LapsCard(lapRows, intervals, a.isRun)
-        }
-
-        if (checked && detail == null && (a.distance ?: 0.0) >= 1000) {
-            Card {
-                Muted("La courbe, le tracé GPS et les tours de cette activité ne sont pas encore sur le téléphone.", size = 14)
-                Button(
-                    {
-                        loading = true
-                        error = null
-                        scope.launch {
-                            try {
-                                detail = withContext(Dispatchers.IO) { state.fetchDetail(a.id) }
-                                state.reload()
-                            } catch (e: Exception) {
-                                error = e.message ?: e.javaClass.simpleName
-                            } finally {
-                                loading = false
-                            }
-                        }
-                    },
-                    Modifier.fillMaxWidth().padding(top = 12.dp), enabled = !loading,
+        Page {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(10.dp)).then(if (pal.neo) Modifier.background(pal.yellow).border(pal.outline, pal.border, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 6.dp) else Modifier).clickable(onClick = onBack),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (loading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = pal.card)
-                    Text(if (loading) "Chargement…" else "Charger la courbe, le tracé et les tours", Modifier.padding(start = if (loading) 8.dp else 0.dp))
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(18.dp), tint = if (pal.neo) pal.ink else pal.accent)
+                    Text(if (pal.neo) "ACTIVITÉS" else "Activités", Modifier.padding(start = 6.dp), color = if (pal.neo) pal.ink else pal.accent, fontWeight = if (pal.neo) FontWeight.Black else FontWeight.Medium)
                 }
-                error?.let { Text(it, Modifier.padding(top = 8.dp), color = pal.bad, fontSize = 14.sp) }
+                val iShape = if (pal.neo) RoundedCornerShape(10.dp) else androidx.compose.foundation.shape.CircleShape
+                Box(
+                    Modifier.size(if (pal.neo) 38.dp else 34.dp).clip(iShape).then(if (pal.neo) Modifier.background(pal.sky).border(pal.outline, pal.border, iShape) else Modifier.background(pal.accent.copy(alpha = 0.14f))).clickable { infoOpen = true },
+                    contentAlignment = Alignment.Center
+                ) { Text("i", color = if (pal.neo) pal.ink else pal.accent, fontSize = 16.sp, fontWeight = if (pal.neo) FontWeight.Black else FontWeight.Bold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic) }
+            }
+            Column {
+                if (pal.neo) {
+                    Text(Categories.label(a.category).uppercase(), Modifier.clip(RoundedCornerShape(50)).background(categoryColor(pal, a.category)).border(2.dp, pal.border, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp), color = pal.ink, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                } else {
+                    Text(Fmt.typeLabel(a.type), color = pal.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+                Text(a.title, Modifier.padding(top = if (pal.neo) 6.dp else 0.dp), fontSize = if (pal.neo) 26.sp else 24.sp, fontWeight = if (pal.neo) FontWeight.Black else FontWeight.SemiBold, color = pal.text, lineHeight = 30.sp)
+                if (checked && intervals == null && a.intervalTitle != null && a.intervalTitle == a.strava?.let { s -> StravaTitle.parse(s.name, s.description, s.labels)?.let { StravaTitle.render(it) } }) {
+                    Muted("d'après ton titre Strava", Modifier.padding(top = 4.dp), size = 13)
+                }
+                Muted("${Fmt.longDate(LocalDate.parse(a.startLocal.take(10))).lowercase()} à ${a.startLocal.drop(11).take(5)}", Modifier.padding(top = 4.dp), size = 14)
+                Box(Modifier.padding(top = 10.dp)) { CategoryPicker(state, a) }
+                remark?.let { SessionRemarkLine(it, Modifier.padding(top = 12.dp)) }
+            }
+
+            Card {
+                cells.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { c ->
+                            val selected = metric == c.key
+                            Column(
+                                Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                    .background(if (selected) pal.accent.copy(alpha = 0.1f) else androidx.compose.ui.graphics.Color.Transparent)
+                                    .then(if (c.clickable) Modifier.clickable { metric = if (selected) null else c.key } else Modifier)
+                                    .padding(horizontal = 10.dp, vertical = 10.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Muted(c.label)
+                                    if (c.clickable) Icon(Icons.Filled.ExpandMore, null, Modifier.padding(start = 2.dp).size(14.dp), tint = if (selected) pal.accent else pal.neutral)
+                                }
+                                Text(c.value, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = if (selected) pal.accent else pal.text)
+                            }
+                        }
+                        if (pair.size == 1) Box(Modifier.weight(1f)) {}
+                    }
+                }
+                weekPoint?.let { Muted("Semaine qui finit ce jour-là : ${Math.round(it.weekKm)} km et ${it.weekSessions} séance${if (it.weekSessions > 1) "s" else ""}.", Modifier.padding(top = 8.dp, start = 10.dp)) }
+            }
+
+            metric?.let { key ->
+                insight(key, a, snap, sessionAnalysis)?.let { i ->
+                    Card(highlight = true) {
+                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (i.percent != null) Gauge(i.percent, i.gaugeLabel, 150.dp)
+                            Text(i.text, Modifier.padding(top = if (i.percent != null) 8.dp else 0.dp), color = pal.text, textAlign = TextAlign.Start, lineHeight = 21.sp, fontSize = 14.sp)
+                            i.zoneValue?.let { LoadZoneGauge(it, Modifier.padding(top = 16.dp)) }
+                            if (i.parts.isNotEmpty()) InsightParts(i.parts)
+                        }
+                    }
+                }
+            }
+
+            // Nothing else shows for a moment while the curves and the analysis load from the base
+            if (!checked || (a.intervalTitle != null && !analysisDone)) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Muted("Chargement…", Modifier.padding(start = 10.dp), size = 14)
+                }
+            }
+            sessionAnalysis?.let { SessionAnalysisCard(it) }
+            weekReview?.let { WeekReviewCard(it) }
+            intervals?.let { iv -> IntervalCard(iv, remember(detail) { detail?.let { Intervals.notes(it.laps, it.samples) } ?: emptyList() }) }
+            detail?.let { Curves(it, a, showAltitude) }
+            if (a.teLabel != null || a.aerobicTe != null) TrainingEffectCard(a)
+            // Kilometer splits mean little on an interval session: the reps table replaces them
+            detail?.let { d ->
+                val splits = remember(d) { Splits.compute(d.samples) }
+                if (splits.isNotEmpty() && intervals == null) SplitsCard(splits, a.isRun)
+                val lapRows = intervals?.laps ?: d.laps.map { LapInfo(it, LapRole.OTHER) }
+                // What the app would write on Strava for this session, folded, just before the watch laps
+                buildText(a, intervals, analysis, remark, weekReview, raceDay)?.let { text ->
+                    FoldCard(title = "Texte pour Strava") {
+                        androidx.compose.foundation.text.selection.SelectionContainer {
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(pal.track).padding(12.dp)) {
+                                Text(text.name, color = pal.text, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+                                Text(text.description, Modifier.padding(top = 8.dp), color = pal.muted, fontSize = 12.sp, lineHeight = 17.sp)
+                            }
+                        }
+                        TextActions(state, a, if (text.interval) intervals else null, text)
+                    }
+                }
+                if (lapRows.size > 1) LapsCard(lapRows, intervals, a.isRun)
+            }
+
+            if (checked && detail == null && (a.distance ?: 0.0) >= 1000) {
+                Card {
+                    Muted("La courbe, le tracé GPS et les tours de cette activité ne sont pas encore sur le téléphone.", size = 14)
+                    Button(
+                        {
+                            loading = true
+                            error = null
+                            scope.launch {
+                                try {
+                                    detail = withContext(Dispatchers.IO) { state.fetchDetail(a.id) }
+                                    state.reload()
+                                } catch (e: Exception) {
+                                    error = e.message ?: e.javaClass.simpleName
+                                } finally {
+                                    loading = false
+                                }
+                            }
+                        },
+                        Modifier.fillMaxWidth().padding(top = 12.dp),
+                        enabled = !loading
+                    ) {
+                        if (loading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = pal.card)
+                        Text(if (loading) "Chargement…" else "Charger la courbe, le tracé et les tours", Modifier.padding(start = if (loading) 8.dp else 0.dp))
+                    }
+                    error?.let { Text(it, Modifier.padding(top = 8.dp), color = pal.bad, fontSize = 14.sp) }
+                }
             }
         }
-    }
     }
 }
 
@@ -296,7 +303,10 @@ private fun hilly(a: ActivityRow, all: List<ActivityRow>): Boolean {
     val own = a.elevation ?: 0.0
     if (own >= 60 && own >= 2.5 * usual) return true
     val day = LocalDate.parse(a.startLocal.take(10))
-    fun weekEnding(d: LocalDate) = runs.filter { val x = LocalDate.parse(it.startLocal.take(10)); !x.isAfter(d) && x.isAfter(d.minusDays(7)) }.sumOf { it.elevation ?: 0.0 }
+    fun weekEnding(d: LocalDate) = runs.filter {
+        val x = LocalDate.parse(it.startLocal.take(10))
+        !x.isAfter(d) && x.isAfter(d.minusDays(7))
+    }.sumOf { it.elevation ?: 0.0 }
     val before = (1..8).map { weekEnding(day.minusDays(7L * it)) }
     val usualWeek = before.average()
     val week = weekEnding(day)

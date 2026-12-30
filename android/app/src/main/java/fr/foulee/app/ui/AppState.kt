@@ -6,10 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import java.time.LocalDate
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import fr.foulee.app.Detection
 import fr.foulee.app.data.ActivityRow
 import fr.foulee.app.data.DailyRow
@@ -28,19 +24,30 @@ import fr.foulee.app.sync.GarminAuth
 import fr.foulee.app.sync.RunChecker
 import fr.foulee.app.sync.Sync
 import fr.foulee.app.sync.SyncEngine
+import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 class Week(val start: LocalDate, val distance: Double, val duration: Double, val elevation: Double, val count: Int)
 
 /** Everything the screens show, computed once per reload. */
 class Snapshot(
-    val activities: List<ActivityRow>, val daily: List<DailyRow>, val analysis: Analysis, val weeks: List<Week>,
-    val weekKm: Double, val lastWeekKm: Double, val weekRuns: Int, val runs: List<RunRecord>, val garminTotal: Int,
+    val activities: List<ActivityRow>,
+    val daily: List<DailyRow>,
+    val analysis: Analysis,
+    val weeks: List<Week>,
+    val weekKm: Double,
+    val lastWeekKm: Double,
+    val weekRuns: Int,
+    val runs: List<RunRecord>,
+    val garminTotal: Int,
     /** Interval sessions with their history, for the analysis (computed on first use) */
     val history: SessionHistory,
     val compare: LoadComparison,
     val fitness: List<FitnessRow>,
     /** Strava outings with no Garmin match (weight training…): shown in the lists only, never in the load, the profile or the detection */
-    val stravaOnly: List<ActivityRow> = emptyList(),
+    val stravaOnly: List<ActivityRow> = emptyList()
 )
 
 private const val DATA_VERSION = 7
@@ -51,8 +58,15 @@ private const val TITLES_VERSION = 30
 class AppState(private val context: Context) : ViewModel() {
     private val settings = Settings(context)
     val auth = GarminAuth(context)
-    fun chooseStyle(style: String) { if (style == "revue" && settings.style != "revue") settings.mode = "auto"; settings.style = style; db.addLog("I", "reglage", "style : $style") }
-    fun chooseMode(mode: String) { settings.mode = mode; db.addLog("I", "reglage", "mode : $mode") }
+    fun chooseStyle(style: String) {
+        if (style == "revue" && settings.style != "revue") settings.mode = "auto"
+        settings.style = style
+        db.addLog("I", "reglage", "style : $style")
+    }
+    fun chooseMode(mode: String) {
+        settings.mode = mode
+        db.addLog("I", "reglage", "mode : $mode")
+    }
     fun saveRefs(vma: Double, r5: Double, r10: Double, rHalf: Double, hrMax: Int, hrRest: Int) {
         settings.saveRefs(vma, r5, r10, rHalf, hrMax, hrRest)
         db.addLog("I", "reglage", "références : VMA $vma, 5 km ${UserRefs.formatTime(r5)}, 10 km ${UserRefs.formatTime(r10)}, semi ${UserRefs.formatTime(rHalf)}, FC max ${if (hrMax > 0) hrMax else "auto"}, FC repos ${if (hrRest > 0) hrRest else "auto"}")
@@ -60,7 +74,9 @@ class AppState(private val context: Context) : ViewModel() {
     }
     val lastSyncAt get() = settings.lastSuccessAt
     fun recoveryAlertDue() = settings.recoveryAlertDay != LocalDate.now().toString()
-    fun recoveryAlerted() { settings.recoveryAlertDay = LocalDate.now().toString() }
+    fun recoveryAlerted() {
+        settings.recoveryAlertDay = LocalDate.now().toString()
+    }
     val db = Db(context)
 
     /** Work off the main thread, cancelled with the app state. */
@@ -125,7 +141,10 @@ class AppState(private val context: Context) : ViewModel() {
     }
 
     /** Comes back to the app: shows what a background sync or check wrote meanwhile. */
-    fun refresh() { val mine = reloadSeq.incrementAndGet(); io { publish(mine) } }
+    fun refresh() {
+        val mine = reloadSeq.incrementAndGet()
+        io { publish(mine) }
+    }
 
     fun reload(): Job = io {
         val mine = reloadSeq.incrementAndGet()
@@ -186,7 +205,7 @@ class AppState(private val context: Context) : ViewModel() {
         return Snapshot(
             activities, daily, analysis, weeks, weeks.last().distance / 1000, weeks[weeks.size - 2].distance / 1000, weeks.last().count,
             db.runs(), settings.garminTotal, SessionHistory(oldestFirst, db, analysis), LoadCompare.compute(activities, analysis), db.fitnessRows(),
-            db.stravaOnlyRows(),
+            db.stravaOnlyRows()
         )
     }
 
@@ -209,7 +228,11 @@ class AppState(private val context: Context) : ViewModel() {
         io {
             val status = SyncEngine.run(context, mode, trigger)
             strava.refreshStravaProblem()
-            if (strava.stravaConfigured && strava.stravaProblem.isEmpty()) { strava.stravaMessage = ""; strava.checkMessage = ""; strava.textStatus = "" }
+            if (strava.stravaConfigured && strava.stravaProblem.isEmpty()) {
+                strava.stravaMessage = ""
+                strava.checkMessage = ""
+                strava.textStatus = ""
+            }
             // The runs already on Garmin at the first sync do not notify
             if (status != null && status != "error" && !settings.initialized) RunChecker.markAllSeen(context)
             if (status != null && status != "error") settings.dataVersion = DATA_VERSION

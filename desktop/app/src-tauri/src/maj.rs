@@ -3,8 +3,8 @@
 //! téléchargement : seul ce qui est déjà posé sur la machine par l'installeur est relancé.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 /// Pause avant d'ouvrir la base au lancement d'une instance relancée : l'ancienne a le temps de se fermer.

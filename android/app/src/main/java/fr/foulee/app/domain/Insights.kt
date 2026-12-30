@@ -1,5 +1,10 @@
 package fr.foulee.app.domain
 
+import fr.foulee.app.data.ActivityRow
+import fr.foulee.app.data.DailyRow
+import fr.foulee.app.data.Db
+import fr.foulee.app.data.Sample
+import fr.foulee.app.ui.percentile
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.time.LocalDate
@@ -11,11 +16,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
-import fr.foulee.app.data.ActivityRow
-import fr.foulee.app.data.DailyRow
-import fr.foulee.app.data.Db
-import fr.foulee.app.data.Sample
-import fr.foulee.app.ui.percentile
 
 /** The two form values of the notification. */
 class Form(val readiness: Int?, val readinessLabel: String?, val fatigue: Double?, val fatigueZone: String?)
@@ -27,11 +27,18 @@ class Factor(val key: String, val label: String, val display: String, val note: 
 
 /** The "Charge globale" of a day or of a moment, on 20, with the figures the explanation shows (see [GlobalLoadModel]). */
 class GlobalParts(
-    val total: Double, val trainingRatio: Double, val volumeRatio: Double?, val ratio: Double, val deficit: Double, val unfavorable: List<Pair<String, Double>>,
+    val total: Double,
+    val trainingRatio: Double,
+    val volumeRatio: Double?,
+    val ratio: Double,
+    val deficit: Double,
+    val unfavorable: List<Pair<String, Double>>,
     val hasNight: Boolean,
     /** The watch gave something that day: without any sync the day is grey in the graph */
     val hasWatch: Boolean,
-    val weekKm: Double, val weekSessions: Int, val readiness: Int?,
+    val weekKm: Double,
+    val weekSessions: Int,
+    val readiness: Int?
 )
 
 class Readiness(val date: String, val score: Int, val label: String, val factors: List<Factor>)
@@ -55,7 +62,7 @@ class Analysis(
     /** "Charge globale" of any day with its parts (see [GlobalLoadModel]) */
     val globalPartsOn: (String) -> GlobalParts?,
     /** The same right after a session: what the notification, the Strava text and the page of the session say */
-    val globalAfter: (ActivityRow) -> GlobalParts?,
+    val globalAfter: (ActivityRow) -> GlobalParts?
 ) {
     val globalOn: (String) -> Double? = { d -> globalPartsOn(d)?.total }
     fun globalLoadOn(a: ActivityRow): Double? = globalAfter(a)?.total
@@ -104,12 +111,14 @@ object Insights {
         val global = GlobalLoadModel(activities, daily, model.refs, today)
         fun parts(core: GlobalCore?, date: String): GlobalParts? = core?.let {
             val i = model.index[date]
-            GlobalParts(it.note, it.trainingRatio, it.volumeRatio, it.ratio, it.deficit, it.unfavorable, it.hasNight, it.hasWatch, i?.let { k -> model.weekKm[k] } ?: 0.0, i?.let { k -> model.weekSessions[k] } ?: 0,
-                readinessAt(date, LocalDate.parse(date).minusDays(1).toString())?.score)
+            GlobalParts(
+                it.note, it.trainingRatio, it.volumeRatio, it.ratio, it.deficit, it.unfavorable, it.hasNight, it.hasWatch, i?.let { k -> model.weekKm[k] } ?: 0.0, i?.let { k -> model.weekSessions[k] } ?: 0,
+                readinessAt(date, LocalDate.parse(date).minusDays(1).toString())?.score
+            )
         }
         return Analysis(
             latestReadiness(byDate, model), load, before.takeIf { it.size == 3 }?.average(), model.refs, model.ratio, model.weekRef, readinessAt,
-            { date -> parts(global.on(date), date) }, { a -> parts(global.after(a), a.startLocal.take(10)) },
+            { date -> parts(global.on(date), date) }, { a -> parts(global.after(a), a.startLocal.take(10)) }
         )
     }
 
@@ -189,7 +198,9 @@ object Insights {
             var day = activities.firstOrNull()?.startLocal?.take(10)?.let(LocalDate::parse)
             while (day != null && !day.isAfter(today)) {
                 val (l, km, n) = perDay[day.toString()] ?: Triple(0.0, 0.0, 0)
-                loads += l; kms += km; counts += n
+                loads += l
+                kms += km
+                counts += n
                 dates += day.toString()
                 index[day.toString()] = loads.size - 1
                 week += loads.takeLast(WEEK).sum()
@@ -265,8 +276,16 @@ object Insights {
     }
 
     private class Spec(
-        val key: String, val label: String, val weight: Double, val window: Int, val minSd: Double, val sign: Double, val log: Boolean,
-        val get: (DailyRow) -> Double?, val display: (Double) -> String, val note: (Double, Double) -> String,
+        val key: String,
+        val label: String,
+        val weight: Double,
+        val window: Int,
+        val minSd: Double,
+        val sign: Double,
+        val log: Boolean,
+        val get: (DailyRow) -> Double?,
+        val display: (Double) -> String,
+        val note: (Double, Double) -> String
     )
 
     private fun diffNote(delta: Double, unit: String, digits: Int = 0): String {
@@ -283,7 +302,7 @@ object Insights {
         Spec("hrv", "VFC de la nuit", 0.27, 60, 0.06, 1.0, true, { it.hrvNight }, { "${it.roundToInt()} ms" }) { v, base -> diffNote(v - base, "ms") },
         Spec("restingHr", "FC au repos", 0.15, 30, 1.5, -1.0, false, { it.restingHr }, { "${it.roundToInt()} bpm" }) { v, base -> diffNote(v - base, "bpm") },
         Spec("bodyBattery", "Body Battery au réveil", 0.08, 30, 6.0, 1.0, false, { it.bodyBatteryHigh }, { "${it.roundToInt()}/100" }) { v, base -> diffNote(v - base, "points") },
-        Spec("stress", "Stress de la journée", 0.05, 30, 3.0, -1.0, false, { it.avgStress }, { "${it.roundToInt()}/100" }) { v, base -> diffNote(v - base, "points") },
+        Spec("stress", "Stress de la journée", 0.05, 30, 3.0, -1.0, false, { it.avgStress }, { "${it.roundToInt()}/100" }) { v, base -> diffNote(v - base, "points") }
     )
     private const val FATIGUE_WEIGHT = 0.15
     private const val MIN_HISTORY = 7

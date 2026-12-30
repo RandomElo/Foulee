@@ -1,5 +1,7 @@
 package fr.foulee.app.domain
 
+import fr.foulee.app.data.ActivityRow
+import fr.foulee.app.data.DailyRow
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.exp
@@ -8,8 +10,6 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
-import fr.foulee.app.data.ActivityRow
-import fr.foulee.app.data.DailyRow
 
 /** The "Charge globale" of a moment, on 20, and what it is made of. */
 class GlobalCore(
@@ -27,7 +27,7 @@ class GlobalCore(
     /** The night of that day is on the phone */
     val hasNight: Boolean,
     /** The watch gave anything at all that day (a night, a resting heart rate, steps): false only when it was not synced */
-    val hasWatch: Boolean,
+    val hasWatch: Boolean
 )
 
 /**
@@ -101,16 +101,23 @@ class GlobalLoadModel(activities: List<ActivityRow>, daily: List<DailyRow>, refs
         // short average alone (about 13 %) would swap the zone of a normal week. From the second day of rest on, the value is the model's again.
         val restAfterTraining = upTo == null && trimpDay[i] == 0.0 && kmDay[i] == 0.0 && (trimpDay[i - 1] > 0 || kmDay[i - 1] > 0)
         val j = if (restAfterTraining) i - 1 else i
-        var sw = shortW[j]; var lw = longW[j]; var sk = shortK[j]; var lk = longK[j]
+        var sw = shortW[j]
+        var lw = longW[j]
+        var sk = shortK[j]
+        var lk = longK[j]
         if (upTo != null) {
             val sameDay = byDay[date].orEmpty().filter { it.startLocal <= upTo.startLocal }
             val w = sameDay.sumOf { trimps[it.id] ?: 0.0 }
             val k = sameDay.filter { it.isRun }.sumOf { (it.distance ?: 0.0) / 1000 }
-            sw = w + shortW[i - 1] * F_SHORT; lw = w + longW[i - 1] * F_LONG
-            sk = k + shortK[i - 1] * F_SHORT; lk = k + longK[i - 1] * F_LONG
+            sw = w + shortW[i - 1] * F_SHORT
+            lw = w + longW[i - 1] * F_LONG
+            sk = k + shortK[i - 1] * F_SHORT
+            lk = k + longK[i - 1] * F_LONG
         }
-        val a = sw * SCALE_SHORT; val c = lw * SCALE_LONG
-        val ak = sk * SCALE_SHORT; val ck = lk * SCALE_LONG
+        val a = sw * SCALE_SHORT
+        val c = lw * SCALE_LONG
+        val ak = sk * SCALE_SHORT
+        val ck = lk * SCALE_LONG
         if (c <= 0) return null
         val training = a / c
         val volume = if (ck >= MIN_LONG_KM && ak > 0) ak / ck else null
@@ -125,8 +132,14 @@ class GlobalLoadModel(activities: List<ActivityRow>, daily: List<DailyRow>, refs
         val night = row?.let { it.sleepSeconds != null || it.hrvNight != null } == true
         val watch = row?.let { it.sleepSeconds != null || it.hrvNight != null || it.restingHr != null || it.steps != null || it.avgStress != null } == true
         return GlobalCore(
-            round1(scale(rs)), training, volume, ratio, deficit,
-            listOf("VFC" to dv, "FC de repos" to df, "Sommeil" to ds).filter { it.second > 0 }, night, watch,
+            round1(scale(rs)),
+            training,
+            volume,
+            ratio,
+            deficit,
+            listOf("VFC" to dv, "FC de repos" to df, "Sommeil" to ds).filter { it.second > 0 },
+            night,
+            watch
         )
     }
 

@@ -1,5 +1,5 @@
-use super::{avec_base, verrou, Base};
-use crate::verrous::{usage_garmin, OccupeGarmin, UsageGarmin, GARMIN_ANNULER};
+use super::{Base, avec_base, verrou};
+use crate::verrous::{GARMIN_ANNULER, OccupeGarmin, UsageGarmin, usage_garmin};
 use crate::{garmin, garmin_api, secrets};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
@@ -68,7 +68,11 @@ pub async fn garmin_connecter(email: String, mot_de_passe: String) -> Result<Str
 #[tauri::command]
 pub async fn garmin_code(code: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let mut client = GARMIN_EN_ATTENTE.lock().map_err(|_| "état de connexion verrouillé".to_string())?.take().ok_or("Aucune connexion en attente : recommence depuis le début")?;
+        let mut client = GARMIN_EN_ATTENTE
+            .lock()
+            .map_err(|_| "état de connexion verrouillé".to_string())?
+            .take()
+            .ok_or("Aucune connexion en attente : recommence depuis le début")?;
         match client.verifier_code(code.trim()) {
             Ok(()) => garder_jetons_garmin(&client),
             Err(garmin_api::ErreurGarmin::Auth(m)) => {

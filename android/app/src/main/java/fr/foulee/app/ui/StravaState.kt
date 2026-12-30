@@ -24,12 +24,18 @@ import fr.foulee.app.sync.StravaSync
  * app, [io] runs a block off the main thread, for as long as the app state lives.
  */
 class StravaState(
-    private val context: Context, private val settings: Settings, private val db: Db, private val io: (() -> Unit) -> Unit,
-    private val latest: () -> Snapshot?, private val reload: () -> Unit, private val build: (List<ActivityRow>) -> Snapshot,
+    private val context: Context,
+    private val settings: Settings,
+    private val db: Db,
+    private val io: (() -> Unit) -> Unit,
+    private val latest: () -> Snapshot?,
+    private val reload: () -> Unit,
+    private val build: (List<ActivityRow>) -> Snapshot
 ) {
     private val snapshot: Snapshot? get() = latest()
 
     val stravaWaitingIds get() = settings.stravaWaiting.mapNotNull { it.substringBefore(":").toLongOrNull() }.toSet()
+
     /** The home Strava server (optional): address, whether a key is set, and the result of the last test. */
     var stravaUrl by mutableStateOf(settings.stravaUrl ?: "")
     var hasStravaKey by mutableStateOf(!settings.stravaKey.isNullOrBlank())
@@ -54,7 +60,11 @@ class StravaState(
         }
         hasStravaKey = !settings.stravaKey.isNullOrBlank()
         refreshStravaProblem()
-        if (address == null) { stravaProblem = ""; checkMessage = ""; textStatus = "" }
+        if (address == null) {
+            stravaProblem = ""
+            checkMessage = ""
+            textStatus = ""
+        }
         stravaMessage = if (address == null) "Serveur Strava retiré." else "Enregistré."
     }
 
@@ -74,13 +84,16 @@ class StravaState(
     val reviewTicked = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
     val reviewChosen = androidx.compose.runtime.mutableStateMapOf<String, String>()
     val reviewRefused = androidx.compose.runtime.mutableStateListOf<String>()
+
     /** Its scroll position, kept the same way: back from a session, the list is where it was. */
     var reviewList = androidx.compose.foundation.lazy.LazyListState()
         private set
 
     fun closeReview() {
         checkReport = null
-        reviewTicked.clear(); reviewChosen.clear(); reviewRefused.clear()
+        reviewTicked.clear()
+        reviewChosen.clear()
+        reviewRefused.clear()
         reviewList = androidx.compose.foundation.lazy.LazyListState()
     }
 
@@ -98,11 +111,14 @@ class StravaState(
         io {
             checkMessage = try {
                 val items = StravaCheck.candidates(db, snap.activities, true)
-                if (items.isEmpty()) "Rien à proposer : tout est déjà validé ou refusé."
-                else {
+                if (items.isEmpty()) {
+                    "Rien à proposer : tout est déjà validé ou refusé."
+                } else {
                     val report = StravaCheck.run(settings, db, items, apply = false)
                     stravaWorked()
-                    reviewTicked.clear(); reviewChosen.clear(); reviewRefused.clear()
+                    reviewTicked.clear()
+                    reviewChosen.clear()
+                    reviewRefused.clear()
                     reviewList = androidx.compose.foundation.lazy.LazyListState()
                     checkReport = report
                     ""
@@ -130,8 +146,13 @@ class StravaState(
                 closeReview()
                 val done = report.results.count { it.status in setOf("a-corriger", "planifie", "ecrit") }
                 val problems = report.results.count { it.status !in setOf("a-corriger", "planifie", "ecrit", "inchange", "ignore", "conflit") }
-                (if (report.simulation) "Simulation : $done modification(s) prévue(s), rien n'a été écrit dans Strava (le serveur est en simulation)."
-                else "$done modification(s) envoyée(s) à Strava.") + if (problems > 0) " $problems sortie(s) en erreur ou introuvable(s)." else ""
+                (
+                    if (report.simulation) {
+                        "Simulation : $done modification(s) prévue(s), rien n'a été écrit dans Strava (le serveur est en simulation)."
+                    } else {
+                        "$done modification(s) envoyée(s) à Strava."
+                    }
+                    ) + if (problems > 0) " $problems sortie(s) en erreur ou introuvable(s)." else ""
             } catch (e: Exception) {
                 e.message ?: e.javaClass.simpleName
             }
@@ -229,7 +250,10 @@ class StravaState(
     /** New runs: their title and description go to the Strava server (only runs after the day the feature started). */
     fun pushTexts() {
         try {
-            StravaTexts.push(settings, db)?.let { stravaWorked(); textStatus = it }
+            StravaTexts.push(settings, db)?.let {
+                stravaWorked()
+                textStatus = it
+            }
         } catch (e: Exception) {
             db.addLog("E", "strava", "envoi des textes : ${e.javaClass.simpleName}: ${e.message}")
             textStatus = "Textes des nouvelles séances : " + (e.message ?: e.javaClass.simpleName)
@@ -237,7 +261,11 @@ class StravaState(
     }
 
     var easyTexts by mutableStateOf(settings.easyTexts)
-    fun chooseEasyTexts(on: Boolean) { settings.easyTexts = on; easyTexts = on; db.addLog("I", "strava", "textes automatiques des footings : ${if (on) "activés" else "désactivés"}") }
+    fun chooseEasyTexts(on: Boolean) {
+        settings.easyTexts = on
+        easyTexts = on
+        db.addLog("I", "strava", "textes automatiques des footings : ${if (on) "activés" else "désactivés"}")
+    }
 
     /** The text of the latest session already matched with its Strava outing, for the test of the modification. Null when there is none. */
     fun textTestCandidate(): TextItem? {
@@ -261,7 +289,9 @@ class StravaState(
                     if (fresh.strava == null) {
                         StravaFollowUp.start(context, listOf(a.id))
                         "Cette course n'est pas encore sur Strava : je réessaie chaque minute pendant 45 min et j'envoie le texte dès qu'elle y est."
-                    } else "Rien à envoyer : pas de texte pour cette séance, ou tu as changé son titre ou sa description sur Strava."
+                    } else {
+                        "Rien à envoyer : pas de texte pour cette séance, ou tu as changé son titre ou sa description sur Strava."
+                    }
                 } else if (item.addition && read.isFailure) {
                     "Ta description n'a pas pu être relue sur le serveur : rien n'est envoyé."
                 } else {

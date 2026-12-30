@@ -1,10 +1,5 @@
 package fr.foulee.app.sync
 
-import org.json.JSONObject
-import java.time.LocalDate
-import kotlin.concurrent.thread
-import kotlin.math.max
-import kotlin.math.min
 import fr.foulee.app.data.ActivityDetail
 import fr.foulee.app.data.ActivityRow
 import fr.foulee.app.data.DailyRow
@@ -15,6 +10,11 @@ import fr.foulee.app.data.Sample
 import fr.foulee.app.domain.HrRefs
 import fr.foulee.app.domain.Insights
 import fr.foulee.app.domain.Intervals
+import java.time.LocalDate
+import kotlin.concurrent.thread
+import kotlin.math.max
+import kotlin.math.min
+import org.json.JSONObject
 
 /** Pulls activities and daily wellness from Garmin into the local database. */
 object Sync {
@@ -22,6 +22,7 @@ object Sync {
     private const val MAX_ACTIVITIES = 800
     const val WINDOW_DAYS = 365L // enough for the 60-night HRV baseline
     private const val DELAY_MS = 120L
+
     // Calls of one activity or one day already go in parallel inside: a few workers on top make the sync several times faster without a burst Garmin refuses
     private const val DETAIL_WORKERS = 3
     private const val DAY_WORKERS = 2
@@ -37,7 +38,11 @@ object Sync {
             thread {
                 while (failure.get() == null) {
                     val item = queue.poll() ?: break
-                    try { block(item) } catch (t: Throwable) { failure.compareAndSet(null, t) }
+                    try {
+                        block(item)
+                    } catch (t: Throwable) {
+                        failure.compareAndSet(null, t)
+                    }
                 }
             }
         }
@@ -49,7 +54,15 @@ object Sync {
     private fun <T> inParallel(vararg blocks: () -> T): List<T> {
         val results = arrayOfNulls<Any?>(blocks.size)
         val failures = arrayOfNulls<Throwable>(blocks.size)
-        val threads = blocks.mapIndexed { i, block -> thread { try { results[i] = block() } catch (t: Throwable) { failures[i] = t } } }
+        val threads = blocks.mapIndexed { i, block ->
+            thread {
+                try {
+                    results[i] = block()
+                } catch (t: Throwable) {
+                    failures[i] = t
+                }
+            }
+        }
         threads.forEach { it.join() }
         failures.firstOrNull { it != null }?.let { throw it }
         @Suppress("UNCHECKED_CAST")
@@ -89,8 +102,8 @@ object Sync {
                             (1..5).map { z -> a.dbl("hrTimeInZone_$z") }.let { zs -> if (zs.any { it != null }) zs.map { it ?: 0.0 } else null },
                             a.dbl("aerobicTrainingEffect"), a.dbl("anaerobicTrainingEffect"), a.optString("trainingEffectLabel").takeIf { it.isNotEmpty() && it != "null" },
                             a.dbl("averageRunningCadenceInStepsPerMinute"), a.dbl("avgStrideLength"),
-                            minTemperature = a.dbl("minTemperature"), vo2Max = a.dbl("vO2MaxValue"),
-                        ),
+                            minTemperature = a.dbl("minTemperature"), vo2Max = a.dbl("vO2MaxValue")
+                        )
                     )
                 }
             }
@@ -106,8 +119,16 @@ object Sync {
         val dtos = auth.get("/activity-service/activity/$id/splits").optJSONArray("lapDTOs")
         (0 until (dtos?.length() ?: 0)).map {
             val l = dtos!!.getJSONObject(it)
-            Lap(l.dbl("distance"), l.dbl("duration"), l.dbl("averageSpeed"), l.dbl("averageHR"), l.dbl("maxHR"), l.dbl("elevationGain"),
-                l.optString("intensityType").takeIf { t -> t.isNotEmpty() && t != "null" }, if (l.has("wktStepIndex") && !l.isNull("wktStepIndex")) l.optInt("wktStepIndex") else null)
+            Lap(
+                l.dbl("distance"),
+                l.dbl("duration"),
+                l.dbl("averageSpeed"),
+                l.dbl("averageHR"),
+                l.dbl("maxHR"),
+                l.dbl("elevationGain"),
+                l.optString("intensityType").takeIf { t -> t.isNotEmpty() && t != "null" },
+                if (l.has("wktStepIndex") && !l.isNull("wktStepIndex")) l.optInt("wktStepIndex") else null
+            )
         }
     } catch (e: AuthException) {
         throw e
@@ -127,7 +148,13 @@ object Sync {
         // The laps come from another call: ask for both at once
         var laps: List<Lap> = emptyList()
         var lapsFailure: Throwable? = null
-        val lapsThread = thread { try { laps = fetchLaps(auth, id) } catch (t: Throwable) { lapsFailure = t } }
+        val lapsThread = thread {
+            try {
+                laps = fetchLaps(auth, id)
+            } catch (t: Throwable) {
+                lapsFailure = t
+            }
+        }
         val json = try {
             auth.get("/activity-service/activity/$id/details?maxChartSize=600&maxPolylineSize=1500")
         } finally {
@@ -166,7 +193,9 @@ object Sync {
      * Fetches the curves, track and laps of the [limit] most recent activities that have none yet, then (when [lapsLimit] > 0)
      * only the laps of older runs. Returns how many activities were fetched.
      */
-    private class DetailsTodo(val full: List<ActivityRow>, val laps: List<ActivityRow>) { val size get() = full.size + laps.size }
+    private class DetailsTodo(val full: List<ActivityRow>, val laps: List<ActivityRow>) {
+        val size get() = full.size + laps.size
+    }
 
     private fun detailsTodo(db: Db, limit: Int, lapsLimit: Int): DetailsTodo {
         val full = db.detailIds()
@@ -197,7 +226,12 @@ object Sync {
             progress(done.incrementAndGet(), total)
             Thread.sleep(DELAY_MS)
         }
-        val tasks: List<() -> Unit> = todo.full.map { a -> { detail(auth, db, a.id, refs, a); Unit } } + todo.laps.map { a -> { lapsOnly(auth, db, a.id) } }
+        val tasks: List<() -> Unit> = todo.full.map { a ->
+            {
+                detail(auth, db, a.id, refs, a)
+                Unit
+            }
+        } + todo.laps.map { a -> { lapsOnly(auth, db, a.id) } }
         forEachParallel(tasks, DETAIL_WORKERS) { task -> step(task) }
         return total
     }
@@ -207,8 +241,10 @@ object Sync {
         // A day stored without its night (Garmin had not processed the sleep yet) is fetched again: the last 60 days on a normal sync, the whole window on a full one
         val retry = db.daysWithoutNight(today.minusDays(if (backfillMax >= 100) WINDOW_DAYS else 60).toString())
         val have = db.dailyDates() - retry
-        return ((0 until recent).map { today.minusDays(it.toLong()).toString() } +
-            (0 until WINDOW_DAYS).map { today.minusDays(it).toString() }.filter { it !in have }.take(backfillMax)).distinct()
+        return (
+            (0 until recent).map { today.minusDays(it.toLong()).toString() } +
+                (0 until WINDOW_DAYS).map { today.minusDays(it).toString() }.filter { it !in have }.take(backfillMax)
+            ).distinct()
     }
 
     /** Wellness rows for [days]. [progress] gets (done, total). Returns how many days were stored. */
@@ -221,32 +257,36 @@ object Sync {
             db.inTransaction { pending.forEach { db.upsert(it) } }
             pending.clear()
         }
-        try { forEachParallel(days, DAY_WORKERS) { day ->
-            val (summary, sleep, hrv) = inParallel(
-                { optional { auth.get("/usersummary-service/usersummary/daily/$displayName?calendarDate=$day") } },
-                { optional { auth.get("/sleep-service/sleep/dailySleepData?date=$day") } },
-                { optional { auth.get("/hrv-service/hrv/$day") } },
-            )
-            // Nothing at all came back (network trouble): do not store an empty row, it would never be retried
-            if (summary != null || sleep != null || hrv != null) {
-                val dto = sleep?.optJSONObject("dailySleepDTO")
-                val row =
-                    DailyRow(
-                        day, summary.dbl("restingHeartRate"), summary.positive("averageStressLevel"), summary.dbl("bodyBatteryHighestValue"),
-                        dto.dbl("sleepTimeSeconds"), dto?.optJSONObject("sleepScores")?.optJSONObject("overall").dbl("value"),
-                        hrv?.optJSONObject("hrvSummary").dbl("lastNightAvg") ?: sleep.dbl("avgOvernightHrv"),
-                        summary.dbl("totalSteps"), summary.dbl("bodyBatteryLowestValue"),
-                        dto.dbl("deepSleepSeconds"), dto.dbl("lightSleepSeconds"), dto.dbl("remSleepSeconds"), dto.dbl("awakeSleepSeconds"),
-                    )
-                synchronized(pending) {
-                    pending += row
-                    if (pending.size >= DAY_BATCH) write()
+        try {
+            forEachParallel(days, DAY_WORKERS) { day ->
+                val (summary, sleep, hrv) = inParallel(
+                    { optional { auth.get("/usersummary-service/usersummary/daily/$displayName?calendarDate=$day") } },
+                    { optional { auth.get("/sleep-service/sleep/dailySleepData?date=$day") } },
+                    { optional { auth.get("/hrv-service/hrv/$day") } }
+                )
+                // Nothing at all came back (network trouble): do not store an empty row, it would never be retried
+                if (summary != null || sleep != null || hrv != null) {
+                    val dto = sleep?.optJSONObject("dailySleepDTO")
+                    val row =
+                        DailyRow(
+                            day, summary.dbl("restingHeartRate"), summary.positive("averageStressLevel"), summary.dbl("bodyBatteryHighestValue"),
+                            dto.dbl("sleepTimeSeconds"), dto?.optJSONObject("sleepScores")?.optJSONObject("overall").dbl("value"),
+                            hrv?.optJSONObject("hrvSummary").dbl("lastNightAvg") ?: sleep.dbl("avgOvernightHrv"),
+                            summary.dbl("totalSteps"), summary.dbl("bodyBatteryLowestValue"),
+                            dto.dbl("deepSleepSeconds"), dto.dbl("lightSleepSeconds"), dto.dbl("remSleepSeconds"), dto.dbl("awakeSleepSeconds")
+                        )
+                    synchronized(pending) {
+                        pending += row
+                        if (pending.size >= DAY_BATCH) write()
+                    }
+                    stored.incrementAndGet()
                 }
-                stored.incrementAndGet()
+                progress(done.incrementAndGet(), days.size)
+                Thread.sleep(DELAY_MS)
             }
-            progress(done.incrementAndGet(), days.size)
-            Thread.sleep(DELAY_MS)
-        } } finally { write() }
+        } finally {
+            write()
+        }
         return stored.get()
     }
 
@@ -273,8 +313,8 @@ object Sync {
                 acute.dbl("dailyAcuteChronicWorkloadRatio"), acute?.optString("acwrStatus")?.takeIf { it.isNotEmpty() && it != "null" },
                 balance.dbl("monthlyLoadAerobicLow"), balance.dbl("monthlyLoadAerobicHigh"), balance.dbl("monthlyLoadAnaerobic"),
                 balance?.optString("trainingBalanceFeedbackPhrase")?.takeIf { it.isNotEmpty() && it != "null" },
-                race.dbl("time5K"), race.dbl("time10K"), race.dbl("timeHalfMarathon"), race.dbl("timeMarathon"),
-            ),
+                race.dbl("time5K"), race.dbl("time10K"), race.dbl("timeHalfMarathon"), race.dbl("timeMarathon")
+            )
         )
     }
 

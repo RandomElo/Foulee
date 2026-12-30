@@ -40,7 +40,7 @@ pub fn jour_de(date: &str) -> Result<i64, String> {
 
 /// Le jour d'aujourd'hui à l'heure de l'ordinateur (en UTC, ce serait encore la veille entre minuit et 2 h à Paris).
 pub fn aujourd_hui() -> String {
-    chrono::Local::now().format("%Y-%m-%d").to_string()
+    jiff::ZonedDateTime::now().date().to_string()
 }
 
 pub fn decaler(date: &str, jours: i64) -> Result<String, String> {

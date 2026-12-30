@@ -23,11 +23,25 @@ fn les_activites_partagees_sont_rangees_comme_sur_le_telephone() {
     let c = base();
     assert_eq!(enregistrer_activites(&c, &activites()).unwrap(), (3, 0));
     for e in fixture()["expected"].as_array().unwrap() {
-        let lu = crate::base::selectionner(&c, "SELECT start_local, type, name, distance, duration, avg_speed, avg_hr, max_hr, training_load, elevation FROM activities WHERE external_id = ?1", &[Value::String(e["id"].to_string())]).unwrap().remove(0);
+        let lu = crate::base::selectionner(
+            &c,
+            "SELECT start_local, type, name, distance, duration, avg_speed, avg_hr, max_hr, training_load, elevation FROM activities WHERE external_id = ?1",
+            &[Value::String(e["id"].to_string())],
+        )
+        .unwrap()
+        .remove(0);
         // Le PC écrit « T » entre le jour et l'heure, le téléphone garde l'espace de Garmin.
         assert_eq!(lu["start_local"].as_str().unwrap(), e["start"].as_str().unwrap().replace(' ', "T"));
         assert_eq!((&lu["type"], &lu["name"]), (&e["type"], &e["name"]));
-        for (colonne, cle) in [("distance", "distance"), ("duration", "duration"), ("avg_speed", "speed"), ("avg_hr", "hr"), ("max_hr", "maxHr"), ("training_load", "load"), ("elevation", "elevation")] {
+        for (colonne, cle) in [
+            ("distance", "distance"),
+            ("duration", "duration"),
+            ("avg_speed", "speed"),
+            ("avg_hr", "hr"),
+            ("max_hr", "maxHr"),
+            ("training_load", "load"),
+            ("elevation", "elevation"),
+        ] {
             assert_eq!(lu[colonne].as_f64(), e[cle].as_f64(), "{colonne} de {}", e["id"]);
         }
     }
@@ -42,7 +56,10 @@ fn les_tours_et_la_sante_partages() {
     let attendus = f["expectedLaps"].as_array().unwrap();
     assert_eq!(tours.len(), attendus.len());
     for (t, e) in tours.iter().zip(attendus) {
-        assert_eq!((t.distance, t.duree, t.intensite.as_deref(), t.etape), (e["distance"].as_f64(), e["duration"].as_f64(), e["intensity"].as_str(), e["step"].as_i64()));
+        assert_eq!(
+            (t.distance, t.duree, t.intensite.as_deref(), t.etape),
+            (e["distance"].as_f64(), e["duration"].as_f64(), e["intensity"].as_str(), e["step"].as_i64())
+        );
     }
     for cle in ["day", "dayStressNegative"] {
         let d = &f[cle];
@@ -50,7 +67,10 @@ fn les_tours_et_la_sante_partages() {
         let e = &d["expected"];
         assert_eq!((j.fc_repos, j.stress, j.vfc), (e["restingHr"].as_f64(), e["stress"].as_f64(), e["hrv"].as_f64()), "{cle}");
         if cle == "day" {
-            assert_eq!((j.batterie, j.sommeil_s, j.score_sommeil, j.pas), (e["battery"].as_f64(), e["sleep"].as_f64(), e["score"].as_f64(), e["steps"].as_f64()));
+            assert_eq!(
+                (j.batterie, j.sommeil_s, j.score_sommeil, j.pas),
+                (e["battery"].as_f64(), e["sleep"].as_f64(), e["score"].as_f64(), e["steps"].as_f64())
+            );
         }
     }
 }

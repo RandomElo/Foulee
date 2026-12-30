@@ -1,8 +1,8 @@
 package fr.foulee.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -35,16 +35,41 @@ fun StyleCard(state: AppState) {
     Card(title = "Style de l'application") {
         Muted("Style", size = 13)
         androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("Foulée", AppStyle.family == "revue") { if (AppStyle.family != "revue") { state.chooseStyle("revue"); askReload = true } }
-            Chip("Néo", AppStyle.family == "neo") { if (AppStyle.family != "neo") { state.chooseStyle("neo"); askReload = true } }
+            Chip("Foulée", AppStyle.family == "revue") {
+                if (AppStyle.family != "revue") {
+                    state.chooseStyle("revue")
+                    askReload = true
+                }
+            }
+            Chip("Néo", AppStyle.family == "neo") {
+                if (AppStyle.family != "neo") {
+                    state.chooseStyle("neo")
+                    askReload = true
+                }
+            }
         }
         // Only the reviewed style has a dark mode: the neo ones are always light
         if (AppStyle.family == "revue") {
             Muted("Mode", Modifier.padding(top = 12.dp), size = 13)
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("Auto", AppStyle.mode == "auto") { if (AppStyle.mode != "auto") { state.chooseMode("auto"); askReload = true } }
-                Chip("Clair", AppStyle.mode == "light") { if (AppStyle.mode != "light") { state.chooseMode("light"); askReload = true } }
-                Chip("Sombre", AppStyle.mode == "dark") { if (AppStyle.mode != "dark") { state.chooseMode("dark"); askReload = true } }
+                Chip("Auto", AppStyle.mode == "auto") {
+                    if (AppStyle.mode != "auto") {
+                        state.chooseMode("auto")
+                        askReload = true
+                    }
+                }
+                Chip("Clair", AppStyle.mode == "light") {
+                    if (AppStyle.mode != "light") {
+                        state.chooseMode("light")
+                        askReload = true
+                    }
+                }
+                Chip("Sombre", AppStyle.mode == "dark") {
+                    if (AppStyle.mode != "dark") {
+                        state.chooseMode("dark")
+                        askReload = true
+                    }
+                }
             }
         }
         Muted(
@@ -52,17 +77,27 @@ fun StyleCard(state: AppState) {
                 "neo" -> "Fond crème, contours fins, ombres pleines courtes et couleurs douces."
                 else -> "Le style sobre de l'appli."
             } + (if (AppStyle.family == "revue") " Auto : suit le mode clair ou sombre du téléphone." else " Toujours en clair."),
-            Modifier.padding(top = 10.dp), size = 13,
+            Modifier.padding(top = 10.dp),
+            size = 13
         )
     }
-    if (askReload) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { askReload = false },
-        containerColor = pal.card, titleContentColor = pal.text, textContentColor = pal.text,
-        title = { Text("Recharger l'application maintenant ?") },
-        text = { Text("Le nouveau style s'applique tout de suite, mais certains éléments graphiques (l'icône de l'appli, les barres du téléphone) ne se mettent à jour qu'à la prochaine fermeture. Recharger maintenant les met tous à jour, l'appli se relance en une seconde.") },
-        confirmButton = { androidx.compose.material3.TextButton({ askReload = false; AppIcon.restart(context, AppStyle.family) }) { Text("Oui, recharger") } },
-        dismissButton = { androidx.compose.material3.TextButton({ askReload = false }) { Text("Plus tard") } },
-    )
+    if (askReload) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askReload = false },
+            containerColor = pal.card,
+            titleContentColor = pal.text,
+            textContentColor = pal.text,
+            title = { Text("Recharger l'application maintenant ?") },
+            text = { Text("Le nouveau style s'applique tout de suite, mais certains éléments graphiques (l'icône de l'appli, les barres du téléphone) ne se mettent à jour qu'à la prochaine fermeture. Recharger maintenant les met tous à jour, l'appli se relance en une seconde.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton({
+                    askReload = false
+                    AppIcon.restart(context, AppStyle.family)
+                }) { Text("Oui, recharger") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton({ askReload = false }) { Text("Plus tard") } }
+        )
+    }
 }
 
 /** His own references: VMA, records and heart rates. Everything computed from them (zones, race paces of the "Spé" texts) follows. */
@@ -95,8 +130,9 @@ fun RefsCard(state: AppState) {
             val a = UserRefs.parseTimeOrUnknown(r5)
             val b = UserRefs.parseTimeOrUnknown(r10)
             val c = UserRefs.parseTimeOrUnknown(rHalf)
-            if (v == null || a == null || b == null || c == null) message = "Un des champs n'est pas lisible."
-            else {
+            if (v == null || a == null || b == null || c == null) {
+                message = "Un des champs n'est pas lisible."
+            } else {
                 state.saveRefs(v, a, b, c, hrMax.toIntOrNull() ?: 0, hrRest.toIntOrNull() ?: 0)
                 message = "Enregistré."
             }
@@ -122,8 +158,9 @@ fun ZonesCard(snap: Snapshot) {
         Muted("Réserve cardiaque entre ${Math.round(refs.rest)} bpm (repos) et ${Math.round(refs.max)} bpm (max), par tranches de 10 %.", Modifier.padding(top = 6.dp), size = 13)
         Column(Modifier.padding(top = 14.dp)) {
             Text("Mon allure en EF", fontWeight = FontWeight.SemiBold, color = pal.text, fontSize = 15.sp)
-            if (ef == null) Muted("Pas assez de footings en zone 2 sur les 60 derniers jours pour la mesurer.", Modifier.padding(top = 3.dp), size = 13)
-            else {
+            if (ef == null) {
+                Muted("Pas assez de footings en zone 2 sur les 60 derniers jours pour la mesurer.", Modifier.padding(top = 3.dp), size = 13)
+            } else {
                 Text(Fmt.pace(ef.first), Modifier.padding(top = 2.dp), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
                 Muted("Mesurée sur ${ef.third} footing${if (ef.third > 1) "s" else ""} de plus de 20 min en zone 2, FC moyenne ${Math.round(ef.second)} bpm.", Modifier.padding(top = 2.dp), size = 13)
             }

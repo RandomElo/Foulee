@@ -1,5 +1,10 @@
 package fr.foulee.app.domain
 
+import fr.foulee.app.data.ActivityRow
+import fr.foulee.app.data.Db
+import fr.foulee.app.data.Lap
+import fr.foulee.app.data.Sample
+import fr.foulee.app.ui.trend
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.atanh
@@ -11,11 +16,6 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sqrt
-import fr.foulee.app.data.ActivityRow
-import fr.foulee.app.data.Db
-import fr.foulee.app.data.Lap
-import fr.foulee.app.data.Sample
-import fr.foulee.app.ui.trend
 
 /**
  * Automatic review of an interval session. Port of the former backend (session-analysis.ts).
@@ -56,40 +56,59 @@ class SessionAnalysis(
     /** "Note de la séance" on 10: half the level against his comparable sessions, half the regularity of the efforts. */
     val score: Double? = null,
     /** The two halves of the note, on 10, and the figures behind them (null when not known) */
-    val scoreLevel: Double? = null, val scoreRegularity: Double? = null, val paceVariationPct: Double? = null,
-    val scoreIntensity: Double? = null, val scoreVolume: Double? = null, val intensityHrPct: Double? = null, val intensityPaceRatio: Double? = null, val effortMinutes: Double? = null,
+    val scoreLevel: Double? = null,
+    val scoreRegularity: Double? = null,
+    val paceVariationPct: Double? = null,
+    val scoreIntensity: Double? = null,
+    val scoreVolume: Double? = null,
+    val intensityHrPct: Double? = null,
+    val intensityPaceRatio: Double? = null,
+    val effortMinutes: Double? = null,
     /** Speed (m/s) of the first and of the last third of the main reps, to say how much he slowed down */
-    val firstThirdSpeed: Double? = null, val lastThirdSpeed: Double? = null,
+    val firstThirdSpeed: Double? = null,
+    val lastThirdSpeed: Double? = null,
     /** Average duration of the reps of the main group, to know how much their pace may wander (a 50 s rep is not read like a 4 min one) */
     val mainRepSeconds: Double? = null,
     /** Index in the groups of the analysis of that main group */
-    val mainGroupIndex: Int? = null,
+    val mainGroupIndex: Int? = null
 )
 
 private class RepRecord(val sessionId: Long, val label: String, val date: String, val duration: Double, val speed: Double, val hr: Double?)
 
 private class SessionRecord(
-    val id: Long, val date: String, val startLocal: String, val title: String, val analysis: IntervalAnalysis, val reps: List<RepVerdict>, val paceIndex: Double?, val hrDelta: Double?,
-    val avgSpeed: Double, val context: Map<String, Double>, val factors: List<Factor>,
+    val id: Long,
+    val date: String,
+    val startLocal: String,
+    val title: String,
+    val analysis: IntervalAnalysis,
+    val reps: List<RepVerdict>,
+    val paceIndex: Double?,
+    val hrDelta: Double?,
+    val avgSpeed: Double,
+    val context: Map<String, Double>,
+    val factors: List<Factor>
 )
 
 private class CtxSpec(
-    val key: String, val label: String,
+    val key: String,
+    val label: String,
     /** Expected direction from physiology: +1 = more is better, -1 = more is worse, 0 = no prior */
     val sign: Int,
     val format: (Double) -> String,
     val below: (Double) -> String,
     val above: (Double) -> String,
     /** Effect from the literature, % of pace, for a value v when the athlete's typical value is t */
-    val prior: (Double, Double) -> Double,
+    val prior: (Double, Double) -> Double
 )
 
 class SessionHistory(private val activities: List<ActivityRow>, private val db: Db, private val analysis: Analysis) {
     companion object {
         private const val SIMILAR_DURATION = 1.35
+
         // Longer blocks are warm-ups or cool-downs taken for reps by the lap detection, not efforts to rate
         private const val MAX_REP_SECONDS = 15 * 60
         private const val HISTORY_DAYS = 365L
+
         // Recent sessions count more in the reference: weight halves every 60 days
         private const val HALF_LIFE = 60.0
         private const val MIN_SESSIONS = 10
@@ -233,7 +252,7 @@ class SessionHistory(private val activities: List<ActivityRow>, private val db: 
             val work = (if (efforts.isNotEmpty()) efforts else ia.groups).flatMap { it.reps }
             out += SessionRecord(
                 a.id, date, a.startLocal, ia.title, ia, rating.reps, rating.paceIndex, rating.hrDelta,
-                work.sumOf { it.lap.distance!! } / work.sumOf { it.lap.duration!! }, context, factors,
+                work.sumOf { it.lap.distance!! } / work.sumOf { it.lap.duration!! }, context, factors
             )
             for (g in ia.groups) for (r in g.reps) past += RepRecord(a.id, g.label, date, r.lap.duration!!, speedOf(r.lap), r.lap.averageHr)
         }
@@ -320,7 +339,7 @@ class SessionHistory(private val activities: List<ActivityRow>, private val db: 
             // The watch reads a few degrees above the air (body heat): only the gap to the usual value counts
             if (v > max(t, 15.0) + 2) -0.3 * (v - max(t, 15.0) - 2) else 0.0
         },
-        CtxSpec("hour", "Heure de la séance", 0, { "${it.roundToInt()} h" }, { "tu cours avant ${it.roundToInt()} h" }, { "tu cours après ${it.roundToInt()} h" }) { _, _ -> 0.0 },
+        CtxSpec("hour", "Heure de la séance", 0, { "${it.roundToInt()} h" }, { "tu cours avant ${it.roundToInt()} h" }, { "tu cours après ${it.roundToInt()} h" }) { _, _ -> 0.0 }
     )
 
     private fun correlate(spec: CtxSpec, list: List<SessionRecord>, refSpeed: Double): Correlation? {
@@ -341,8 +360,11 @@ class SessionHistory(private val activities: List<ActivityRow>, private val db: 
         val worse = if (diff > 0) spec.below(split) else spec.above(split)
         val pct = abs(diff)
         val secs = ((1000 / refSpeed) * (pct / 100)).roundToInt()
-        val text = if (strength == "aucune") "${spec.label} : pas de lien visible avec tes allures sur ${Txt.plural(pairs.size, "séance")}."
-        else "Quand $worse, tes répétitions sont en moyenne ${if (secs != 0) "${secs / 60}:${(secs % 60).toString().padStart(2, '0')} min au km plus lentes" else "à peine plus lentes"}, sur ${Txt.plural(pairs.size, "séance")}."
+        val text = if (strength == "aucune") {
+            "${spec.label} : pas de lien visible avec tes allures sur ${Txt.plural(pairs.size, "séance")}."
+        } else {
+            "Quand $worse, tes répétitions sont en moyenne ${if (secs != 0) "${secs / 60}:${(secs % 60).toString().padStart(2, '0')} min au km plus lentes" else "à peine plus lentes"}, sur ${Txt.plural(pairs.size, "séance")}."
+        }
         return Correlation(spec.key, spec.label, pairs.size, (rho * 100).roundToInt() / 100.0, (p * 1000).roundToInt() / 1000.0, strength, -(pct * 10).roundToInt() / 10.0, text)
     }
 
@@ -403,8 +425,13 @@ class SessionHistory(private val activities: List<ActivityRow>, private val db: 
     /* ---------- Verdict and text ---------- */
 
     private val verdictLabels = mapOf(
-        "excellent" to "Excellente séance", "good" to "Séance réussie", "standard" to "Dans tes standards", "below" to "Un ton en dessous",
-        "hard" to "Séance difficile", "first" to "Nouvelle référence", "controlled" to "Séance contrôlée",
+        "excellent" to "Excellente séance",
+        "good" to "Séance réussie",
+        "standard" to "Dans tes standards",
+        "below" to "Un ton en dessous",
+        "hard" to "Séance difficile",
+        "first" to "Nouvelle référence",
+        "controlled" to "Séance contrôlée"
     )
     private val verdictOrder = listOf("hard", "below", "standard", "good", "excellent")
 
@@ -467,20 +494,24 @@ class SessionHistory(private val activities: List<ActivityRow>, private val db: 
             val speeds = g.reps.map { speedOf(it.lap) }
             val spread = (1000 / speeds.min() - 1000 / speeds.max()).roundToInt()
             if (fade.pct <= -3) {
-                parts += if (fade.collapseAt != null) Txt.pick(
-                    seed + 2,
-                    listOf(
-                        "Ça s'est gâté à partir de la ${Txt.ordinal(fade.collapseAt)} répétition : la fin de série est ${gap(fade)} plus lente que le début.",
-                        "Le début était bon, mais à partir de la ${Txt.ordinal(fade.collapseAt)} tu n'as plus retrouvé ton allure (${gap(fade)} plus lent sur la fin).",
-                    ),
-                ) else "Tu as perdu ${gap(fade)} entre le début et la fin de la série."
+                parts += if (fade.collapseAt != null) {
+                    Txt.pick(
+                        seed + 2,
+                        listOf(
+                            "Ça s'est gâté à partir de la ${Txt.ordinal(fade.collapseAt)} répétition : la fin de série est ${gap(fade)} plus lente que le début.",
+                            "Le début était bon, mais à partir de la ${Txt.ordinal(fade.collapseAt)} tu n'as plus retrouvé ton allure (${gap(fade)} plus lent sur la fin)."
+                        )
+                    )
+                } else {
+                    "Tu as perdu ${gap(fade)} entre le début et la fin de la série."
+                }
             } else if (fade.pct >= 1.5) {
                 parts += Txt.pick(
                     seed + 2,
                     listOf(
                         "Tu as fini plus vite que tu n'as commencé (${gap(fade)} plus rapide sur le dernier tiers), signe qu'il restait de la marge.",
-                        "Belle gestion : le dernier tiers de la série est ${gap(fade)} plus rapide que le premier.",
-                    ),
+                        "Belle gestion : le dernier tiers de la série est ${gap(fade)} plus rapide que le premier."
+                    )
                 )
             } else if (spread <= 4) {
                 parts += Txt.pick(seed + 2, listOf("Régularité de métronome : $spread s/km seulement entre la plus rapide et la plus lente.", "Série très régulière, $spread s/km d'écart en tout."))
@@ -541,8 +572,9 @@ class SessionHistory(private val activities: List<ActivityRow>, private val db: 
             "hrv" -> if (f != null) "une VFC à ${f.display}, ${f.note}${if (f.z <= -1) " (sous ta fourchette normale)" else if (f.z >= 1) " (dans le haut de ta fourchette)" else ""}" else "une VFC basse"
             "restingHr" -> if (f != null) "une FC au repos à ${f.display}, ${f.note}" else "une FC au repos élevée"
             "bodyBattery" -> if (f != null) "une Body Battery à ${f.display} au réveil" else "une Body Battery basse"
-            "stress" -> if (f == null) (if (c.effectPct < 0) "une journée stressante" else "une journée calme")
-            else if (c.effectPct < 0) "une journée stressante (${f.display}, ${f.note})" else "une journée calme (stress à ${f.display})"
+            "stress" -> if (f == null) {
+                (if (c.effectPct < 0) "une journée stressante" else "une journée calme")
+            } else if (c.effectPct < 0) "une journée stressante (${f.display}, ${f.note})" else "une journée calme (stress à ${f.display})"
             "fatigue" -> "une fatigue d'entraînement à ${dec(v)}/10"
             "rest" -> if (v <= 1) (if (v == 0.0) "une autre séance dure le même jour" else "une séance dure la veille") else "${Txt.plural(v.roundToInt(), "jour")} de récup depuis la dernière séance dure"
             "heat" -> "de la chaleur (${v.roundToInt()} °C à la montre)"
@@ -571,15 +603,16 @@ class SessionHistory(private val activities: List<ActivityRow>, private val db: 
             val reasons = Txt.join(top.map { phraseOf(it, s) })
             sentences += Txt.pick(seed + 4, listOf("Le contexte explique une bonne partie de l'écart : $reasons.", "Ce n'est pas un hasard : $reasons.", "Il y a une raison : $reasons.")) + quantified(top)
             val link = top.mapNotNull { personal(it.key) }.firstOrNull()
-            if (link != null) sentences += "Ce n'est pas qu'une impression : ${lowerFirst(link.text)}"
-            else if (top.any { it.key == "sleep" }) sentences += "Les études sur le manque de sommeil vont dans le même sens : ce sont justement les efforts intenses et répétés qui en souffrent le plus, surtout en fin de journée."
+            if (link != null) {
+                sentences += "Ce n'est pas qu'une impression : ${lowerFirst(link.text)}"
+            } else if (top.any { it.key == "sleep" }) sentences += "Les études sur le manque de sommeil vont dans le même sens : ce sont justement les efforts intenses et répétés qui en souffrent le plus, surtout en fin de journée."
         } else if (poor) {
             sentences += Txt.pick(
                 seed + 4,
                 listOf(
                     "Pourtant rien d'anormal côté récupération : sommeil, VFC et FC au repos étaient dans ta norme. Ça arrive, une séance moyenne isolée ne veut rien dire.",
-                    "Côté récupération, rien ne l'explique : nuit, VFC et FC au repos étaient normales. Si ça se répète, c'est plutôt la charge des dernières semaines qu'il faudra regarder.",
-                ),
+                    "Côté récupération, rien ne l'explique : nuit, VFC et FC au repos étaient normales. Si ça se répète, c'est plutôt la charge des dernières semaines qu'il faudra regarder."
+                )
             )
         } else if (great && negatives.isNotEmpty()) {
             val reasons = Txt.join(negatives.take(2).map { phraseOf(it, s) })
@@ -603,8 +636,8 @@ class SessionHistory(private val activities: List<ActivityRow>, private val db: 
                     seed + 6,
                     listOf(
                         "Après une nuit aussi courte, mieux vaut garder la séance mais enlever une ou deux répétitions, ou la décaler d'un jour.",
-                        "Une piste simple : les veilles de fractionné, viser au moins ta durée de sommeil habituelle.",
-                    ),
+                        "Une piste simple : les veilles de fractionné, viser au moins ta durée de sommeil habituelle."
+                    )
                 )
                 "hrv", "restingHr" -> "Quand la VFC sort de ta fourchette basse ou que la FC au repos grimpe, une séance plus courte ou un footing passe souvent mieux que le plan prévu."
                 "rest" -> "Laisse au moins un jour facile entre deux séances dures : c'est souvent le plus rentable."
@@ -623,8 +656,15 @@ class SessionHistory(private val activities: List<ActivityRow>, private val db: 
      * the variation of the pace between the reps of a same type (1 % = 10, 6 % = 2.5), less a point when the last reps fade by 4 % or more.
      */
     private class ScoreParts(
-        val score: Double, val level: Double?, val regularity: Double?, val cv: Double?,
-        val intensity: Double?, val volume: Double?, val hrPct: Double?, val paceRatio: Double?, val effortSeconds: Double?,
+        val score: Double,
+        val level: Double?,
+        val regularity: Double?,
+        val cv: Double?,
+        val intensity: Double?,
+        val volume: Double?,
+        val hrPct: Double?,
+        val paceRatio: Double?,
+        val effortSeconds: Double?
     )
 
     /**
@@ -659,10 +699,23 @@ class SessionHistory(private val activities: List<ActivityRow>, private val db: 
 
         val refs = analysis.refs
         val reserve = max(refs.max - refs.rest, 1.0)
+
         // The heart rate of a rep: half its average (it lags behind the effort) and half its peak
-        fun repHr(r: RepVerdict): Double? { val lap = groups[r.group].reps[r.rep - 1].lap; val avg = lap.averageHr?.takeIf { it > 0 } ?: return null; return (avg + (lap.maxHr?.takeIf { it >= avg } ?: avg)) / 2 }
-        val hrParts = efforts.mapNotNull { r -> repHr(r)?.let { hr -> val pct = (hr - refs.rest) / reserve; Triple(pct, ((pct - 0.60) / 0.35 * 10).coerceIn(0.0, 10.0), durationOf(r)) } }
-        val paceParts = efforts.map { r -> val ratio = r.speed / maxSpeedFor(durationOf(r)); Triple(ratio, ((ratio - 0.75) / 0.25 * 10).coerceIn(0.0, 10.0), durationOf(r)) }
+        fun repHr(r: RepVerdict): Double? {
+            val lap = groups[r.group].reps[r.rep - 1].lap
+            val avg = lap.averageHr?.takeIf { it > 0 } ?: return null
+            return (avg + (lap.maxHr?.takeIf { it >= avg } ?: avg)) / 2
+        }
+        val hrParts = efforts.mapNotNull { r ->
+            repHr(r)?.let { hr ->
+                val pct = (hr - refs.rest) / reserve
+                Triple(pct, ((pct - 0.60) / 0.35 * 10).coerceIn(0.0, 10.0), durationOf(r))
+            }
+        }
+        val paceParts = efforts.map { r ->
+            val ratio = r.speed / maxSpeedFor(durationOf(r))
+            Triple(ratio, ((ratio - 0.75) / 0.25 * 10).coerceIn(0.0, 10.0), durationOf(r))
+        }
         fun weighted(parts: List<Triple<Double, Double, Double>>, pick: (Triple<Double, Double, Double>) -> Double) = parts.sumOf { pick(it) * it.third } / parts.sumOf { it.third }
         val hrScore = if (hrParts.isNotEmpty()) weighted(hrParts) { it.second } else null
         val paceScore = weighted(paceParts) { it.second }
@@ -684,7 +737,7 @@ class SessionHistory(private val activities: List<ActivityRow>, private val db: 
         val score = weights.sumOf { it.first!! * it.second } / weights.sumOf { it.second }
         return ScoreParts(
             round1(score), level?.let(::round1), regularity?.let(::round1), cv?.let(::round1), round1(intensity), round1(volume),
-            hrParts.takeIf { it.isNotEmpty() }?.let { round1(weighted(it) { p -> p.first } * 100) }, round1(weighted(paceParts) { it.first } * 100), totalSeconds,
+            hrParts.takeIf { it.isNotEmpty() }?.let { round1(weighted(it) { p -> p.first } * 100) }, round1(weighted(paceParts) { it.first } * 100), totalSeconds
         )
     }
 
@@ -708,13 +761,15 @@ class SessionHistory(private val activities: List<ActivityRow>, private val db: 
         val recovery = ownAnalysis?.let { hrRecovery(it, laps, samples) }
 
         val paragraphs = listOfNotNull(
-            describePerformance(seed, verdict, session.analysis, session), describeCourse(seed, session.analysis, recovery),
-            describeWhy(seed, verdict, session, contribs, correlations).takeIf { it.isNotEmpty() }, advice(seed, verdict, contribs, fade),
+            describePerformance(seed, verdict, session.analysis, session),
+            describeCourse(seed, session.analysis, recovery),
+            describeWhy(seed, verdict, session, contribs, correlations).takeIf { it.isNotEmpty() },
+            advice(seed, verdict, contribs, fade)
         )
         return SessionAnalysis(
             verdict, verdictLabels.getValue(verdict), session.paceIndex, session.paceIndex?.let { ((1000 / session.avgSpeed) * (-it / 100)).roundToInt() }, session.hrDelta, fade?.pct, recovery,
             session.reps, session.factors, contribs, correlations, others.count { it.paceIndex != null }, paragraphs, paragraphs[0], parts?.score, parts?.level, parts?.regularity, parts?.cv,
-            parts?.intensity, parts?.volume, parts?.hrPct, parts?.paceRatio, parts?.effortSeconds?.let { it / 60 }, fade?.firstSpeed, fade?.lastSpeed, mainGroup(session.analysis).avgDuration, session.analysis.groups.indexOf(mainGroup(session.analysis)),
+            parts?.intensity, parts?.volume, parts?.hrPct, parts?.paceRatio, parts?.effortSeconds?.let { it / 60 }, fade?.firstSpeed, fade?.lastSpeed, mainGroup(session.analysis).avgDuration, session.analysis.groups.indexOf(mainGroup(session.analysis))
         )
     }
 }

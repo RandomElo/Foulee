@@ -1,4 +1,4 @@
-use super::{dossier_app, nolio::navigateur_choisi, verrou, Base, Progression};
+use super::{Base, Progression, dossier_app, nolio::navigateur_choisi, verrou};
 use crate::dates::aujourd_hui;
 use crate::strava;
 use crate::verrous::{OccupeNavigateur, STRAVA_ANNULER};

@@ -45,6 +45,19 @@ npm run verifier   # types, tests du noyau et de l'app, build web, compilation R
 
 Depuis la racine du dépôt, `scripts/verifier-tout.sh` vérifie aussi la version Android et la parité des calculs entre les deux.
 
+`npm test` mesure aussi la couverture et échoue sous les seuils fixés dans le `package.json` de `core/` et de `app/`. Côté Android, `./gradlew ktlintFormat` remet le code Kotlin au format vérifié.
+
+## Variables d'environnement
+
+Aucune n'est nécessaire pour utiliser l'application.
+
+| Variable | Rôle |
+| --- | --- |
+| `FOULEE_SURVEILLER_MAJ` | Chemin d'un binaire à surveiller, pour essayer en développement la détection d'une nouvelle version |
+| `FOULEE_EXIGER_NAVIGATEUR` | Posée (CI), les tests échouent au lieu d'être ignorés quand aucun Chromium n'est installé |
+| `FOULEE_NOLIO_JSON` | Lecture Nolio enregistrée, pour le test manuel `cargo test lecture_reelle -- --ignored` |
+| `VERSION_FOULEE` | Version de l'installeur Linux (`scripts/installer-linux.sh`) |
+
 ## Organisation
 
 - `core/` : calculs en TypeScript pur (détection du fractionné, charge, forme, semaines), identiques à ceux de l'appli Android ; testés contre des références générées par le Kotlin.

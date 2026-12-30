@@ -18,7 +18,7 @@
 
         <activity
             android:name=".MainActivity"
-            android:exported="true"
+            android:exported="false"
             android:configChanges="orientation|screenSize|uiMode|keyboardHidden" />
 
         <!-- Two launcher entries for the same screen: only one is enabled, following the style (see AppIcon) -->

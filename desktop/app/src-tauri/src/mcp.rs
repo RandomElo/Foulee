@@ -4,8 +4,8 @@
 //!
 //! Les noms et commentaires de séance sont gardés (l'utilisateur le veut) mais les adresses e-mail, numéros de téléphone et liens y sont masqués.
 
-use rusqlite::{types::ValueRef, Connection};
-use serde_json::{json, Map, Value};
+use rusqlite::{Connection, types::ValueRef};
+use serde_json::{Map, Value, json};
 use std::io::{BufRead, Write};
 
 const VERSION_PROTOCOLE: &str = "2024-11-05";
@@ -124,15 +124,25 @@ fn appeler(conn: &Connection, nom: &str, args: &Value) -> Result<Value, String> 
             let depuis = crate::dates::decaler(&aujourdhui, -entier(args, "jours", 14, 1, 120))?;
             Ok(Value::Array(lignes(
                 conn,
-                &format!("SELECT id, substr(start_local,1,10) AS date, substr(start_local,12,5) AS heure, type, name AS titre, distance AS distance_m, duration AS duree_s, avg_speed AS vitesse_ms, avg_hr AS fc_moyenne, training_load AS charge, manual_category AS categorie FROM activities WHERE substr(start_local,1,10) >= ?1 ORDER BY start_local DESC LIMIT {MAX_LIGNES}"),
+                &format!(
+                    "SELECT id, substr(start_local,1,10) AS date, substr(start_local,12,5) AS heure, type, name AS titre, distance AS distance_m, duration AS duree_s, avg_speed AS vitesse_ms, avg_hr AS fc_moyenne, training_load AS charge, manual_category AS categorie FROM activities WHERE substr(start_local,1,10) >= ?1 ORDER BY start_local DESC LIMIT {MAX_LIGNES}"
+                ),
                 &[&depuis],
             )?))
         }
         "seance" => {
             let id = args.get("id").and_then(Value::as_i64).ok_or("paramètre id manquant")?;
-            let seance = lignes(conn, "SELECT id, start_local AS debut, type, name AS titre, distance AS distance_m, duration AS duree_s, avg_speed AS vitesse_ms, avg_hr AS fc_moyenne, max_hr AS fc_max, training_load AS charge, elevation AS denivele_m FROM activities WHERE id = ?1", &[&id])?;
+            let seance = lignes(
+                conn,
+                "SELECT id, start_local AS debut, type, name AS titre, distance AS distance_m, duration AS duree_s, avg_speed AS vitesse_ms, avg_hr AS fc_moyenne, max_hr AS fc_max, training_load AS charge, elevation AS denivele_m FROM activities WHERE id = ?1",
+                &[&id],
+            )?;
             let Some(s) = seance.into_iter().next() else { return Err(format!("séance {id} introuvable")) };
-            let tours = lignes(conn, "SELECT idx, distance AS distance_m, duration AS duree_s, avg_hr AS fc_moyenne FROM laps WHERE activity_id = ?1 ORDER BY idx", &[&id])?;
+            let tours = lignes(
+                conn,
+                "SELECT idx, distance AS distance_m, duration AS duree_s, avg_hr AS fc_moyenne FROM laps WHERE activity_id = ?1 ORDER BY idx",
+                &[&id],
+            )?;
             let ressenti = lignes(conn, "SELECT rpe, legs AS jambes, pain AS douleur, note FROM feelings WHERE activity_id = ?1", &[&id])?;
             Ok(json!({ "seance": s, "tours": tours, "ressenti": ressenti.into_iter().next() }))
         }
@@ -140,7 +150,9 @@ fn appeler(conn: &Connection, nom: &str, args: &Value) -> Result<Value, String> 
             let fin = crate::dates::decaler(&aujourdhui, entier(args, "jours", 14, 1, 120))?;
             Ok(Value::Array(lignes(
                 conn,
-                &format!("SELECT date, titre, sport, competition, duree_s, distance_m, allure_s_km, allure_plafond, rpe_prevu AS effort_estime_coach, commentaire AS mot_du_coach FROM nolio_evenements WHERE genre = 'prevu' AND date >= ?1 AND date <= ?2 ORDER BY date, id LIMIT {MAX_LIGNES}"),
+                &format!(
+                    "SELECT date, titre, sport, competition, duree_s, distance_m, allure_s_km, allure_plafond, rpe_prevu AS effort_estime_coach, commentaire AS mot_du_coach FROM nolio_evenements WHERE genre = 'prevu' AND date >= ?1 AND date <= ?2 ORDER BY date, id LIMIT {MAX_LIGNES}"
+                ),
                 &[&aujourdhui, &fin],
             )?))
         }
@@ -148,7 +160,9 @@ fn appeler(conn: &Connection, nom: &str, args: &Value) -> Result<Value, String> 
             let depuis = crate::dates::decaler(&aujourdhui, -entier(args, "jours", 14, 1, 120))?;
             Ok(Value::Array(lignes(
                 conn,
-                &format!("SELECT date, resting_hr AS fc_repos, avg_stress AS stress, body_battery_high AS body_battery_max, sleep_seconds AS sommeil_s, sleep_score AS score_sommeil, hrv_night AS vfc_nuit_ms, steps AS pas FROM daily WHERE date >= ?1 ORDER BY date DESC LIMIT {MAX_LIGNES}"),
+                &format!(
+                    "SELECT date, resting_hr AS fc_repos, avg_stress AS stress, body_battery_high AS body_battery_max, sleep_seconds AS sommeil_s, sleep_score AS score_sommeil, hrv_night AS vfc_nuit_ms, steps AS pas FROM daily WHERE date >= ?1 ORDER BY date DESC LIMIT {MAX_LIGNES}"
+                ),
                 &[&depuis],
             )?))
         }
@@ -156,7 +170,9 @@ fn appeler(conn: &Connection, nom: &str, args: &Value) -> Result<Value, String> 
             let depuis = crate::dates::decaler(&aujourdhui, -entier(args, "jours", 28, 1, 120))?;
             Ok(Value::Array(lignes(
                 conn,
-                &format!("SELECT substr(a.start_local,1,10) AS date, a.name AS titre, f.rpe, f.legs AS jambes, f.pain AS douleur, f.note FROM feelings f JOIN activities a ON a.id = f.activity_id WHERE substr(a.start_local,1,10) >= ?1 ORDER BY a.start_local DESC LIMIT {MAX_LIGNES}"),
+                &format!(
+                    "SELECT substr(a.start_local,1,10) AS date, a.name AS titre, f.rpe, f.legs AS jambes, f.pain AS douleur, f.note FROM feelings f JOIN activities a ON a.id = f.activity_id WHERE substr(a.start_local,1,10) >= ?1 ORDER BY a.start_local DESC LIMIT {MAX_LIGNES}"
+                ),
                 &[&depuis],
             )?))
         }
@@ -190,7 +206,9 @@ pub fn traiter(conn: &Connection, requete: &Value) -> Option<Value> {
             let nom = requete["params"]["name"].as_str().unwrap_or("");
             let args = requete["params"].get("arguments").cloned().unwrap_or_else(|| json!({}));
             match appeler(conn, nom, &args) {
-                Ok(v) => json!({ "jsonrpc": "2.0", "id": id, "result": { "content": [{ "type": "text", "text": serde_json::to_string(&v).unwrap_or_default() }] } }),
+                Ok(v) => {
+                    json!({ "jsonrpc": "2.0", "id": id, "result": { "content": [{ "type": "text", "text": serde_json::to_string(&v).unwrap_or_default() }] } })
+                }
                 // Une erreur d'outil est un résultat marqué isError : le modèle la lit et peut corriger sa demande.
                 Err(m) => json!({ "jsonrpc": "2.0", "id": id, "result": { "isError": true, "content": [{ "type": "text", "text": m }] } }),
             }
@@ -223,7 +241,10 @@ pub fn servir(conn: &Connection, entree: impl BufRead, mut sortie: impl Write) -
 pub fn dossier_donnees() -> Result<std::path::PathBuf, String> {
     let id = "fr.foulee.desktop";
     #[cfg(target_os = "linux")]
-    let base = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()).map(std::path::PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".local/share")));
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .filter(|v| !v.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".local/share")));
     #[cfg(target_os = "macos")]
     let base = std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join("Library/Application Support"));
     #[cfg(target_os = "windows")]
@@ -269,13 +290,21 @@ mod tests {
         let ancien = crate::dates::decaler(&aujourdhui, -60).unwrap();
         let demain = crate::dates::decaler(&aujourdhui, 1).unwrap();
         c.execute("INSERT INTO activities (id, source, external_id, start_local, type, distance, duration, avg_speed, avg_hr, name) VALUES (1,'garmin','1',?1,'running',10000,3000,3.33,150,'Footing avec jean@example.com au 06 12 34 56 78')", [format!("{hier}T07:29:00")]).unwrap();
-        c.execute("INSERT INTO activities (id, source, external_id, start_local, type, distance, duration) VALUES (2,'garmin','2',?1,'running',5000,1500)", [format!("{ancien}T07:00:00")]).unwrap();
+        c.execute(
+            "INSERT INTO activities (id, source, external_id, start_local, type, distance, duration) VALUES (2,'garmin','2',?1,'running',5000,1500)",
+            [format!("{ancien}T07:00:00")],
+        )
+        .unwrap();
         c.execute("INSERT INTO laps (activity_id, idx, distance, duration, avg_hr) VALUES (1,0,1000,300,148)", []).unwrap();
         c.execute("INSERT INTO feelings (activity_id, rpe, legs, pain, note, answered_at) VALUES (1,5,2,0,'ok','x')", []).unwrap();
         c.execute("INSERT INTO daily (date, resting_hr, sleep_seconds, hrv_night) VALUES (?1, 49, 27000, 62)", [&hier]).unwrap();
         c.execute("INSERT INTO daily (date, resting_hr) VALUES (?1, 55)", [&ancien]).unwrap();
         c.execute("INSERT INTO nolio_evenements (id, genre, competition, date, titre, sport, duree_s, allure_s_km, allure_plafond, rpe_prevu, commentaire, lu_le) VALUES ('tp-1','prevu',0,?1,'Footing','Running',2700,295,1,2,'Facile, voir https://exemple.fr/x','x')", [demain]).unwrap();
-        c.execute("INSERT INTO nolio_evenements (id, genre, competition, date, titre, lu_le) VALUES ('t-1','reel',0,?1,'Réalisé','x')", [crate::dates::aujourd_hui()]).unwrap();
+        c.execute(
+            "INSERT INTO nolio_evenements (id, genre, competition, date, titre, lu_le) VALUES ('t-1','reel',0,?1,'Réalisé','x')",
+            [crate::dates::aujourd_hui()],
+        )
+        .unwrap();
         c
     }
 
@@ -325,7 +354,10 @@ mod tests {
         let titre = l[0]["titre"].as_str().unwrap();
         assert!(titre.contains("[e-mail]") && !titre.contains("jean@"), "{titre}");
         assert_eq!(l[0]["distance_m"].as_f64(), Some(10000.0));
-        let large = contenu(&appel(&c, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "seances_recentes", "arguments": { "jours": 9999 } } })));
+        let large = contenu(&appel(
+            &c,
+            json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "seances_recentes", "arguments": { "jours": 9999 } } }),
+        ));
         assert_eq!(large.as_array().unwrap().len(), 2, "la fenêtre est bornée à 120 jours, la séance de 60 jours entre");
     }
 
@@ -350,7 +382,8 @@ mod tests {
         assert_eq!(l.len(), 1, "le jour d'il y a 60 jours est hors fenêtre");
         assert_eq!((l[0]["fc_repos"].as_f64(), l[0]["sommeil_s"].as_f64(), l[0]["vfc_nuit_ms"].as_f64()), (Some(49.0), Some(27000.0), Some(62.0)));
         assert!(l[0]["stress"].is_null(), "une valeur absente reste absente");
-        let large = contenu(&appel(&c, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "sante", "arguments": { "jours": 9999 } } })));
+        let large =
+            contenu(&appel(&c, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "sante", "arguments": { "jours": 9999 } } })));
         assert_eq!(large.as_array().unwrap().len(), 2);
         let r = contenu(&appel(&c, json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "ressentis", "arguments": {} } })));
         let a = r.as_array().unwrap();
@@ -379,7 +412,13 @@ mod tests {
         assert_eq!(appel(&c, json!({ "jsonrpc": "2.0", "id": 3, "params": {} }))["error"]["code"], -32600);
         // Aucun outil n'est capable d'écrire : la liste ne contient que des lectures.
         let l = appel(&c, json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/list" }));
-        assert!(l["result"]["tools"].as_array().unwrap().iter().all(|t| !t["name"].as_str().unwrap().contains("ecri") && !t["name"].as_str().unwrap().contains("supprim")));
+        assert!(
+            l["result"]["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|t| !t["name"].as_str().unwrap().contains("ecri") && !t["name"].as_str().unwrap().contains("supprim"))
+        );
         let n: i64 = c.query_row("SELECT count(*) FROM activities", [], |r| r.get(0)).unwrap();
         assert_eq!(n, 2);
     }

@@ -2,28 +2,16 @@ package fr.foulee.app.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.input.pointer.pointerInput
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.time.LocalDate
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,20 +19,29 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,6 +50,9 @@ import fr.foulee.app.domain.LoadZones
 import fr.foulee.app.domain.RecoveryAlert
 import fr.foulee.app.domain.Txt
 import fr.foulee.app.domain.WeekReview
+import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Colour of a load zone: grey, blue, green, orange, red. */
 fun zoneTone(pal: Pal, index: Int): Color = listOf(pal.neutral, pal.accent, pal.good, pal.warn, pal.bad)[index]
@@ -75,7 +75,7 @@ fun LoadZoneGauge(value: Double, modifier: Modifier = Modifier) {
                 Modifier.offset(x = x).width(bubbleWidth).clip(RoundedCornerShape(if (pal.neo) 10.dp else 50.dp))
                     .background(zoneFill(pal, zone.index)).then(if (pal.neo) Modifier.border(pal.outline, pal.border, RoundedCornerShape(10.dp)) else Modifier)
                     .padding(vertical = 4.dp),
-                contentAlignment = Alignment.Center,
+                contentAlignment = Alignment.Center
             ) { Text(Fmt.num(value), color = if (pal.neo) pal.ink else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
             Box(Modifier.offset(x = maxWidth * frac - 1.5.dp, y = 28.dp).width(3.dp).height(44.dp).background(pal.text))
             Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(20.dp).clip(RoundedCornerShape(if (pal.neo) 8.dp else 10.dp)).then(if (pal.neo) Modifier.border(pal.outline, pal.border, RoundedCornerShape(8.dp)) else Modifier)) {
@@ -110,8 +110,9 @@ fun WeekReviewCard(review: WeekReview) {
             WeekFigure(Txt.plural(review.sessions, "séance"), "", Modifier.weight(1f).fillMaxHeight())
             WeekFigure(review.load?.let { "${Fmt.num(it)} / 20" } ?: "–", review.zone?.label ?: "charge globale", Modifier.weight(1f).fillMaxHeight(), review.zone?.let { z -> zoneTone(pal, z.index) })
         }
-        if (review.intervals.isEmpty()) Muted("Pas de fractionné cette semaine.", Modifier.padding(top = 14.dp), size = 14)
-        else {
+        if (review.intervals.isEmpty()) {
+            Muted("Pas de fractionné cette semaine.", Modifier.padding(top = 14.dp), size = 14)
+        } else {
             Text("Fractionné", Modifier.padding(top = 16.dp), color = pal.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             review.intervals.forEach { s ->
                 // Touch a session to read the first sentence of its analysis
@@ -156,11 +157,14 @@ private fun ZoneBars(values: List<Double?>, night: List<Boolean>, selected: Int?
     Canvas(
         Modifier.fillMaxWidth().height(110.dp)
             .pointerInput(values.size) { detectTapGestures { o -> onSelect((o.x / size.width * values.size).toInt().coerceIn(0, values.lastIndex)) } }
-            .pointerInput(values.size) { detectHorizontalDragGestures { change, _ -> onSelect((change.position.x / size.width * values.size).toInt().coerceIn(0, values.lastIndex)) } },
+            .pointerInput(values.size) { detectHorizontalDragGestures { change, _ -> onSelect((change.position.x / size.width * values.size).toInt().coerceIn(0, values.lastIndex)) } }
     ) {
         val slot = size.width / values.size
         val bar = slot * 0.78f
-        LoadZones.bounds.forEach { b -> val y = size.height * (1 - (b / 20).toFloat()); drawLine(pal.muted.copy(alpha = 0.35f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx()) }
+        LoadZones.bounds.forEach { b ->
+            val y = size.height * (1 - (b / 20).toFloat())
+            drawLine(pal.muted.copy(alpha = 0.35f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+        }
         values.forEachIndexed { i, v ->
             if (v == null) return@forEachIndexed
             val h = size.height * (v / 20).toFloat().coerceIn(0.02f, 1f)
@@ -204,7 +208,9 @@ fun ProgressionCard(snap: Snapshot) {
 
         Text(
             shown?.second?.let { "${Fmt.num(it)} / 20 · ${LoadZones.of(it).label}" + if (!shown.third) " · montre non synchronisée" else "" } ?: "pas de donnée",
-            Modifier.padding(top = 4.dp), color = pal.text, fontSize = 14.sp,
+            Modifier.padding(top = 4.dp),
+            color = pal.text,
+            fontSize = 14.sp
         )
         ZoneBars(values.map { it.second }, values.map { it.third }, selected) { selected = it }
 
@@ -232,7 +238,9 @@ fun RecoveryDialog(alert: RecoveryAlert, onClose: () -> Unit) {
     val pal = LocalPal.current
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onClose,
-        containerColor = pal.card, titleContentColor = pal.text, textContentColor = pal.text,
+        containerColor = pal.card,
+        titleContentColor = pal.text,
+        textContentColor = pal.text,
         confirmButton = { androidx.compose.material3.TextButton(onClose) { Text("Compris") } },
         title = { Text("Tu récupères mal en ce moment", fontWeight = FontWeight.SemiBold) },
         text = {
@@ -245,7 +253,7 @@ fun RecoveryDialog(alert: RecoveryAlert, onClose: () -> Unit) {
                 Text("Pistes", Modifier.padding(top = 4.dp), color = pal.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 alert.tips.forEach { Bullet(it, pal.good) }
             }
-        },
+        }
     )
 }
 

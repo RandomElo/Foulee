@@ -8,13 +8,13 @@
 //!
 //! Format repéré le 2026-11-14 sur une session réelle (et par l'ancien serveur Strava d'Eloi) : voir docs/notes/nolio-points-d-acces.md pour la méthode.
 
+use crate::annulation::Annule;
 use crate::dates::{date_depuis_jours, jour_de};
 use crate::json::nombre;
-use rusqlite::{params, Connection};
+use rusqlite::{Connection, params};
 use serde::Deserialize;
 use serde_json::Value;
 use std::path::Path;
-use crate::annulation::Annule;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -51,7 +51,10 @@ fn iso_local(brut: i64) -> String {
 
 /// Une activité de la liste de Strava vers ce qu'on garde. Refuse ce qui n'a pas d'identifiant, de départ ou d'heure locale lisibles.
 pub fn depuis_strava(m: &Value) -> Result<Activite, String> {
-    let id = m["id_str"].as_str().filter(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())).ok_or_else(|| format!("activité Strava sans identifiant lisible : {}", m["id"]))?;
+    let id = m["id_str"]
+        .as_str()
+        .filter(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()))
+        .ok_or_else(|| format!("activité Strava sans identifiant lisible : {}", m["id"]))?;
     let debut = m["start_time"].as_str().filter(|s| s.len() >= 19 && jour_de(&s[..10]).is_ok()).ok_or_else(|| format!("activité {id} : départ illisible"))?;
     let local = nombre(&m["start_date_local_raw"]).ok_or_else(|| format!("activité {id} : heure locale illisible"))?;
     let mut labels: Vec<&str> = LABELS.iter().filter(|(cle, _)| m["tags"][*cle].as_bool() == Some(true)).map(|(_, nom)| *nom).collect();
@@ -201,7 +204,10 @@ fn script_champ(selecteur_js: &str, valeur: &str) -> String {
 /// `valider` faux : on remplit seulement (le bouton de Strava reste grisé un instant après la saisie du code ; on clique ensuite avec `CLIC_VALIDER`).
 fn script_champ_option(selecteur_js: &str, valeur: &str, valider: bool) -> String {
     let fin = if valider { "valider(c); " } else { "" };
-    format!("(() => {{ {REMPLIR}\n const c = {selecteur_js}; if (!c) return false; memoriser(); remplir(c, {}); {fin}return true; }})()", serde_json::to_string(valeur).unwrap_or_default())
+    format!(
+        "(() => {{ {REMPLIR}\n const c = {selecteur_js}; if (!c) return false; memoriser(); remplir(c, {}); {fin}return true; }})()",
+        serde_json::to_string(valeur).unwrap_or_default()
+    )
 }
 
 /// Clique le bouton de validation du formulaire du code, une fois qu'il n'est plus grisé ; rend vrai si le clic a eu lieu.
@@ -251,7 +257,15 @@ pub(crate) fn attendre<T>(annule: &dyn Annule, delai: Duration, mut essai: impl 
 }
 
 /// Ouvre Strava sans fenêtre, saisit l'e-mail puis demande le code à usage unique. Rend la connexion en attente du code, ou `Connecte` si la session du profil est déjà valide.
-pub fn demarrer_connexion(exe: &Path, profil: &Path, origine: &str, email: &str, visible: bool, annule: &dyn Annule, delai: Duration) -> Result<(Option<Connexion>, Etape), String> {
+pub fn demarrer_connexion(
+    exe: &Path,
+    profil: &Path,
+    origine: &str,
+    email: &str,
+    visible: bool,
+    annule: &dyn Annule,
+    delai: Duration,
+) -> Result<(Option<Connexion>, Etape), String> {
     let mut s = crate::navigateur::lancer(exe, profil, visible, &format!("{origine}/login"))?;
     let resultat = (|| -> Result<Etape, String> {
         // 1. La page de connexion est prête (ou la session est déjà valide : Strava a redirigé).
@@ -328,7 +342,9 @@ pub fn envoyer_code(c: &mut Connexion, code: &str, annule: &dyn Annule, delai: D
     if c.s.evaluer_sur_page(&origine, &script_champ_option(CHAMP_CODE, code.trim(), false))? != Some(serde_json::json!(true)) {
         return Err("champ du code introuvable : recommence la connexion".into());
     }
-    let clique = attendre(annule, Duration::from_secs(8), || matches!(c.s.evaluer_sur_page(&origine, CLIC_VALIDER), Ok(Some(v)) if v == serde_json::json!(true)).then_some(()))?;
+    let clique = attendre(annule, Duration::from_secs(8), || {
+        matches!(c.s.evaluer_sur_page(&origine, CLIC_VALIDER), Ok(Some(v)) if v == serde_json::json!(true)).then_some(())
+    })?;
     if clique.is_none() {
         return Err("le bouton de validation du code est resté grisé : vérifie que le code a 6 chiffres".into());
     }
@@ -419,13 +435,13 @@ pub fn synchroniser(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::AtomicBool;
     use serde_json::json;
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::path::PathBuf;
-    use std::sync::atomic::AtomicUsize;
     use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::AtomicUsize;
 
     fn local_brut(date: &str, h: i64, m: i64) -> i64 {
         jour_de(date).unwrap() * 86400 + h * 3600 + m * 60
@@ -482,10 +498,17 @@ mod tests {
         ] {
             assert!(depuis_strava(&mauvaise).is_err(), "{mauvaise} aurait dû être refusée");
         }
-        let a = depuis_strava(&json!({ "id_str": "12", "start_time": "2026-11-03T06:00:00Z", "start_date_local_raw": local_brut("2026-11-03", 7, 0) })).unwrap();
-        assert_eq!((a.sport.as_str(), a.nom.as_str(), a.labels.as_str(), a.duree_totale_s, a.duree_mouvement_s, a.distance_m), ("Unknown", "", "", 0, None, None));
+        let a =
+            depuis_strava(&json!({ "id_str": "12", "start_time": "2026-11-03T06:00:00Z", "start_date_local_raw": local_brut("2026-11-03", 7, 0) })).unwrap();
+        assert_eq!(
+            (a.sport.as_str(), a.nom.as_str(), a.labels.as_str(), a.duree_totale_s, a.duree_mouvement_s, a.distance_m),
+            ("Unknown", "", "", 0, None, None)
+        );
         // Le type ancien (`type`) sert quand `sport_type` manque.
-        let b = depuis_strava(&json!({ "id_str": "13", "type": "Ride", "start_time": "2026-11-03T06:00:00Z", "start_date_local_raw": local_brut("2026-11-03", 7, 0) })).unwrap();
+        let b = depuis_strava(
+            &json!({ "id_str": "13", "type": "Ride", "start_time": "2026-11-03T06:00:00Z", "start_date_local_raw": local_brut("2026-11-03", 7, 0) }),
+        )
+        .unwrap();
         assert_eq!(b.sport, "Ride");
     }
 
@@ -559,7 +582,11 @@ mod tests {
                     } else {
                         ("404 Not Found", "text/plain", "inconnu".into())
                     };
-                    let en_tete = format!("HTTP/1.1 {statut}\r\nContent-Type: {type_}\r\nContent-Length: {}\r\nConnection: close\r\n{}\r\n", corps.len(), if statut.starts_with("302") { "Location: /login\r\n" } else { "" });
+                    let en_tete = format!(
+                        "HTTP/1.1 {statut}\r\nContent-Type: {type_}\r\nContent-Length: {}\r\nConnection: close\r\n{}\r\n",
+                        corps.len(),
+                        if statut.starts_with("302") { "Location: /login\r\n" } else { "" }
+                    );
                     let _ = flux.write_all(en_tete.as_bytes());
                     let _ = flux.write_all(corps.as_bytes());
                 });
@@ -604,13 +631,19 @@ f.onsubmit=(e)=>{e.preventDefault();
                     let (statut, type_, corps) = match route {
                         "/login" => ("200 OK", "text/html", page_login.to_string()),
                         "/athlete/training" => ("200 OK", "text/html", "<html><body>entraînement</body></html>".to_string()),
-                        "/athlete/training_activities" if session => {
-                            ("200 OK", "application/json", json!({ "models": [modele(1, "Sortie", "2026-11-03", 7)], "page": 1, "perPage": 20, "total": 1 }).to_string())
-                        }
+                        "/athlete/training_activities" if session => (
+                            "200 OK",
+                            "application/json",
+                            json!({ "models": [modele(1, "Sortie", "2026-11-03", 7)], "page": 1, "perPage": 20, "total": 1 }).to_string(),
+                        ),
                         "/athlete/training_activities" => ("302 Found", "text/plain", String::new()),
                         _ => ("404 Not Found", "text/plain", "inconnu".into()),
                     };
-                    let en_tete = format!("HTTP/1.1 {statut}\r\nContent-Type: {type_}\r\nContent-Length: {}\r\nConnection: close\r\n{}\r\n", corps.len(), if statut.starts_with("302") { "Location: /login\r\n" } else { "" });
+                    let en_tete = format!(
+                        "HTTP/1.1 {statut}\r\nContent-Type: {type_}\r\nContent-Length: {}\r\nConnection: close\r\n{}\r\n",
+                        corps.len(),
+                        if statut.starts_with("302") { "Location: /login\r\n" } else { "" }
+                    );
                     let _ = flux.write_all(en_tete.as_bytes());
                     let _ = flux.write_all(corps.as_bytes());
                 });
@@ -682,11 +715,22 @@ f.onsubmit=(e)=>{e.preventDefault();
         let base = base_memoire();
         let profil = dossier.join("profil");
         let mut etapes = Vec::new();
-        let b = synchroniser(&exe, &profil, &origine, true, Duration::ZERO, &AtomicBool::new(false), |a| enregistrer(&base, a, "2026-11-14T10:00"), |p, t| etapes.push((p, t))).unwrap();
+        let b = synchroniser(
+            &exe,
+            &profil,
+            &origine,
+            true,
+            Duration::ZERO,
+            &AtomicBool::new(false),
+            |a| enregistrer(&base, a, "2026-11-14T10:00"),
+            |p, t| etapes.push((p, t)),
+        )
+        .unwrap();
         assert_eq!((b.pages, b.nouvelles, b.modifiees), (3, 5, 0), "{b:?}");
         assert_eq!(etapes, vec![(1, 3), (2, 3), (3, 3)]);
         assert_eq!(requetes.load(Ordering::SeqCst), 3);
-        let (nom, debut_local, labels): (String, String, String) = base.query_row("SELECT nom, debut_local, labels FROM strava_activites WHERE id = '1003'", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
+        let (nom, debut_local, labels): (String, String, String) =
+            base.query_row("SELECT nom, debut_local, labels FROM strava_activites WHERE id = '1003'", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
         assert_eq!((nom.as_str(), debut_local.as_str(), labels.as_str()), ("Sortie 3", "2026-11-03T09:00:00", ""));
 
         // Deuxième passage courant : rien n'a changé, on s'arrête à la page 2 sans lire la 3e.

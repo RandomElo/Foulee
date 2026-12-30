@@ -1,9 +1,9 @@
 package fr.foulee.app.domain
 
+import fr.foulee.app.ui.Snapshot
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import fr.foulee.app.ui.Snapshot
 
 /** One finding about the runner: [good] is a strength, otherwise something to watch. */
 class Finding(val good: Boolean, val title: String, val text: String)
@@ -53,11 +53,12 @@ object Profile {
                 "Régularité", clamp(regular * 100.0 / last12.size),
                 "Viser 3 sorties chaque semaine, même courtes, rend la progression plus sûre.",
                 "$regular semaines sur ${last12.size} avec au moins 3 sorties", regular to last12.size,
-                how = "100 = au moins 3 sorties chaque semaine pendant 12 semaines.",
+                how = "100 = au moins 3 sorties chaque semaine pendant 12 semaines."
             )
             if (last12.size >= 8) {
-                if (regular >= last12.size * 0.8) findings += Finding(true, "Régularité", "$regular semaines sur ${last12.size} avec au moins 3 sorties. C'est la base de la progression.")
-                else if (sparse >= 3) findings += Finding(false, "Régularité", "$sparse semaines sur ${last12.size} avec moins de 2 sorties : les interruptions freinent la progression.")
+                if (regular >= last12.size * 0.8) {
+                    findings += Finding(true, "Régularité", "$regular semaines sur ${last12.size} avec au moins 3 sorties. C'est la base de la progression.")
+                } else if (sparse >= 3) findings += Finding(false, "Régularité", "$sparse semaines sur ${last12.size} avec moins de 2 sorties : les interruptions freinent la progression.")
             }
         }
 
@@ -79,7 +80,7 @@ object Profile {
                 "Volume", clamp(ratio),
                 "Remonte progressivement, sans dépasser environ 10 % de plus d'une semaine à l'autre.",
                 "${Fmt.num(recent4.average(), 0)} km par semaine sur 4 semaines, contre ${Fmt.num(best8.average(), 0)} sur tes 8 meilleures",
-                how = "100 = tes 4 dernières semaines valent la moyenne de tes 8 meilleures semaines.",
+                how = "100 = tes 4 dernières semaines valent la moyenne de tes 8 meilleures semaines."
             )
         }
 
@@ -96,10 +97,13 @@ object Profile {
             }
             dimensions += Dimension(
                 "Équilibre", clamp(100 - abs(share - 20) * 4),
-                if (share > 20) "Ajoute des footings vraiment faciles entre les séances rapides."
-                else "Une séance rapide de plus par semaine ferait progresser.",
+                if (share > 20) {
+                    "Ajoute des footings vraiment faciles entre les séances rapides."
+                } else {
+                    "Une séance rapide de plus par semaine ferait progresser."
+                },
                 "${percent(share)} de séances dures, objectif environ 20 %",
-                how = "100 = environ 20 % de séances dures (fractionné, compétition) sur 8 semaines. Plus ou moins fait baisser le score.",
+                how = "100 = environ 20 % de séances dures (fractionné, compétition) sur 8 semaines. Plus ou moins fait baisser le score."
             )
             val intervals = recentRuns.count { it.category == "interval" }
             if (intervals >= 6) findings += Finding(true, "Fractionné régulier", "$intervals séances de fractionné en 8 semaines.")
@@ -107,16 +111,17 @@ object Profile {
                 "Vitesse", clamp(intervals * 100.0 / 6),
                 "Une séance rapide par semaine fait progresser la vitesse.",
                 "${Txt.plural(intervals, "fractionné")} en 8 semaines, objectif 6", minOf(intervals, 6) to 6,
-                how = "100 = 6 séances de fractionné en 8 semaines.",
+                how = "100 = 6 séances de fractionné en 8 semaines."
             )
             val longRuns = recentRuns.count { it.category == "long" || (it.duration ?: 0.0) >= 5400 }
-            if (longRuns >= 3) findings += Finding(true, "Endurance", "$longRuns sorties longues (19 km ou plus, ou plus d'1 h 30) en 8 semaines.")
-            else if (longRuns == 0) findings += Finding(false, "Pas de sortie longue", "Aucune sortie de plus d'1 h 30 en 8 semaines : elle construit l'endurance de fond.")
+            if (longRuns >= 3) {
+                findings += Finding(true, "Endurance", "$longRuns sorties longues (19 km ou plus, ou plus d'1 h 30) en 8 semaines.")
+            } else if (longRuns == 0) findings += Finding(false, "Pas de sortie longue", "Aucune sortie de plus d'1 h 30 en 8 semaines : elle construit l'endurance de fond.")
             dimensions += Dimension(
                 "Endurance", clamp(longRuns * 100.0 / 3),
                 "Une sortie longue toutes les une à deux semaines construit l'endurance de fond.",
                 "${Txt.plural(longRuns, "sortie longue")} en 8 semaines, objectif 3", minOf(longRuns, 3) to 3,
-                how = "100 = 3 sorties longues (plus d'1 h 30) en 8 semaines.",
+                how = "100 = 3 sorties longues (plus d'1 h 30) en 8 semaines."
             )
         }
 
@@ -127,8 +132,9 @@ object Profile {
         if (latestVo2 != null && olderVo2 != null) {
             val diff = latestVo2.second - olderVo2.second
             val days = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(olderVo2.first.date), LocalDate.parse(latestVo2.first.date))
-            if (diff >= 1) findings += Finding(true, "VO2 max en hausse", "+${Fmt.num(diff)} point${if (diff >= 2) "s" else ""} en $days jours selon Garmin (${Fmt.num(latestVo2.second)} aujourd'hui).")
-            else if (diff <= -1.5) findings += Finding(false, "VO2 max en baisse", "${Fmt.num(diff)} point${if (diff <= -2) "s" else ""} en $days jours selon Garmin.")
+            if (diff >= 1) {
+                findings += Finding(true, "VO2 max en hausse", "+${Fmt.num(diff)} point${if (diff >= 2) "s" else ""} en $days jours selon Garmin (${Fmt.num(latestVo2.second)} aujourd'hui).")
+            } else if (diff <= -1.5) findings += Finding(false, "VO2 max en baisse", "${Fmt.num(diff)} point${if (diff <= -2) "s" else ""} en $days jours selon Garmin.")
         }
 
         // The body: the last 14 days against the 60 days before
@@ -143,8 +149,9 @@ object Profile {
             if (rhrNow != null && rhrBase != null) {
                 val diff = rhrNow - rhrBase
                 rhrScore = 100 - 12 * maxOf(0.0, diff)
-                if (diff <= -2) findings += Finding(true, "FC au repos en baisse", "${Fmt.num(abs(diff), 0)} bpm de moins que d'habitude (${rhrNow.roundToInt()} bpm) : le cœur travaille moins pour le même repos, bon signe de forme.")
-                else if (diff >= 3) findings += Finding(false, "FC au repos en hausse", "${Fmt.num(diff, 0)} bpm de plus que d'habitude (${rhrNow.roundToInt()} bpm) : peut venir de la fatigue, du stress ou d'un début de maladie.")
+                if (diff <= -2) {
+                    findings += Finding(true, "FC au repos en baisse", "${Fmt.num(abs(diff), 0)} bpm de moins que d'habitude (${rhrNow.roundToInt()} bpm) : le cœur travaille moins pour le même repos, bon signe de forme.")
+                } else if (diff >= 3) findings += Finding(false, "FC au repos en hausse", "${Fmt.num(diff, 0)} bpm de plus que d'habitude (${rhrNow.roundToInt()} bpm) : peut venir de la fatigue, du stress ou d'un début de maladie.")
             }
             val hrvNow = avg(recent.map { it.hrvNight })
             val hrvBase = avg(base.map { it.hrvNight })
@@ -152,28 +159,32 @@ object Profile {
             if (hrvNow != null && hrvBase != null && hrvBase > 0) {
                 val change = (hrvNow / hrvBase - 1) * 100
                 hrvScore = if (change >= 0) 100.0 else 100 + change * 4
-                if (change >= 8) findings += Finding(true, "VFC en hausse", "+${percent(change)} par rapport à tes 2 mois d'avant : le corps récupère bien.")
-                else if (change <= -10) findings += Finding(false, "VFC en baisse", "${percent(change)} par rapport à tes 2 mois d'avant : le corps encaisse moins bien la charge.")
+                if (change >= 8) {
+                    findings += Finding(true, "VFC en hausse", "+${percent(change)} par rapport à tes 2 mois d'avant : le corps récupère bien.")
+                } else if (change <= -10) findings += Finding(false, "VFC en baisse", "${percent(change)} par rapport à tes 2 mois d'avant : le corps encaisse moins bien la charge.")
             }
             val sleep = avg(recent.map { it.sleepSeconds })
             var sleepScore: Double? = null
             if (sleep != null) {
                 sleepScore = sleep / (7.5 * 3600) * 100
-                if (sleep >= 7.5 * 3600) findings += Finding(true, "Sommeil suffisant", "${Fmt.hoursMinutes(sleep)} de sommeil par nuit en moyenne sur 14 jours.")
-                else if (sleep < 6.75 * 3600) findings += Finding(false, "Sommeil court", "${Fmt.hoursMinutes(sleep)} par nuit en moyenne sur 14 jours : le sommeil est ce qui fait absorber l'entraînement.")
+                if (sleep >= 7.5 * 3600) {
+                    findings += Finding(true, "Sommeil suffisant", "${Fmt.hoursMinutes(sleep)} de sommeil par nuit en moyenne sur 14 jours.")
+                } else if (sleep < 6.75 * 3600) findings += Finding(false, "Sommeil court", "${Fmt.hoursMinutes(sleep)} par nuit en moyenne sur 14 jours : le sommeil est ce qui fait absorber l'entraînement.")
             }
             val parts = listOfNotNull(sleepScore, rhrScore, hrvScore)
             val note = listOfNotNull(
                 sleep?.let { "sommeil ${Fmt.hoursMinutes(it)}" },
                 if (rhrNow != null && rhrBase != null) (if (abs(rhrNow - rhrBase) < 0.5) "FC repos stable" else "FC repos ${if (rhrNow >= rhrBase) "+" else "−"}${Fmt.num(abs(rhrNow - rhrBase), 0)} bpm") else null,
-                if (hrvNow != null && hrvBase != null) (if (abs(hrvNow - hrvBase) < 0.5) "VFC stable" else "VFC ${if (hrvNow >= hrvBase) "+" else "−"}${Fmt.num(abs(hrvNow - hrvBase), 0)} ms") else null,
+                if (hrvNow != null && hrvBase != null) (if (abs(hrvNow - hrvBase) < 0.5) "VFC stable" else "VFC ${if (hrvNow >= hrvBase) "+" else "−"}${Fmt.num(abs(hrvNow - hrvBase), 0)} ms") else null
             ).joinToString(" · ")
-            if (parts.isNotEmpty()) dimensions += Dimension(
-                "Récupération", clamp(parts.average()),
-                "Protège tes nuits : c'est là que l'entraînement est absorbé.",
-                "$note, comparé à tes 2 mois d'avant",
-                how = "100 = 7 h 30 de sommeil, FC au repos et VFC au niveau de tes 2 mois d'avant. Moyenne des trois.",
-            )
+            if (parts.isNotEmpty()) {
+                dimensions += Dimension(
+                    "Récupération", clamp(parts.average()),
+                    "Protège tes nuits : c'est là que l'entraînement est absorbé.",
+                    "$note, comparé à tes 2 mois d'avant",
+                    how = "100 = 7 h 30 de sommeil, FC au repos et VFC au niveau de tes 2 mois d'avant. Moyenne des trois."
+                )
+            }
         }
         snap.analysis.today?.fatigue?.takeIf { it >= 7.5 }?.let {
             findings += Finding(false, "Fatigue élevée", "Ta semaine pèse beaucoup plus que ton mois habituel (fatigue ${Fmt.num(it)} sur 10) : une semaine plus légère aiderait.")
@@ -189,8 +200,11 @@ object Profile {
         // What the page tells is the present: the last weeks, not the total since the first run (that one goes in the key figures)
         figures += Figure("Depuis ${Fmt.month(first)} ${first.year}", "${Math.round(runs.sumOf { it.distance ?: 0.0 } / 1000)} km", "${runs.size} sorties")
         val summary = buildString {
-            if (weeklyKm != null && weeklyRuns != null) append("Ces 12 dernières semaines : ${Fmt.num(weeklyKm, 0)} km et ${Fmt.num(weeklyRuns)} sorties par semaine.")
-            else append("Depuis ${Fmt.month(first)} ${first.year}, tu as couru ${Math.round(runs.sumOf { it.distance ?: 0.0 } / 1000)} km en ${runs.size} sorties.")
+            if (weeklyKm != null && weeklyRuns != null) {
+                append("Ces 12 dernières semaines : ${Fmt.num(weeklyKm, 0)} km et ${Fmt.num(weeklyRuns)} sorties par semaine.")
+            } else {
+                append("Depuis ${Fmt.month(first)} ${first.year}, tu as couru ${Math.round(runs.sumOf { it.distance ?: 0.0 } / 1000)} km en ${runs.size} sorties.")
+            }
             strengths.firstOrNull()?.let { append(" Point fort du moment : ${it.title.replaceFirstChar { c -> c.lowercase() }}.") }
             weakest?.let { append(" À travailler : ${it.label.lowercase()}.") }
         }

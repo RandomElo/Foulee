@@ -47,10 +47,12 @@ object NetworkDiagnostic {
             val buffer = ByteArray(1500)
             val reply = DatagramPacket(buffer, buffer.size)
             socket.receive(reply)
-            if (reply.length < 12 || u16(buffer, 0) != id) DnsAnswer("réponse invalide", emptyList())
-            else {
+            if (reply.length < 12 || u16(buffer, 0) != id) {
+                DnsAnswer("réponse invalide", emptyList())
+            } else {
                 val rcode = buffer[3].toInt() and 0x0F
                 val answers = u16(buffer, 6)
+
                 // Skips the question, then reads the A records (type 1, four bytes)
                 fun skipName(from: Int): Int {
                     var p = from
@@ -97,11 +99,20 @@ object NetworkDiagnostic {
     fun resolveDirect(name: String): String? {
         fun say(m: String) = StravaSync.settingsLog?.invoke(m)
         val cm = appContext?.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        if (cm == null) { say("résolution directe de $name impossible : pas de contexte"); return null }
+        if (cm == null) {
+            say("résolution directe de $name impossible : pas de contexte")
+            return null
+        }
         val network = cm.activeNetwork
-        if (network == null) { say("résolution directe de $name impossible : aucun réseau actif"); return null }
+        if (network == null) {
+            say("résolution directe de $name impossible : aucun réseau actif")
+            return null
+        }
         val servers = cm.getLinkProperties(network)?.dnsServers
-        if (servers.isNullOrEmpty()) { say("résolution directe de $name impossible : le réseau ne donne aucun serveur DNS"); return null }
+        if (servers.isNullOrEmpty()) {
+            say("résolution directe de $name impossible : le réseau ne donne aucun serveur DNS")
+            return null
+        }
         val answers = servers.map { it to ask(it, name, network) }
         say("DNS interrogés pour $name : " + answers.joinToString(", ") { "${it.first.hostAddress} ${it.second.outcome}" })
         return answers.firstNotNullOfOrNull { it.second.addresses.firstOrNull() }
@@ -128,7 +139,7 @@ object NetworkDiagnostic {
         val kind = listOfNotNull(if (wifi) "Wi-Fi" else null, if (cellular) "données mobiles" else null, if (vpn) "VPN" else null).joinToString(" + ").ifEmpty { "autre" }
         lines += DiagLine(
             if (cellular && !wifi && !vpn) false else true, "Réseau utilisé par l'appli",
-            kind + if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) ", avec accès à Internet" else ", sans accès à Internet confirmé",
+            kind + if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) ", avec accès à Internet" else ", sans accès à Internet confirmé"
         )
 
         val addresses = link?.linkAddresses?.map { it.address.hostAddress ?: "" }?.filter { it.isNotEmpty() && !it.contains(':') } ?: emptyList()
@@ -142,7 +153,7 @@ object NetworkDiagnostic {
         val privateName = link?.privateDnsServerName
         lines += DiagLine(
             if (privateDns) false else true, "DNS privé d'Android",
-            if (!privateDns) "inactif" else "actif" + (privateName?.let { " (serveur « $it »)" } ?: " (détection automatique)") + " : les requêtes passent par un service chiffré qui ne connaît pas les noms de ton réseau",
+            if (!privateDns) "inactif" else "actif" + (privateName?.let { " (serveur « $it »)" } ?: " (détection automatique)") + " : les requêtes passent par un service chiffré qui ne connaît pas les noms de ton réseau"
         )
 
         // What the system resolver says, as the app itself will see it
@@ -154,15 +165,18 @@ object NetworkDiagnostic {
         } catch (e: Exception) {
             e.javaClass.simpleName
         }
-        lines += if (systemError == null) DiagLine(true, "Résolution de « $host » par le système", "${systemResolved.joinToString(", ")} (${System.currentTimeMillis() - started} ms)")
-        else DiagLine(false, "Résolution de « $host » par le système", "échec ($systemError)")
+        lines += if (systemError == null) {
+            DiagLine(true, "Résolution de « $host » par le système", "${systemResolved.joinToString(", ")} (${System.currentTimeMillis() - started} ms)")
+        } else {
+            DiagLine(false, "Résolution de « $host » par le système", "échec ($systemError)")
+        }
 
         // What each DNS server answers when asked directly
         val answers = dns.map { it to ask(it, host, network) }
         answers.forEach { (server, answer) ->
             lines += DiagLine(
                 if (answer.outcome == "connaît ce nom") true else false, "DNS ${server.hostAddress} interrogé directement",
-                answer.outcome + if (answer.addresses.isNotEmpty()) " : ${answer.addresses.joinToString(", ")}" else "",
+                answer.outcome + if (answer.addresses.isNotEmpty()) " : ${answer.addresses.joinToString(", ")}" else ""
             )
         }
 

@@ -78,16 +78,11 @@ Dans l'appli, saisir l'e-mail et le mot de passe Garmin. Le bouton « Tester » 
 ```
 package.json, scripts/android.sh  commandes npm pour compiler et installer
 android/app/src/main/java/fr/foulee/app/
-  GarminAuth.kt, Http.kt, Secret.kt   connexion Garmin, jetons chiffrés
-  Sync.kt, SyncEngine.kt              récupération des données, étapes, progression et temps restant
-  Strava.kt, StravaText.kt, StravaTexts.kt   serveur Strava : labels, titres et descriptions
-  NetworkDiagnostic.kt                diagnostic réseau vers le serveur Strava
-  Db.kt, Settings.kt                  base SQLite et préférences
-  Insights.kt, Intervals.kt, Categories.kt, SessionAnalysis.kt
-  HealthSummary.kt, LoadCompare.kt, Review.kt, Splits.kt
-  RunChecker.kt, RunCheckWorker.kt, Notifier.kt   notification de fin de course
-  Profile.kt                          analyse du profil de coureur
-  Theme.kt, Ui.kt, Screens.kt, Health.kt, Fitness.kt, SessionCard.kt, User.kt, SyncScreen.kt, ActivityDetail.kt, RouteMap.kt, Onboarding.kt, MainActivity.kt   interface
+  MainActivity.kt, Detection.kt, RunCheckWorker.kt, StravaFollowUp.kt   écran et tâches de fond qu'Android retient par leur nom
+  data/     base SQLite, préférences, jetons chiffrés, HTTP
+  sync/     connexion Garmin, synchro, serveur Strava, diagnostic réseau, notification de fin de course
+  domain/   calculs sans écran : charge, fractionnés, types de séance, santé, titres
+  ui/       écrans Compose et leur état (AppState, StravaState)
 ```
 
 ## Prochaine étape

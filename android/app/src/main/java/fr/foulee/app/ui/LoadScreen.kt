@@ -1,5 +1,6 @@
 package fr.foulee.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,11 +23,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.time.LocalDate
 import fr.foulee.app.domain.Fmt
 import fr.foulee.app.domain.Insights
 import fr.foulee.app.domain.LoadPoint
 import fr.foulee.app.domain.Txt
+import java.time.LocalDate
 
 @Composable
 private fun Score(label: @Composable () -> Unit, value: Double?, max: Int, hint: String, extra: String? = null) {
@@ -64,10 +64,16 @@ fun LoadScreen(snap: Snapshot) {
         Card(title = "Charge globale") {
             Score({ Muted("Aujourd'hui", size = 14) }, globalToday, 20, "Ta charge des derniers jours comparée à ton habitude, alourdie quand ta récupération se dégrade.")
             Score(
-                { Muted("Charge des 7 derniers jours", size = 14) }, today.week, 20, "${Math.round(today.weekKm)} km, ${Txt.plural(today.weekSessions, "séance")}",
-                trend?.takeIf { it != 0.0 }?.let { "${if (it > 0) "↗ +" else "↘ −"}${Fmt.num(Math.abs(it))}" },
+                { Muted("Charge des 7 derniers jours", size = 14) },
+                today.week,
+                20,
+                "${Math.round(today.weekKm)} km, ${Txt.plural(today.weekSessions, "séance")}",
+                trend?.takeIf { it != 0.0 }?.let { "${if (it > 0) "↗ +" else "↘ −"}${Fmt.num(Math.abs(it))}" }
             )
-            Score({ Muted("Fatigue", size = 14); zone?.let { ZonePill(it) } }, today.fatigue, 10, "Ta semaine comparée à ton mois (3 à 7 = équilibré)")
+            Score({
+                Muted("Fatigue", size = 14)
+                zone?.let { ZonePill(it) }
+            }, today.fatigue, 10, "Ta semaine comparée à ton mois (3 à 7 = équilibré)")
             Text(Insights.adviceOf(zone), Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(pal.track).padding(12.dp), color = pal.text, fontSize = 14.sp, lineHeight = 20.sp)
         }
         val labels = points.indices.filter { it % 30 == 0 }.map { it to Fmt.dayMonth(LocalDate.parse(points[it].date)) }
@@ -85,7 +91,7 @@ fun LoadScreen(snap: Snapshot) {
             listOf(
                 "Charge globale (sur 20) : ta charge des 7 derniers jours (fréquence cardiaque et kilomètres courus) comparée à ce que tu encaisses d'habitude sur 6 semaines. Si tu charges plus que d'habitude et que ta récupération se dégrade (VFC, FC de repos, sommeil sur 7 nuits), elle monte davantage. Une bonne récupération ne la fait jamais descendre. Tout est calculé par l'appli, rien ne vient de la charge de Garmin.",
                 "Charge des 7 derniers jours (sur 20) : la somme des efforts de toutes tes séances sur la période, footings compris. 20 correspond à tes semaines les plus chargées depuis le début de l'historique.",
-                "Fatigue (sur 10) : ta semaine comparée à la semaine moyenne de ton mois. Sous 3, tu es frais ; de 3 à 7, la charge est équilibrée ; au-delà de 8,5, c'est la surcharge.",
+                "Fatigue (sur 10) : ta semaine comparée à la semaine moyenne de ton mois. Sous 3, tu es frais ; de 3 à 7, la charge est équilibrée ; au-delà de 8,5, c'est la surcharge."
             ).forEach { Text(it, Modifier.padding(vertical = 5.dp), color = pal.muted, fontSize = 14.sp, lineHeight = 20.sp) }
         }
     }

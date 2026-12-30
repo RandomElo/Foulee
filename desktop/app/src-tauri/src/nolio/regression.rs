@@ -23,7 +23,12 @@ fn aujourd_hui_est_la_date_locale() {
         return;
     }
     let fuseau = "Pacific/Kiritimati";
-    let moi = std::process::Command::new(std::env::current_exe().unwrap()).args(["aujourd_hui_est_la_date_locale", "--nocapture"]).env(ENFANT, "1").env("TZ", fuseau).output().unwrap();
+    let moi = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["aujourd_hui_est_la_date_locale", "--nocapture"])
+        .env(ENFANT, "1")
+        .env("TZ", fuseau)
+        .output()
+        .unwrap();
     let date = std::process::Command::new("date").arg("+%Y-%m-%d").env("TZ", fuseau).output().unwrap();
     let attendu = format!("jour={}", String::from_utf8_lossy(&date.stdout).trim());
     assert!(String::from_utf8_lossy(&moi.stdout).contains(&attendu), "{attendu} absent de {}", String::from_utf8_lossy(&moi.stdout));

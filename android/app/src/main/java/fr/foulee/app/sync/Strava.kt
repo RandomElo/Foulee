@@ -1,7 +1,10 @@
 package fr.foulee.app.sync
 
-import org.json.JSONArray
-import org.json.JSONObject
+import fr.foulee.app.data.ActivityRow
+import fr.foulee.app.data.Db
+import fr.foulee.app.data.Http
+import fr.foulee.app.data.Settings
+import fr.foulee.app.domain.Fmt
 import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -11,21 +14,25 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import javax.net.ssl.SSLSocketFactory
 import kotlin.math.abs
-import fr.foulee.app.data.ActivityRow
-import fr.foulee.app.data.Db
-import fr.foulee.app.data.Http
-import fr.foulee.app.data.Run
-import fr.foulee.app.data.Settings
-import fr.foulee.app.domain.Fmt
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** An activity as the home Strava server knows it: Strava's own name, description and labels, which Garmin does not have. */
 class StravaActivity(
-    val id: String, val sport: String, val name: String, val description: String, val labels: List<String>,
+    val id: String,
+    val sport: String,
+    val name: String,
+    val description: String,
+    val labels: List<String>,
     /** Local start, "2026-10-24 10:27:45", the same shape as the Garmin one */
     val startLocal: String,
-    val totalSeconds: Double?, val movingSeconds: Double?, val distance: Double?, val elevation: Double?, val modifiedAt: String?,
+    val totalSeconds: Double?,
+    val movingSeconds: Double?,
+    val distance: Double?,
+    val elevation: Double?,
+    val modifiedAt: String?,
     /** The Garmin activity it was matched with, when there is one */
-    val garminId: Long? = null,
+    val garminId: Long? = null
 ) {
     val isRun get() = sport.contains("Run")
 
@@ -40,10 +47,12 @@ class StravaError(message: String) : Exception(message)
  */
 object StravaSync {
     private const val START_TOLERANCE_SECONDS = 120L
+
     // Strava post-processes the data (moving time, trimmed pauses), so its durations never quite equal the watch's: the start time (day and hour)
     // is what identifies an outing. The duration only breaks a tie, and rejects an absurd gap (a 2-minute stub against a 1-hour run).
     private const val DURATION_SANITY = 0.5
     private const val CLEAR_MARGIN = 0.25
+
     // Some outings (indoor ones around the clock change) reach Strava with their local start shifted by exactly one hour. Such a shift only
     // counts when the duration is nearly identical, and it ranks after any outing that starts at the right hour.
     private const val HOUR_SHIFT_SECONDS = 3600L
@@ -118,7 +127,7 @@ object StravaSync {
                     is javax.net.ssl.SSLException -> "Certificat de « $host » refusé : installe sur le téléphone le certificat racine de Caddy (Réglages, Sécurité, Installer un certificat CA)."
                     is java.net.ConnectException -> "Connexion refusée par « $host » : le serveur est éteint ou le port est bloqué."
                     else -> "Serveur Strava injoignable (${e.message ?: e.javaClass.simpleName})."
-                },
+                }
             )
         }
         when {
@@ -144,7 +153,7 @@ object StravaSync {
         val labels = o.optJSONArray("labels")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList()
         return StravaActivity(
             id, o.optString("sport"), o.optString("nom"), o.optString("description").takeIf { it != "null" } ?: "", labels, local.format(localFormat),
-            o.number("dureeTotaleS"), o.number("dureeMouvementS"), o.number("distanceM"), o.number("deniveleM"), o.optString("modifieLe").takeIf { it.isNotEmpty() && it != "null" },
+            o.number("dureeTotaleS"), o.number("dureeMouvementS"), o.number("distanceM"), o.number("deniveleM"), o.optString("modifieLe").takeIf { it.isNotEmpty() && it != "null" }
         )
     }
 
@@ -311,6 +320,7 @@ class CheckReport(val simulation: Boolean, val results: List<CheckResult>, val s
  */
 object StravaCheck {
     private const val WINDOW_DAYS = 90L
+
     // The contract allows 2000 outings per preview and 50 per writing call; a write takes about ten seconds, so writing goes by small calls
     private const val PREVIEW_CHUNK = 2000
     private const val WRITE_CHUNK = 5
@@ -344,8 +354,9 @@ object StravaCheck {
             val key = a.strava?.let { "s${it.id}" } ?: "g${a.id}"
             if (sent[key] == (category to choice)) return@mapNotNull null
             val json = JSONObject().put("categorie", category).put("choix", choice)
-            if (a.strava != null) json.put("stravaId", a.strava.id)
-            else {
+            if (a.strava != null) {
+                json.put("stravaId", a.strava.id)
+            } else {
                 // Not matched yet: the server finds it by its local start and its elapsed time
                 val duration = a.duration ?: return@mapNotNull null
                 json.put("debutLocal", a.startLocal.take(19).replace(' ', 'T')).put("dureeTotaleS", Math.round(duration))
@@ -378,7 +389,7 @@ object StravaCheck {
         if (Math.abs(gap) > 6 * 3600) return "Aucune sortie Strava à moins de 6 h de ce départ (la plus proche : ${s.name.ifBlank { "sans nom" }}, ${Fmt.date(s.startLocal)} ${s.startLocal.drop(11).take(5)}). Elle n'est peut-être pas sur Strava."
         val minutes = gap / 60
         val seconds = Math.abs(gap) % 60
-        val timeGap = if (gap == 0L) "même heure" else "${if (gap > 0) "+" else "−"}${Math.abs(minutes)} min ${seconds} s"
+        val timeGap = if (gap == 0L) "même heure" else "${if (gap > 0) "+" else "−"}${Math.abs(minutes)} min $seconds s"
         val strava = s.totalSeconds ?: s.movingSeconds
         val duration = if (a.duration != null && strava != null && near.durationGapPercent != null) ", durée Garmin ${clockOf(a.duration)} contre ${clockOf(strava)} sur Strava (${near.durationGapPercent} % d'écart)" else ""
         return "Plus proche sur Strava : « ${s.name.ifBlank { "sans nom" }} », ${s.startLocal.drop(11).take(5)} ($timeGap)$duration. Tolérance : départ à 2 min près, la durée ne sert qu'à départager."
@@ -408,7 +419,7 @@ object StravaCheck {
                 results += CheckResult(
                     item, status, labels(o.optJSONArray("labelsAvant")), labels(o.optJSONArray("labelsApres")), o.optString("erreur").takeIf { it.isNotEmpty() && it != "null" },
                     if (status == "introuvable" || status == "ambigu") explain(item.activity, stravas) else null,
-                    if (status == "introuvable" || status == "ambigu") nearest(item.activity, stravas) else null,
+                    if (status == "introuvable" || status == "ambigu") nearest(item.activity, stravas) else null
                 )
             }
             sent += chunk.size

@@ -2,8 +2,6 @@ package fr.foulee.app.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,12 +10,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
@@ -30,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,7 +42,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -50,8 +49,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
-import kotlin.math.min
 import fr.foulee.app.Detection
 import fr.foulee.app.data.ActivityRow
 import fr.foulee.app.data.Db
@@ -60,6 +57,8 @@ import fr.foulee.app.domain.Fmt
 import fr.foulee.app.sync.Step
 import fr.foulee.app.sync.Sync
 import fr.foulee.app.sync.SyncEngine
+import kotlin.math.min
+import kotlinx.coroutines.delay
 
 @Composable
 private fun StatusPill(status: String) {
@@ -100,9 +99,16 @@ private fun StepRow(step: Step) {
             step.error?.let { Text(it, color = pal.bad, fontSize = 13.sp, lineHeight = 18.sp) }
             if (step.error == null && step.status == "success") step.note?.let { Muted(it, size = 13) }
             // A step that waits says what it waits for, and for how long already
-            if (step.status == "running") step.live?.let { text ->
-                val waited by produceState(0L, text, step.liveSince) { while (true) { value = (System.currentTimeMillis() - step.liveSince) / 1000; delay(1000) } }
-                Muted("$text · depuis $waited s", size = 13)
+            if (step.status == "running") {
+                step.live?.let { text ->
+                    val waited by produceState(0L, text, step.liveSince) {
+                        while (true) {
+                            value = (System.currentTimeMillis() - step.liveSince) / 1000
+                            delay(1000)
+                        }
+                    }
+                    Muted("$text · depuis $waited s", size = 13)
+                }
             }
         }
     }
@@ -140,7 +146,11 @@ private fun Labeled(label: String, value: String, fraction: Float) {
 }
 
 private fun kind(trigger: String, mode: String): String {
-    val base = when (trigger) { "auto" -> "Auto"; "login" -> "Connexion"; else -> "Manuelle" }
+    val base = when (trigger) {
+        "auto" -> "Auto"
+        "login" -> "Connexion"
+        else -> "Manuelle"
+    }
     return if (mode == "today") "$base (jour)" else base
 }
 
@@ -161,24 +171,38 @@ private fun LoginScreen(state: AppState) {
         Card {
             Muted("Tout est calculé sur le téléphone. Le mot de passe n'est jamais conservé : il sert une fois à ouvrir la session, seuls les jetons de session sont gardés, chiffrés.", Modifier.padding(bottom = 12.dp), size = 14)
             OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("E-mail Garmin") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-            OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Mot de passe") }, singleLine = true,
-                visualTransformation = if (showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            OutlinedTextField(
+                password,
+                { password = it },
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                label = { Text("Mot de passe") },
+                singleLine = true,
+                visualTransformation = if (showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 trailingIcon = {
                     androidx.compose.material3.IconButton({ showPassword = !showPassword }) {
                         Icon(if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, if (showPassword) "Masquer le mot de passe" else "Afficher le mot de passe")
                     }
-                },
+                }
             )
             if (state.needsMfa) {
                 OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Code de vérification") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                Button({ state.verifyMfa(code.trim()); code = "" }, Modifier.fillMaxWidth().padding(top = 12.dp), enabled = !state.busy && code.isNotBlank()) { Text("Valider le code") }
+                Button({
+                    state.verifyMfa(code.trim())
+                    code = ""
+                }, Modifier.fillMaxWidth().padding(top = 12.dp), enabled = !state.busy && code.isNotBlank()) { Text("Valider le code") }
             } else {
-                Button({ state.login(email.trim(), password); password = "" }, Modifier.fillMaxWidth().padding(top = 12.dp), enabled = !state.busy && email.isNotBlank() && password.isNotEmpty()) { Text("Se connecter") }
+                Button({
+                    state.login(email.trim(), password)
+                    password = ""
+                }, Modifier.fillMaxWidth().padding(top = 12.dp), enabled = !state.busy && email.isNotBlank() && password.isNotEmpty()) { Text("Se connecter") }
             }
         }
-        if (state.busy) Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            Muted(state.message, Modifier.padding(start = 12.dp), size = 14)
+        if (state.busy) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Muted(state.message, Modifier.padding(start = 12.dp), size = 14)
+            }
         } else if (state.message.isNotEmpty()) Muted(state.message, size = 14)
     }
 }
@@ -192,12 +216,17 @@ fun SyncSections(state: AppState, snap: Snapshot?) {
     val settings = Settings(androidx.compose.ui.platform.LocalContext.current)
     var confirming by remember { mutableStateOf(false) }
     // Ticks every second while a sync runs, so the remaining time moves
-    val now by produceState(System.currentTimeMillis(), current) { while (current != null) { value = System.currentTimeMillis(); delay(1000) } }
+    val now by produceState(System.currentTimeMillis(), current) {
+        while (current != null) {
+            value = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Card(
             title = if (current != null) "Synchronisation en cours" else "Dernière synchronisation",
-            action = { (current?.let { "running" } ?: last?.status)?.let { StatusPill(it) } },
+            action = { (current?.let { "running" } ?: last?.status)?.let { StatusPill(it) } }
         ) {
             if (current != null) {
                 val eta = if (now > 0) current.etaSeconds() else null
@@ -211,7 +240,7 @@ fun SyncSections(state: AppState, snap: Snapshot?) {
             } else if (last != null) {
                 Text(
                     if (last.status == "error") "La synchronisation a échoué." else "${last.newActivities} nouvelle${if (last.newActivities > 1) "s" else ""} activité${if (last.newActivities > 1) "s" else ""}, ${last.days} jour${if (last.days > 1) "s" else ""} de santé.",
-                    color = pal.text,
+                    color = pal.text
                 )
                 last.error?.let { Text(it, Modifier.padding(top = 4.dp), color = pal.bad, fontSize = 14.sp, lineHeight = 20.sp) }
                 Muted("${kind(last.trigger, last.mode)}, ${Fmt.relative(last.startedAt)} · durée ${Fmt.eta((last.finishedAt - last.startedAt) / 1000.0)}", Modifier.padding(top = 8.dp))
@@ -232,7 +261,7 @@ fun SyncSections(state: AppState, snap: Snapshot?) {
                     "Source" to "Garmin Connect",
                     "Dernière réussite" to Fmt.relative(settings.lastSuccessAt),
                     "Vérification auto" to if (state.autoCheck) "toutes les 15 min" else "désactivée",
-                    "Dernière vérification" to if (state.autoCheck) Fmt.relative(settings.lastCheckAt) else "–",
+                    "Dernière vérification" to if (state.autoCheck) Fmt.relative(settings.lastCheckAt) else "–"
                 ).forEach { (l, v) ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Muted(l, size = 14)
@@ -270,7 +299,7 @@ fun SyncSections(state: AppState, snap: Snapshot?) {
                         }
                         Muted(
                             run.error ?: "${run.newActivities} nouvelle(s), ${run.days} jour(s) de santé · ${Fmt.eta((run.finishedAt - run.startedAt) / 1000.0)}",
-                            Modifier.padding(top = 2.dp),
+                            Modifier.padding(top = 2.dp)
                         )
                     }
                     if (i < snap.runs.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(pal.border))
@@ -285,7 +314,10 @@ fun SyncSections(state: AppState, snap: Snapshot?) {
             if (confirming) {
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton({ confirming = false }, Modifier.weight(1f)) { Text("Annuler") }
-                    Button({ confirming = false; state.reset() }, Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = pal.bad)) { Text("Confirmer") }
+                    Button({
+                        confirming = false
+                        state.reset()
+                    }, Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = pal.bad)) { Text("Confirmer") }
                 }
             } else {
                 OutlinedButton({ confirming = true }, Modifier.fillMaxWidth().padding(top = 12.dp), enabled = current == null, colors = ButtonDefaults.outlinedButtonColors(contentColor = pal.bad)) { Text("Réinitialiser les données") }
@@ -295,7 +327,6 @@ fun SyncSections(state: AppState, snap: Snapshot?) {
         OutlinedButton({ state.logout() }, Modifier.fillMaxWidth(), enabled = current == null, colors = ButtonDefaults.outlinedButtonColors(contentColor = pal.bad)) { Text("Se déconnecter de Garmin") }
     }
 }
-
 
 private fun sourceLabel(source: String) = when (source) {
     "alarme" -> "alarme 5 min"
@@ -311,7 +342,12 @@ private fun DetectionCard(state: AppState) {
     val pal = LocalPal.current
     val context = androidx.compose.ui.platform.LocalContext.current
     // Read again every few seconds while the card is on screen
-    val tick by produceState(0) { while (true) { delay(5000); value++ } }
+    val tick by produceState(0) {
+        while (true) {
+            delay(5000)
+            value++
+        }
+    }
     val rows = remember(tick) { state.detections(30) }
     val last = remember(tick) { state.checks(1).firstOrNull() }
     val count = remember(tick) { state.checkCountSince(System.currentTimeMillis() - 24 * 3600 * 1000L) }
@@ -332,9 +368,12 @@ private fun DetectionCard(state: AppState) {
         }
         Box(Modifier.padding(vertical = 12.dp).fillMaxWidth().height(1.dp).background(pal.border))
         Muted(
-            if (last == null) "Aucune vérification en arrière-plan pour l'instant."
-            else "Dernière vérification : ${Fmt.relative(last.at)} (${sourceLabel(last.source)}, ${last.result}) · $count sur 24 h.",
-            size = 14,
+            if (last == null) {
+                "Aucune vérification en arrière-plan pour l'instant."
+            } else {
+                "Dernière vérification : ${Fmt.relative(last.at)} (${sourceLabel(last.source)}, ${last.result}) · $count sur 24 h."
+            },
+            size = 14
         )
 
         val notifications = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -363,7 +402,6 @@ private fun StatusLine(label: String, ok: Boolean, action: String, onClick: () -
     }
 }
 
-
 /** The journal of the app: sync steps, background checks, detections, Strava exchanges and errors, kept two weeks, to copy when something goes wrong. */
 @Composable
 private fun JournalCard(state: AppState) {
@@ -383,16 +421,28 @@ private fun JournalCard(state: AppState) {
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton({ refresh++ }, Modifier.weight(1f), contentPadding = tight) { Text("Actualiser", fontSize = 13.sp, maxLines = 1, softWrap = false) }
             OutlinedButton({ onlyProblems = !onlyProblems }, Modifier.weight(1f), contentPadding = tight) { Text(if (onlyProblems) "Tout" else "Problèmes", fontSize = 13.sp, maxLines = 1, softWrap = false) }
-            OutlinedButton({ clipboard.setText(androidx.compose.ui.text.AnnotatedString(rows.joinToString("\n") { line(it) })); copied = true }, Modifier.weight(1f), contentPadding = tight) { Text(if (copied) "Copié" else "Copier", fontSize = 13.sp, maxLines = 1, softWrap = false) }
+            OutlinedButton({
+                clipboard.setText(androidx.compose.ui.text.AnnotatedString(rows.joinToString("\n") { line(it) }))
+                copied = true
+            }, Modifier.weight(1f), contentPadding = tight) { Text(if (copied) "Copié" else "Copier", fontSize = 13.sp, maxLines = 1, softWrap = false) }
         }
         if (rows.isEmpty()) Muted("Rien dans le journal pour l'instant.", size = 14)
         rows.take(60).forEach {
-            Text(line(it), Modifier.padding(vertical = 2.dp), color = when (it.level) { "E" -> pal.bad; "W" -> pal.warn; else -> pal.muted }, fontSize = 11.sp, lineHeight = 15.sp)
+            Text(
+                line(it),
+                Modifier.padding(vertical = 2.dp),
+                color = when (it.level) {
+                    "E" -> pal.bad
+                    "W" -> pal.warn
+                    else -> pal.muted
+                },
+                fontSize = 11.sp,
+                lineHeight = 15.sp
+            )
         }
         if (rows.size > 60) Muted("Les 60 plus récentes sont affichées, « Copier » prend les ${rows.size}.", Modifier.padding(top = 6.dp))
     }
 }
-
 
 /** Reglages of the detection: what the app does when a run ends, and the state of the permissions behind it. */
 @Composable

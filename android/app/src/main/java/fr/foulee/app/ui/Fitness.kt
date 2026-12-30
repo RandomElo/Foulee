@@ -19,10 +19,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.time.LocalDate
-import kotlin.math.max
 import fr.foulee.app.data.FitnessRow
 import fr.foulee.app.domain.Fmt
+import java.time.LocalDate
+import kotlin.math.max
 
 private fun prettify(key: String) = key.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
 
@@ -83,7 +83,11 @@ fun FitnessCard(rows: List<FitnessRow>) {
             Column(Modifier.weight(1f)) {
                 Muted("Statut d'entraînement")
                 last.status?.let { s ->
-                    val color = when (statusTone(s)) { "good" -> pal.good; "low" -> pal.warn; else -> pal.accent }
+                    val color = when (statusTone(s)) {
+                        "good" -> pal.good
+                        "low" -> pal.warn
+                        else -> pal.accent
+                    }
                     Text(statusLabel(s), Modifier.padding(top = 6.dp).clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.15f)).padding(horizontal = 12.dp, vertical = 4.dp), color = color, fontWeight = FontWeight.Medium)
                 } ?: Text("–", fontSize = 20.sp, color = pal.text)
             }

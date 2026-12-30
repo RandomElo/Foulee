@@ -5,31 +5,25 @@ package fr.foulee.app.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.foundation.border
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ExpandLess
@@ -40,10 +34,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -52,6 +50,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -78,8 +78,11 @@ fun FoldSection(title: String, subtitle: String? = null, openWhen: Boolean = fal
         Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 val pal = LocalPal.current
-                if (pal.neo) Text(title.uppercase(), Modifier.rotate(-1.5f).background(pal.band).padding(horizontal = 10.dp, vertical = 4.dp), fontSize = 22.sp, fontWeight = FontWeight.Black, color = pal.onBand)
-                else Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+                if (pal.neo) {
+                    Text(title.uppercase(), Modifier.rotate(-1.5f).background(pal.band).padding(horizontal = 10.dp, vertical = 4.dp), fontSize = 22.sp, fontWeight = FontWeight.Black, color = pal.onBand)
+                } else {
+                    Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = pal.text)
+                }
                 if (subtitle != null) Muted(subtitle, Modifier.padding(top = if (pal.neo) 10.dp else 4.dp), size = 14)
             }
             Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "Replier" else "Déplier", tint = LocalPal.current.muted)
@@ -99,17 +102,22 @@ fun FoldCard(title: String, initiallyOpen: Boolean = false, badge: (@Composable 
     // The accordion starts with the first card that asked to be open, and never reopens one by itself afterwards
     androidx.compose.runtime.LaunchedEffect(accordion) { if (accordion != null && initiallyOpen && accordion.value == null) accordion.value = title }
     val open = if (accordion != null) accordion.value == title else own
-    fun toggle() { if (accordion != null) accordion.value = if (open) null else title else own = !own }
+    fun toggle() {
+        if (accordion != null) accordion.value = if (open) null else title else own = !own
+    }
     val reveal = rememberReveal(open)
     Card(
         reveal,
-        title = title, onClick = { toggle() }, dark = open, collapsed = !open,
+        title = title,
+        onClick = { toggle() },
+        dark = open,
+        collapsed = !open,
         action = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 badge?.invoke()
                 Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "Replier" else "Déplier", Modifier.padding(start = 8.dp), tint = if (LocalPal.current.neo && open) LocalPal.current.onBand else LocalPal.current.muted)
             }
-        },
+        }
     ) { if (open) content() }
 }
 
@@ -137,7 +145,8 @@ fun Card(modifier: Modifier = Modifier, title: String? = null, action: (@Composa
                 if (title != null || action != null) {
                     Row(
                         Modifier.fillMaxWidth().background(if (dark) pal.band else Color.Transparent).padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (title != null) Text(title.uppercase(), Modifier.weight(1f, fill = false), color = if (dark) pal.onBand else pal.text, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
                         androidx.compose.runtime.CompositionLocalProvider(LocalPal provides if (dark) pal else pal) { action?.invoke() }
@@ -151,8 +160,11 @@ fun Card(modifier: Modifier = Modifier, title: String? = null, action: (@Composa
         val inner = if (container != null || highlight) pal.onFill() else pal
         Box(modifier.fillMaxWidth().padding(end = pal.offset, bottom = pal.offset).drawBehind { drawRoundRect(pal.shadow, Offset(pal.offset.toPx(), pal.offset.toPx()), size, CornerRadius(pal.radius.toPx())) }) {
             androidx.compose.runtime.CompositionLocalProvider(LocalPal provides inner) {
-                if (onClick != null) Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = shape, color = fill, border = BorderStroke(pal.outline, pal.border), content = body)
-                else Surface(modifier = Modifier.fillMaxWidth(), shape = shape, color = fill, border = BorderStroke(pal.outline, pal.border), content = body)
+                if (onClick != null) {
+                    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = shape, color = fill, border = BorderStroke(pal.outline, pal.border), content = body)
+                } else {
+                    Surface(modifier = Modifier.fillMaxWidth(), shape = shape, color = fill, border = BorderStroke(pal.outline, pal.border), content = body)
+                }
             }
         }
         return
@@ -170,14 +182,25 @@ fun Card(modifier: Modifier = Modifier, title: String? = null, action: (@Composa
     }
     val shape = RoundedCornerShape(16.dp)
     val border = BorderStroke(if (highlight) 1.5.dp else 1.dp, if (highlight) pal.accent else pal.border)
-    if (onClick != null) Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, color = container ?: pal.card, border = border, content = body)
-    else Surface(modifier = modifier.fillMaxWidth(), shape = shape, color = container ?: pal.card, border = border, content = body)
+    if (onClick != null) {
+        Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, color = container ?: pal.card, border = border, content = body)
+    } else {
+        Surface(modifier = modifier.fillMaxWidth(), shape = shape, color = container ?: pal.card, border = border, content = body)
+    }
 }
 
 @Composable
 fun Tile(
-    icon: ImageVector, label: String, value: String, unit: String?, footer: String, modifier: Modifier = Modifier, open: Boolean? = null, onClick: (() -> Unit)? = null,
-    tint: Color = LocalPal.current.accent, progress: Float? = null,
+    icon: ImageVector,
+    label: String,
+    value: String,
+    unit: String?,
+    footer: String,
+    modifier: Modifier = Modifier,
+    open: Boolean? = null,
+    onClick: (() -> Unit)? = null,
+    tint: Color = LocalPal.current.accent,
+    progress: Float? = null
 ) {
     val pal = LocalPal.current
     Card(modifier, onClick = onClick, highlight = open == true && !pal.neo, container = if (pal.neo) neoFill(pal, tint) else null) {
@@ -212,9 +235,12 @@ fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
         return
     }
     FilterChip(
-        selected = selected, onClick = onClick, label = { Text(label) }, shape = RoundedCornerShape(50),
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        shape = RoundedCornerShape(50),
         colors = FilterChipDefaults.filterChipColors(containerColor = pal.card, labelColor = pal.muted, selectedContainerColor = pal.accent.copy(alpha = 0.12f), selectedLabelColor = pal.accent),
-        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = selected, borderColor = pal.border, selectedBorderColor = pal.accent.copy(alpha = 0.4f)),
+        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = selected, borderColor = pal.border, selectedBorderColor = pal.accent.copy(alpha = 0.4f))
     )
 }
 
@@ -318,13 +344,17 @@ fun LineChart(series: List<Series>, min: Double, max: Double, labels: List<Pair<
     val pal = LocalPal.current
     val measurer = rememberTextMeasurer()
     val n = series.maxOfOrNull { it.values.size } ?: 0
-    val pick = if (onSelect == null) Modifier else Modifier
-        .pointerInput(n) {
-            detectTapGestures { o -> onSelect(((o.x - 12.dp.toPx()) / max((size.width - 24.dp.toPx()) / max(n - 1, 1), 1f)).roundToInt().coerceIn(0, n - 1)) }
-        }
-        .pointerInput(n) {
-            detectHorizontalDragGestures { change, _ -> onSelect(((change.position.x - 12.dp.toPx()) / max((size.width - 24.dp.toPx()) / max(n - 1, 1), 1f)).roundToInt().coerceIn(0, n - 1)) }
-        }
+    val pick = if (onSelect == null) {
+        Modifier
+    } else {
+        Modifier
+            .pointerInput(n) {
+                detectTapGestures { o -> onSelect(((o.x - 12.dp.toPx()) / max((size.width - 24.dp.toPx()) / max(n - 1, 1), 1f)).roundToInt().coerceIn(0, n - 1)) }
+            }
+            .pointerInput(n) {
+                detectHorizontalDragGestures { change, _ -> onSelect(((change.position.x - 12.dp.toPx()) / max((size.width - 24.dp.toPx()) / max(n - 1, 1), 1f)).roundToInt().coerceIn(0, n - 1)) }
+            }
+    }
     Canvas(modifier.fillMaxWidth().height(height).then(pick)) {
         if (n == 0) return@Canvas
         val padX = 12.dp.toPx()
@@ -355,8 +385,16 @@ fun LineChart(series: List<Series>, min: Double, max: Double, labels: List<Pair<
                 from = -1
             }
             s.values.forEachIndexed { i, v ->
-                if (v == null) { closeRun(i - 1); return@forEachIndexed }
-                if (from < 0) { line.moveTo(x(i), y(v)); from = i } else line.lineTo(x(i), y(v))
+                if (v == null) {
+                    closeRun(i - 1)
+                    return@forEachIndexed
+                }
+                if (from < 0) {
+                    line.moveTo(x(i), y(v))
+                    from = i
+                } else {
+                    line.lineTo(x(i), y(v))
+                }
             }
             closeRun(s.values.lastIndex)
             drawPath(line, s.color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
@@ -387,15 +425,17 @@ fun LineChart(series: List<Series>, min: Double, max: Double, labels: List<Pair<
 fun Section(title: String, subtitle: String? = null) {
     val pal = LocalPal.current
     Column(Modifier.padding(bottom = 16.dp)) {
-        if (pal.neo) Text(title.uppercase(), Modifier.rotate(-1.5f).background(pal.band).padding(horizontal = 10.dp, vertical = 4.dp), fontSize = 22.sp, fontWeight = FontWeight.Black, color = pal.onBand)
-        else Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = LocalPal.current.text)
+        if (pal.neo) {
+            Text(title.uppercase(), Modifier.rotate(-1.5f).background(pal.band).padding(horizontal = 10.dp, vertical = 4.dp), fontSize = 22.sp, fontWeight = FontWeight.Black, color = pal.onBand)
+        } else {
+            Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = LocalPal.current.text)
+        }
         if (subtitle != null) Muted(subtitle, Modifier.padding(top = if (pal.neo) 10.dp else 4.dp), size = 14)
     }
 }
 
 @Composable
 fun Clickable(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) = Box(modifier.clickable(onClick = onClick)) { content() }
-
 
 /**
  * When a section or a card is opened by hand and its top sits in the lower part of the screen, the page scrolls at once (no animation, one frame

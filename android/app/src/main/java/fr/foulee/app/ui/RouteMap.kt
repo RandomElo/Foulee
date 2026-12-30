@@ -64,28 +64,32 @@ fun RouteMap(track: List<Pair<Double, Double>>, modifier: Modifier = Modifier, c
     val points = remember(track) { track.map { GeoPoint(it.first, it.second) } }
     // key: a different track means a different run, so a new map (the overlays are set once, at creation)
     Column(modifier) {
-        androidx.compose.runtime.key(track.size, track.firstOrNull(), track.lastOrNull()) { AndroidView(
-            modifier = if (compact) Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)) else Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(12.dp)),
-            factory = { ctx ->
-                StaticMapView(ctx).apply {
-                    setTileSource(TileSourceFactory.MAPNIK)
-                    setMultiTouchControls(false)
-                    zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
-                    overlays.add(Polyline().apply {
-                        setPoints(points)
-                        outlinePaint.color = pal.accent.toArgb()
-                        outlinePaint.strokeWidth = if (compact) 6f else 9f
-                        outlinePaint.strokeCap = Paint.Cap.ROUND
-                    })
-                    overlays.add(EndsOverlay(points.first(), points.last(), pal.good.toArgb(), pal.bad.toArgb()))
-                    // The box is only measured after the first layout: fit the track then
-                    addOnFirstLayoutListener { _, _, _, _, _ ->
-                        zoomToBoundingBox(BoundingBox.fromGeoPoints(points), false, if (compact) 24 else 60)
+        androidx.compose.runtime.key(track.size, track.firstOrNull(), track.lastOrNull()) {
+            AndroidView(
+                modifier = if (compact) Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)) else Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(12.dp)),
+                factory = { ctx ->
+                    StaticMapView(ctx).apply {
+                        setTileSource(TileSourceFactory.MAPNIK)
+                        setMultiTouchControls(false)
+                        zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
+                        overlays.add(
+                            Polyline().apply {
+                                setPoints(points)
+                                outlinePaint.color = pal.accent.toArgb()
+                                outlinePaint.strokeWidth = if (compact) 6f else 9f
+                                outlinePaint.strokeCap = Paint.Cap.ROUND
+                            }
+                        )
+                        overlays.add(EndsOverlay(points.first(), points.last(), pal.good.toArgb(), pal.bad.toArgb()))
+                        // The box is only measured after the first layout: fit the track then
+                        addOnFirstLayoutListener { _, _, _, _, _ ->
+                            zoomToBoundingBox(BoundingBox.fromGeoPoints(points), false, if (compact) 24 else 60)
+                        }
                     }
-                }
-            },
-            onRelease = { it.onDetach() },
-        ) }
+                },
+                onRelease = { it.onDetach() }
+            )
+        }
         // Thumbnails share one credit at the bottom of their page
         if (!compact) Muted("© contributeurs OpenStreetMap", Modifier.padding(top = 4.dp), size = 11)
     }

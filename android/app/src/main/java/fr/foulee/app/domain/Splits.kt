@@ -10,7 +10,11 @@ object Splits {
     private class Point(val d: Double, val t: Double, val hr: Double?, val ele: Double?)
 
     fun compute(samples: List<Sample>): List<Split> {
-        val pts = samples.mapNotNull { s -> val d = s.d; val t = s.t; if (d != null && t != null) Point(d, t, s.hr, s.ele) else null }
+        val pts = samples.mapNotNull { s ->
+            val d = s.d
+            val t = s.t
+            if (d != null && t != null) Point(d, t, s.hr, s.ele) else null
+        }
         if (pts.size < 2) return emptyList()
         val splits = mutableListOf<Split>()
         var startT = pts[0].t
@@ -22,7 +26,10 @@ object Splits {
         for (i in 1 until pts.size) {
             val a = pts[i - 1]
             val b = pts[i]
-            b.hr?.let { hrSum += it; hrCount++ }
+            b.hr?.let {
+                hrSum += it
+                hrCount++
+            }
             if (a.ele != null && b.ele != null && b.ele > a.ele) gain += b.ele - a.ele
             while (b.d >= nextKm * 1000 && b.d > a.d) {
                 val boundary = nextKm * 1000.0

@@ -18,11 +18,11 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import java.io.IOException
-import java.util.concurrent.TimeUnit
 import fr.foulee.app.data.Db
 import fr.foulee.app.sync.AuthException
 import fr.foulee.app.sync.RunChecker
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 /** The check for new runs: every 15 minutes as a safety net, and at once when the alarm or Garmin Connect found something. */
 class RunCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {

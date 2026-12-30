@@ -2,7 +2,7 @@
 //! commandes métier (`depot.rs`), la clé reste côté Rust (trousseau de l'OS).
 
 use rusqlite::types::{Value, ValueRef};
-use rusqlite::{params_from_iter, Connection};
+use rusqlite::{Connection, params_from_iter};
 use serde_json::{Map, Number, Value as Json};
 use std::path::Path;
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
@@ -151,8 +151,7 @@ pub fn ouvrir(chemin: &Path, cle_hex: &str) -> Result<Connection, String> {
     }
     let conn = Connection::open(chemin).map_err(|e| format!("ouverture de la base : {e}"))?;
     // Clé brute (x'..'), pas de dérivation à partir d'un mot de passe : elle est aléatoire.
-    conn.pragma_update(None, "key", format!("x'{cle_hex}'"))
-        .map_err(|e| format!("clé refusée : {e}"))?;
+    conn.pragma_update(None, "key", format!("x'{cle_hex}'")).map_err(|e| format!("clé refusée : {e}"))?;
     // Premier accès : échoue ici si la clé ne correspond pas au fichier.
     conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0))
         .map_err(|_| "base illisible : mauvaise clé ou fichier corrompu".to_string())?;
@@ -168,14 +167,13 @@ pub fn ouvrir_lecture(chemin: &Path, cle_hex: &str) -> Result<Connection, String
     }
     let conn = Connection::open_with_flags(chemin, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| format!("ouverture de la base : {e}"))?;
     conn.pragma_update(None, "key", format!("x'{cle_hex}'")).map_err(|e| format!("clé refusée : {e}"))?;
-    conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0)).map_err(|_| "base illisible : mauvaise clé ou fichier corrompu".to_string())?;
+    conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0))
+        .map_err(|_| "base illisible : mauvaise clé ou fichier corrompu".to_string())?;
     Ok(conn)
 }
 
 fn migrer(conn: &Connection) -> Result<(), String> {
-    let actuelle: i64 = conn
-        .query_row("PRAGMA user_version", [], |r| r.get(0))
-        .map_err(|e| e.to_string())?;
+    let actuelle: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(|e| e.to_string())?;
     for (i, sql) in MIGRATIONS.iter().enumerate().skip(actuelle as usize) {
         let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
         tx.execute_batch(sql).map_err(|e| format!("migration {} : {e}", i + 1))?;
@@ -324,7 +322,10 @@ mod tests {
         let p = chemin("e");
         let c = ouvrir(&p, CLE_A).unwrap();
         let ok = vec![
-            ("INSERT INTO activities (source, external_id, start_local, type) VALUES (?, ?, ?, ?)".to_string(), vec![Json::from("garmin"), Json::from("1"), Json::from("2026-11-01 08:00:00"), Json::from("running")]),
+            (
+                "INSERT INTO activities (source, external_id, start_local, type) VALUES (?, ?, ?, ?)".to_string(),
+                vec![Json::from("garmin"), Json::from("1"), Json::from("2026-11-01 08:00:00"), Json::from("running")],
+            ),
             ("INSERT INTO laps (activity_id, idx, distance, duration) VALUES (1, 0, 1000.0, 300.0)".to_string(), vec![]),
         ];
         assert_eq!(executer_lot(&c, &ok).unwrap(), 2);

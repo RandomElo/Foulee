@@ -1,11 +1,11 @@
 package fr.foulee.app
 
-import android.content.Context
-import org.robolectric.RuntimeEnvironment
 import android.content.ContentValues
-import org.json.JSONArray
-import org.json.JSONObject
-import org.junit.Assert.assertEquals
+import android.content.Context
+import fr.foulee.app.data.ActivityRow
+import fr.foulee.app.data.DailyRow
+import fr.foulee.app.data.Db
+import fr.foulee.app.data.Secret
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -16,10 +16,10 @@ import java.net.URL
 import java.net.URLConnection
 import java.net.URLStreamHandler
 import java.net.URLStreamHandlerFactory
-import fr.foulee.app.data.ActivityRow
-import fr.foulee.app.data.DailyRow
-import fr.foulee.app.data.Db
-import fr.foulee.app.data.Secret
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.robolectric.RuntimeEnvironment
 
 /** Les tests locaux sont lancés depuis android/app. */
 val racine = File("../..")
@@ -67,6 +67,7 @@ object FauxWeb {
     class Requete(val methode: String, val url: URL, val entetes: Map<String, String>, val corps: String, val delaiConnexion: Int, val delaiLecture: Int)
 
     val recues = java.util.concurrent.CopyOnWriteArrayList<Requete>()
+
     @Volatile var repondre: (Requete) -> Pair<Int, String> = { 404 to "" }
     private var posee = false
 
@@ -75,11 +76,17 @@ object FauxWeb {
         recues.clear()
         repondre = reponses
         if (!posee) {
-            URL.setURLStreamHandlerFactory(URLStreamHandlerFactory { protocole ->
-                if (protocole != "http" && protocole != "https") null else object : URLStreamHandler() {
-                    override fun openConnection(url: URL): URLConnection = Connexion(url)
+            URL.setURLStreamHandlerFactory(
+                URLStreamHandlerFactory { protocole ->
+                    if (protocole != "http" && protocole != "https") {
+                        null
+                    } else {
+                        object : URLStreamHandler() {
+                            override fun openConnection(url: URL): URLConnection = Connexion(url)
+                        }
+                    }
                 }
-            })
+            )
             posee = true
         }
     }
@@ -94,7 +101,9 @@ object FauxWeb {
             repondre(r).also { reponse = it }
         }
 
-        override fun setRequestProperty(key: String, value: String) { entetes[key] = value }
+        override fun setRequestProperty(key: String, value: String) {
+            entetes[key] = value
+        }
         override fun getOutputStream(): OutputStream = corps
         override fun getResponseCode(): Int = lire().first
         override fun getInputStream(): InputStream = ByteArrayInputStream(lire().second.toByteArray())
@@ -147,8 +156,20 @@ fun baseAvec(activites: List<ActivityRow>, jours: List<DailyRow> = emptyList()):
     db.writableDatabase.beginTransaction()
     for (a in activites) {
         db.upsert(a)
-        db.writableDatabase.update("activities", ContentValues().apply { put("interval_title", a.intervalTitle); put("manual_category", a.manualCategory); put("trimp", a.trimp) }, "id = ?", arrayOf(a.id.toString()))
-        a.strava?.let { db.upsertStrava(listOf(it)); db.setStravaMatch(it.id, a.id) }
+        db.writableDatabase.update(
+            "activities",
+            ContentValues().apply {
+                put("interval_title", a.intervalTitle)
+                put("manual_category", a.manualCategory)
+                put("trimp", a.trimp)
+            },
+            "id = ?",
+            arrayOf(a.id.toString())
+        )
+        a.strava?.let {
+            db.upsertStrava(listOf(it))
+            db.setStravaMatch(it.id, a.id)
+        }
     }
     jours.forEach { db.upsert(it) }
     db.writableDatabase.setTransactionSuccessful()
@@ -159,9 +180,16 @@ fun baseAvec(activites: List<ActivityRow>, jours: List<DailyRow> = emptyList()):
 fun ligneJson(o: JSONObject) = ActivityRow(
     o.getLong("id"), o.getString("startLocal"), o.getString("type"), o.dblOuNull("distance"), o.dblOuNull("duration"), o.dblOuNull("averageSpeed"),
     o.dblOuNull("averageHr"), o.dblOuNull("maxHr"), o.dblOuNull("trainingLoad"), o.getString("name"), o.dblOuNull("elevation"),
-    intervalTitle = o.strOuNull("intervalTitle"), manualCategory = o.strOuNull("manualCategory"), trimp = o.dblOuNull("trimp"), aerobicTe = o.dblOuNull("aerobicTe"),
+    intervalTitle = o.strOuNull("intervalTitle"), manualCategory = o.strOuNull("manualCategory"), trimp = o.dblOuNull("trimp"), aerobicTe = o.dblOuNull("aerobicTe")
 )
 
 fun jourJson(o: JSONObject) = DailyRow(
-    o.getString("date"), o.dblOuNull("restingHr"), o.dblOuNull("avgStress"), o.dblOuNull("bodyBatteryHigh"), o.dblOuNull("sleepSeconds"), o.dblOuNull("sleepScore"), o.dblOuNull("hrvNight"), o.dblOuNull("steps"),
+    o.getString("date"),
+    o.dblOuNull("restingHr"),
+    o.dblOuNull("avgStress"),
+    o.dblOuNull("bodyBatteryHigh"),
+    o.dblOuNull("sleepSeconds"),
+    o.dblOuNull("sleepScore"),
+    o.dblOuNull("hrvNight"),
+    o.dblOuNull("steps")
 )
