@@ -8,6 +8,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.IOException
 import java.time.LocalDate
+import fr.foulee.app.data.DailyRow
+import fr.foulee.app.data.Db
+import fr.foulee.app.sync.AuthException
+import fr.foulee.app.sync.GarminAuth
+import fr.foulee.app.sync.Sync
 
 /** Sync et GarminAuth contre le faux web : aucun appel réseau, données inventées. */
 @RunWith(RobolectricTestRunner::class)

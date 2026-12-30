@@ -10,6 +10,25 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.LocalDate
+import fr.foulee.app.data.ActivityRow
+import fr.foulee.app.data.DailyRow
+import fr.foulee.app.data.Lap
+import fr.foulee.app.data.Run
+import fr.foulee.app.data.Sample
+import fr.foulee.app.domain.GlobalParts
+import fr.foulee.app.domain.Insights
+import fr.foulee.app.domain.IntervalAnalysis
+import fr.foulee.app.domain.Intervals
+import fr.foulee.app.domain.LoadCompare
+import fr.foulee.app.domain.LoadWindow
+import fr.foulee.app.domain.LoadZones
+import fr.foulee.app.domain.Readiness
+import fr.foulee.app.domain.RecoveryWeeks
+import fr.foulee.app.domain.Split
+import fr.foulee.app.domain.Splits
+import fr.foulee.app.domain.StravaTitle
+import fr.foulee.app.domain.UserRefs
+import fr.foulee.app.sync.StravaActivity
 
 /** Mêmes jeux que Vitest (desktop/core/fixtures, shared/fixtures) : la logique Kotlin ne bouge pas sans qu'on le voie. */
 @RunWith(RobolectricTestRunner::class)

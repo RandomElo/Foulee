@@ -5,6 +5,7 @@ import org.junit.Test
 import java.io.IOException
 import java.net.ServerSocket
 import kotlin.concurrent.thread
+import fr.foulee.app.data.Http
 
 /** Http.rawRequest contre un vrai serveur local : JVM pure, sans Android. */
 class HttpTest {

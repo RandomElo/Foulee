@@ -16,6 +16,10 @@ import java.net.URL
 import java.net.URLConnection
 import java.net.URLStreamHandler
 import java.net.URLStreamHandlerFactory
+import fr.foulee.app.data.ActivityRow
+import fr.foulee.app.data.DailyRow
+import fr.foulee.app.data.Db
+import fr.foulee.app.data.Secret
 
 /** Les tests locaux sont lancés depuis android/app. */
 val racine = File("../..")

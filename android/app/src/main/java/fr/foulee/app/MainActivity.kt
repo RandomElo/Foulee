@@ -1,5 +1,7 @@
 package fr.foulee.app
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
@@ -53,6 +55,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import fr.foulee.app.data.ActivityRow
+import fr.foulee.app.data.Settings
+import fr.foulee.app.domain.Fmt
+import fr.foulee.app.domain.RecoveryCheck
+import fr.foulee.app.sync.SyncEngine
+import fr.foulee.app.ui.ActivitiesScreen
+import fr.foulee.app.ui.ActivityDetailScreen
+import fr.foulee.app.ui.AppIcon
+import fr.foulee.app.ui.AppState
+import fr.foulee.app.ui.FouleeTheme
+import fr.foulee.app.ui.HealthScreen
+import fr.foulee.app.ui.HomeScreen
+import fr.foulee.app.ui.LoadScreen
+import fr.foulee.app.ui.LocalEmbedded
+import fr.foulee.app.ui.LocalPal
+import fr.foulee.app.ui.OnboardingScreen
+import fr.foulee.app.ui.RecoveryDialog
+import fr.foulee.app.ui.ReviewScreen
+import fr.foulee.app.ui.Snapshot
+import fr.foulee.app.ui.SyncScreen
 
 private class Tab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
@@ -93,7 +115,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val state = AppState(applicationContext)
+        // A view model: the running work and what the screens show outlive a recreation of the activity
+        val state = ViewModelProvider(this, object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = AppState(applicationContext) as T
+        })[AppState::class.java]
         appState = state
         if (state.loggedIn && Settings(applicationContext).autoCheck) Detection.schedule(this)
         setContent {

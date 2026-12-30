@@ -11,6 +11,10 @@ import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
 import java.time.LocalTime
 import kotlin.concurrent.thread
+import fr.foulee.app.data.Db
+import fr.foulee.app.data.DetectionRow
+import fr.foulee.app.data.Settings
+import fr.foulee.app.sync.RunChecker
 
 /**
  * How a new run is noticed quickly. Three ways work together:

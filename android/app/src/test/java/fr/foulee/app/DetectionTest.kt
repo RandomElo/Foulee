@@ -9,6 +9,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import fr.foulee.app.data.Db
+import fr.foulee.app.data.DetectionRow
+import fr.foulee.app.data.Run
+import fr.foulee.app.data.Settings
+import fr.foulee.app.domain.Form
+import fr.foulee.app.sync.RunChecker
 
 @RunWith(RobolectricTestRunner::class)
 class DetectionTest {

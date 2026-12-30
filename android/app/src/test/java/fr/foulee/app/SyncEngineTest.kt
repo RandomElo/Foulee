@@ -9,6 +9,10 @@ import org.robolectric.RobolectricTestRunner
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import fr.foulee.app.data.Db
+import fr.foulee.app.data.Run
+import fr.foulee.app.data.Settings
+import fr.foulee.app.sync.SyncEngine
 
 @RunWith(RobolectricTestRunner::class)
 class SyncEngineTest {

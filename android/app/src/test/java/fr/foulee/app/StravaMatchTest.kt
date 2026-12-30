@@ -8,6 +8,16 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import fr.foulee.app.data.ActivityRow
+import fr.foulee.app.data.Db
+import fr.foulee.app.data.Run
+import fr.foulee.app.data.Secret
+import fr.foulee.app.data.Settings
+import fr.foulee.app.domain.Categories
+import fr.foulee.app.sync.StravaActivity
+import fr.foulee.app.sync.StravaCheck
+import fr.foulee.app.sync.StravaError
+import fr.foulee.app.sync.StravaSync
 
 /** Appariement (mêmes cas que strava.partage.test.ts), lecture du serveur maison et vérification des labels, sur un faux serveur. */
 @RunWith(RobolectricTestRunner::class)

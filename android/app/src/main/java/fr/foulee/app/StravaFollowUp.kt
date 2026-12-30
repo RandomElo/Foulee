@@ -9,6 +9,10 @@ import androidx.work.Constraints
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
+import fr.foulee.app.data.Db
+import fr.foulee.app.data.Settings
+import fr.foulee.app.domain.StravaTexts
+import fr.foulee.app.sync.StravaSync
 
 /**
  * A new run is on Garmin well before it is on Strava (Strava gets it a few minutes later, and the home server a bit after that). Once a run is
@@ -52,7 +56,7 @@ object StravaFollowUp {
         val settings = Settings(context)
         val db = Db(context)
         val waiting = settings.stravaWaiting.mapNotNull { e -> e.split(":").takeIf { it.size == 2 }?.let { it[0].toLongOrNull() to it[1].toLongOrNull() } }
-            .filter { it.first != null && it.second != null }.map { it.first!! to it.second!! }
+            .mapNotNull { (id, at) -> if (id != null && at != null) id to at else null }
         if (waiting.isEmpty()) return false
         val now = System.currentTimeMillis()
         val expired = waiting.filter { now - it.second > GIVE_UP_MS }

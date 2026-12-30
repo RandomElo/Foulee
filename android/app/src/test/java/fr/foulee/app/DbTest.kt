@@ -6,6 +6,19 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import fr.foulee.app.data.ActivityDetail
+import fr.foulee.app.data.ActivityRow
+import fr.foulee.app.data.DailyRow
+import fr.foulee.app.data.Db
+import fr.foulee.app.data.FitnessRow
+import fr.foulee.app.data.Lap
+import fr.foulee.app.data.Run
+import fr.foulee.app.data.RunRecord
+import fr.foulee.app.data.Sample
+import fr.foulee.app.data.Secret
+import fr.foulee.app.data.Settings
+import fr.foulee.app.sync.StravaActivity
+import fr.foulee.app.ui.AppState
 
 @RunWith(RobolectricTestRunner::class)
 class DbTest {

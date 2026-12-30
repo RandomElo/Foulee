@@ -11,6 +11,26 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.time.LocalDate
+import fr.foulee.app.data.ActivityRow
+import fr.foulee.app.data.DailyRow
+import fr.foulee.app.data.Run
+import fr.foulee.app.data.Sample
+import fr.foulee.app.domain.Analysis
+import fr.foulee.app.domain.HealthSummary
+import fr.foulee.app.domain.Hills
+import fr.foulee.app.domain.Insights
+import fr.foulee.app.domain.Intervals
+import fr.foulee.app.domain.RecoveryAlert
+import fr.foulee.app.domain.RecoveryCheck
+import fr.foulee.app.domain.SessionHistory
+import fr.foulee.app.domain.SessionRemark
+import fr.foulee.app.domain.StravaTextBuilder
+import fr.foulee.app.domain.UserRefs
+import fr.foulee.app.domain.WeekReview
+import fr.foulee.app.domain.WeekReviews
+import fr.foulee.app.sync.StravaActivity
+import fr.foulee.app.ui.Review
+import fr.foulee.app.ui.ReviewItem
 
 /** Jeux de shared/fixtures, attendus identiques à ceux de fixtures-communes.test.ts et sessionanalysis.test.ts. */
 @RunWith(RobolectricTestRunner::class)
