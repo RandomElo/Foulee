@@ -119,6 +119,16 @@ object SyncEngine {
      */
     fun run(context: Context, mode: String, trigger: String): String? {
         if (!lock.compareAndSet(false, true)) return null
+        // Everything after the lock, preparation included, is under this finally: a failure must never leave the lock taken
+        try {
+            return locked(context, mode, trigger)
+        } finally {
+            current = null
+            lock.set(false)
+        }
+    }
+
+    private fun locked(context: Context, mode: String, trigger: String): String {
         val settings = Settings(context)
         val db = Db(context)
         val auth = GarminAuth(context)
@@ -299,9 +309,6 @@ object SyncEngine {
         } catch (e: Exception) {
             db.addLog("E", "synchro", "interrompue : ${e.javaClass.simpleName}: ${e.message}")
             throw e
-        } finally {
-            current = null
-            lock.set(false)
         }
     }
 }

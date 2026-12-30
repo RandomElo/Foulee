@@ -102,6 +102,19 @@ fn navigateur_etat(app: AppHandle) -> Result<EtatNavigateur, String> {
 
 static TELECHARGEMENT_EN_COURS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Rend le verrou de téléchargement à la sortie, quelle qu'elle soit (erreur, panique, fin normale).
+struct TelechargementPris;
+impl TelechargementPris {
+    fn prendre() -> Option<Self> {
+        (!TELECHARGEMENT_EN_COURS.swap(true, std::sync::atomic::Ordering::SeqCst)).then_some(TelechargementPris)
+    }
+}
+impl Drop for TelechargementPris {
+    fn drop(&mut self) {
+        TELECHARGEMENT_EN_COURS.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 #[derive(Clone, serde::Serialize)]
 struct Progression {
     recus: u64,
@@ -111,10 +124,7 @@ struct Progression {
 /// Télécharge Chrome for Testing (vérifié par SHA-256). Progression par l'événement `navigateur-progression`. Un seul à la fois.
 #[tauri::command]
 async fn navigateur_telecharger(app: AppHandle) -> Result<String, String> {
-    use std::sync::atomic::Ordering;
-    if TELECHARGEMENT_EN_COURS.swap(true, Ordering::SeqCst) {
-        return Err("un téléchargement est déjà en cours".into());
-    }
+    let _pris = TelechargementPris::prendre().ok_or("un téléchargement est déjà en cours")?;
     let d = dossier_app(&app)?;
     let a = app.clone();
     let r = tauri::async_runtime::spawn_blocking(move || {
@@ -128,7 +138,6 @@ async fn navigateur_telecharger(app: AppHandle) -> Result<String, String> {
     })
     .await
     .map_err(|e| e.to_string())?;
-    TELECHARGEMENT_EN_COURS.store(false, Ordering::SeqCst);
     r.map(|p| p.to_string_lossy().into_owned())
 }
 
@@ -742,15 +751,15 @@ pub fn run() {
 mod tests {
     use super::*;
 
-    /// La commande demande un `AppHandle` : on vérifie le texte, faute de pouvoir provoquer la sortie anticipée sans toucher au code.
     #[test]
-    #[ignore = "bug M3 (audit) : le verrou de téléchargement du navigateur reste pris après une sortie anticipée (`?` avant le store(false), sans garde Drop)"]
     fn le_verrou_de_telechargement_est_libere_apres_une_sortie_anticipee() {
-        let source = include_str!("lib.rs");
-        let corps = &source[source.find("async fn navigateur_telecharger").unwrap()..source.find("fn navigateur_annuler").unwrap()];
-        let pris = corps.split_once("TELECHARGEMENT_EN_COURS.swap").unwrap().1;
-        let avant_liberation = pris.split("TELECHARGEMENT_EN_COURS.store").next().unwrap();
-        assert!(!avant_liberation.contains('?'), "une erreur peut sortir sans libérer le verrou");
+        fn echoue() -> Result<(), String> {
+            let _pris = TelechargementPris::prendre().ok_or("occupé")?;
+            assert!(TelechargementPris::prendre().is_none(), "un seul à la fois");
+            Err("panne".into())
+        }
+        assert_eq!(echoue().unwrap_err(), "panne");
+        assert!(TelechargementPris::prendre().is_some());
     }
 
     #[test]

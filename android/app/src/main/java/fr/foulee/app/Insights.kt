@@ -137,7 +137,9 @@ object Insights {
 
     /** French number: 7,5 */
     fun dec(value: Double, digits: Int = 1): String =
-        DecimalFormat("0" + if (digits > 0) "." + "#".repeat(digits) else "", DecimalFormatSymbols(Locale.FRANCE)).format(value)
+        // Rounded on the exact binary value first: the DecimalFormat of Android and of the JVM do not agree on halves. A rounded zero has no sign.
+        DecimalFormat("0" + if (digits > 0) "." + "#".repeat(digits) else "", DecimalFormatSymbols(Locale.FRANCE))
+            .format(java.math.BigDecimal(value).setScale(digits, java.math.RoundingMode.HALF_EVEN))
 
     private fun hours(seconds: Double): String {
         val m = (seconds / 60).roundToInt()

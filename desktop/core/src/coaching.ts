@@ -125,8 +125,9 @@ function causeOf(f: Factor): [string, string] | null {
 
 /** Une mauvaise récupération du jour : la forme du matin est sous la bande « correcte ». Null quand tout va bien. */
 export function recoveryAlert(analysis: Analysis, activities: ActivityRow[], today: string): RecoveryAlert | null {
+  // Seulement la nuit de ce matin, comme le téléphone : une nuit ancienne ne dit rien d'aujourd'hui.
   const r = analysis.readiness;
-  if (!r || r.score >= RECOVERY_LIMIT) return null;
+  if (!r || r.date !== today || r.score >= RECOVERY_LIMIT) return null;
   const found = r.factors.filter((f) => f.status === "low").sort((a, b) => a.z - b.z).map(causeOf).filter((c): c is [string, string] => c !== null);
   // La séance des deux derniers jours est une cause en soi.
   const hard = activities.filter((a) => isRun(a) && (categoryOf(a) === "interval" || categoryOf(a) === "competition") && daysBetween(a.startLocal.slice(0, 10), today) <= 2 && a.startLocal.slice(0, 10) <= today);

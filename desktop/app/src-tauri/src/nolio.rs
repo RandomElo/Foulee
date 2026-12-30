@@ -58,9 +58,9 @@ pub fn jour_de(date: &str) -> Result<i64, String> {
     Ok(n)
 }
 
+/// Le jour d'aujourd'hui à l'heure de l'ordinateur (en UTC, ce serait encore la veille entre minuit et 2 h à Paris).
 pub fn aujourd_hui() -> String {
-    let s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    date_depuis_jours((s / 86400) as i64)
+    chrono::Local::now().format("%Y-%m-%d").to_string()
 }
 
 pub fn decaler(date: &str, jours: i64) -> Result<String, String> {

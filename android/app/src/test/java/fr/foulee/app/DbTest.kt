@@ -238,7 +238,6 @@ class DbTest {
         db.writableDatabase.execSQL("DROP TRIGGER panne")
     }
 
-    @org.junit.Ignore("Bug : upsertStrava utilise insert(), qui avale l'erreur : un lot dont une ligne échoue est validé à moitié")
     @Test fun `un lot de sorties Strava est atomique`() {
         db.writableDatabase.execSQL("CREATE TRIGGER panne BEFORE INSERT ON strava_activities WHEN NEW.strava_id = '2' BEGIN SELECT RAISE(ABORT, 'panne'); END")
         runCatching { db.upsertStrava(listOf(strava("1"), strava("2"))) }
@@ -261,7 +260,6 @@ class DbTest {
         assertTrue(db.logsMatching("périmé").isEmpty())
     }
 
-    @org.junit.Ignore("Comportement actuel : clear() garde le journal (app_log) après un « tout effacer » ; à décider")
     @Test fun `clear vide aussi le journal`() {
         db.addLog("I", "t", "x")
         db.clear()

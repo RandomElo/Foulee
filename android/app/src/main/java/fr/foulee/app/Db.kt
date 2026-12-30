@@ -180,7 +180,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
         }
         if (writableDatabase.update("activities", values, "id = ?", arrayOf(a.id.toString())) == 0) {
             values.put("id", a.id)
-            writableDatabase.insert("activities", null, values)
+            writableDatabase.insertOrThrow("activities", null, values)
         }
     }
 
@@ -197,7 +197,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
                 }
                 if (db.update("strava_activities", values, "strava_id = ?", arrayOf(s.id)) == 0) {
                     values.put("strava_id", s.id)
-                    db.insert("strava_activities", null, values)
+                    db.insertOrThrow("strava_activities", null, values)
                 }
             }
             db.setTransactionSuccessful()
@@ -350,7 +350,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
             put("started", r.startedAt); put("finished", r.finishedAt); put("mode", r.mode); put("trigger", r.trigger)
             put("status", r.status); put("error", r.error); put("new_activities", r.newActivities); put("days", r.days)
         }
-        writableDatabase.insert("sync_runs", null, values)
+        writableDatabase.insertOrThrow("sync_runs", null, values)
         writableDatabase.execSQL("DELETE FROM sync_runs WHERE id NOT IN (SELECT id FROM sync_runs ORDER BY id DESC LIMIT 50)")
     }
 
@@ -411,7 +411,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
         val values = ContentValues().apply { put("laps", json.toString()) }
         if (writableDatabase.update("activity_details", values, "id = ?", arrayOf(id.toString())) == 0) {
             values.put("id", id); values.put("samples", "[]"); values.put("track", "[]")
-            writableDatabase.insert("activity_details", null, values)
+            writableDatabase.insertOrThrow("activity_details", null, values)
         }
     }
 
@@ -458,6 +458,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
         writableDatabase.execSQL("DELETE FROM strava_sent")
         writableDatabase.execSQL("DELETE FROM checks")
         writableDatabase.execSQL("DELETE FROM detections")
+        writableDatabase.execSQL("DELETE FROM app_log")
     }
 
     /** One line of the journal of the app: what happened, when, with which result. Never a password, a token or a key. */

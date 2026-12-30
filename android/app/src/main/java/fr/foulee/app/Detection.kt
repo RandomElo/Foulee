@@ -119,6 +119,9 @@ class CheckReceiver : BroadcastReceiver() {
                     try {
                         // One small call here (a receiver has seconds, not minutes); the full check runs as expedited work when a run is new
                         if (RunChecker.quickLook(app, "alarme")) RunCheckWorker.runNow(app, "alarme")
+                    } catch (e: Exception) {
+                        // A receiver must never crash the app, whatever happened
+                        Db(app).addLog("W", "verif", "alarme : ${e.javaClass.simpleName}: ${e.message}")
                     } finally {
                         pending.finish()
                     }

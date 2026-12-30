@@ -17,17 +17,9 @@ describe("temps au kilomètre", () => {
 });
 
 describe("formats", () => {
-  it.each(lire("format.json").dec as [number, number, string][])("dec(%d, %d) = %s", (v, digits, attendu) => {
-    // Java garde le signe d'un nombre arrondi à zéro (« -0 »), pas le portage TS.
-    expect(dec(v, digits)).toBe(attendu === "-0" ? "0" : attendu);
+  it.each([...lire("format.json").dec, ...lire("format.json").ecartsTs] as [number, number, string][])("dec(%d, %d) = %s comme Kotlin", (v, digits, attendu) => {
+    expect(dec(v, digits)).toBe(attendu);
   });
-  it.skip("dec(-0,04) garde le signe comme DecimalFormat (écart Kotlin « -0 » / TS « 0 », sans effet visible connu)", () => {
-    expect(dec(-0.04, 1)).toBe("-0");
-  });
-  it.skip.each(lire("format.json").ecartsTs as [number, number, string][])(
-    "dec(%d, %d) = %s comme Kotlin (bug : le TS multiplie avant d'arrondir et perd la valeur binaire exacte, 7,35 donne 7,4)",
-    (v, digits, attendu) => expect(dec(v, digits)).toBe(attendu),
-  );
   it("un chiffre par défaut, moitié vers le haut pour les entiers, espace insécable", () => {
     expect(dec(3.14159)).toBe("3,1");
     expect([roundToInt(2.5), roundToInt(-2.5), roundToInt(2.4)]).toEqual([3, -2, 2]);

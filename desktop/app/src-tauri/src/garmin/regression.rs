@@ -74,7 +74,6 @@ fn des_tours_pour_une_activite_inconnue_sont_refuses_sans_rien_effacer() {
 }
 
 #[test]
-#[ignore = "bug m2 (audit) : une course dont Garmin ne donne aucun tour est redemandée à chaque synchronisation"]
 fn une_course_sans_tours_n_est_plus_redemandee() {
     let c = base();
     enregistrer_activites(&c, &activites()).unwrap();

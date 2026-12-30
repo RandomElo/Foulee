@@ -12,9 +12,18 @@ fn decaler_et_compter_les_jours_comme_le_noyau() {
     }
 }
 
+/// Le fuseau est celui du processus : on relance ce binaire de test sous un fuseau à +14 h, où l'UTC se trompe la plupart du temps.
+#[cfg(unix)]
 #[test]
-#[ignore = "bug m1 (audit) : « aujourd'hui » est calculé en UTC et vaut encore la veille entre minuit et 2 h à Paris (à vérifier avec la date locale)"]
 fn aujourd_hui_est_la_date_locale() {
-    let locale = std::process::Command::new("date").arg("+%Y-%m-%d").env("TZ", "Pacific/Kiritimati").output().unwrap();
-    assert_eq!(aujourd_hui(), String::from_utf8_lossy(&locale.stdout).trim());
+    const ENFANT: &str = "FOULEE_TEST_DATE_LOCALE";
+    if std::env::var_os(ENFANT).is_some() {
+        println!("jour={}", aujourd_hui());
+        return;
+    }
+    let fuseau = "Pacific/Kiritimati";
+    let moi = std::process::Command::new(std::env::current_exe().unwrap()).args(["aujourd_hui_est_la_date_locale", "--nocapture"]).env(ENFANT, "1").env("TZ", fuseau).output().unwrap();
+    let date = std::process::Command::new("date").arg("+%Y-%m-%d").env("TZ", fuseau).output().unwrap();
+    let attendu = format!("jour={}", String::from_utf8_lossy(&date.stdout).trim());
+    assert!(String::from_utf8_lossy(&moi.stdout).contains(&attendu), "{attendu} absent de {}", String::from_utf8_lossy(&moi.stdout));
 }

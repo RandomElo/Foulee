@@ -50,6 +50,11 @@ object RunChecker {
             db.addCheck(t0, source, "réseau", 0, System.currentTimeMillis() - t0)
             db.addLog("W", "verif", "$source : réseau (${e.javaClass.simpleName}: ${e.message})")
             false
+        } catch (e: org.json.JSONException) {
+            // An error page or an empty body: the next check asks again
+            db.addCheck(t0, source, "réseau", 0, System.currentTimeMillis() - t0)
+            db.addLog("W", "verif", "$source : réponse Garmin illisible (${e.message})")
+            false
         }
     }
 

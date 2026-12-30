@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import org.junit.Assert.*
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -89,7 +88,6 @@ class DetectionTest {
         assertTrue(db.detections().isEmpty())
     }
 
-    @Ignore("Bug connu M2 (audit) : une réponse Garmin non JSON lève JSONException, que quickLook n'attrape pas (l'alarme fait planter l'appli)")
     @Test fun `reponse illisible de Garmin`() {
         FauxWeb.installer { 200 to "<html>panne</html>" }
         assertFalse(RunChecker.quickLook(contexte, "test"))

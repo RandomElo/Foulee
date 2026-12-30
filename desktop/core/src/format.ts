@@ -6,16 +6,16 @@ export const NBSP = " ";
  * arrondi à la moitié paire (comportement par défaut de DecimalFormat), zéros de fin supprimés.
  */
 export function dec(value: number, digits = 1): string {
-  const f = 10 ** digits;
-  const scaled = Math.abs(value) * f;
-  const floor = Math.floor(scaled);
-  const diff = scaled - floor;
-  let n = diff > 0.5 ? floor + 1 : diff < 0.5 ? floor : floor % 2 === 0 ? floor : floor + 1;
-  if (n === 0) n = 0;
-  const sign = value < 0 && n !== 0 ? "-" : "";
-  const entier = Math.floor(n / f);
-  const fraction = String(n % f).padStart(digits, "0").replace(/0+$/, "");
-  return sign + String(entier) + (fraction ? "," + fraction : "");
+  // Sur la valeur binaire exacte (multiplier avant d'arrondir la perdrait : 7,35 vaut 7,3499…).
+  const [whole, decimals = ""] = Math.abs(value).toFixed(60).split(".") as [string, string?];
+  const kept = BigInt(whole + decimals.slice(0, digits));
+  const rest = decimals.slice(digits);
+  const half = "5".padEnd(rest.length, "0");
+  const n = rest > half || (rest === half && kept % 2n === 1n) ? kept + 1n : kept;
+  const text = n.toString().padStart(digits + 1, "0");
+  const fraction = text.slice(text.length - digits).replace(/0+$/, "");
+  const sign = value < 0 && n !== 0n ? "-" : "";
+  return sign + text.slice(0, text.length - digits) + (digits > 0 && fraction ? "," + fraction : "");
 }
 
 /** `roundToInt()` de Kotlin = `Math.round` de Java : moitié vers le haut. */

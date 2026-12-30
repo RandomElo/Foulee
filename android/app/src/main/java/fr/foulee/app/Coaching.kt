@@ -52,7 +52,10 @@ object SessionRemark {
 
     fun of(sa: SessionAnalysis?): String? {
         if (sa == null) return null
-        val why = sa.contributions.filter { it.effectPct < 0 }.firstNotNullOfOrNull { c -> cause(c) }
+        // "à cause" + "d'une nuit courte", "de la chaleur", "de peu de récupération": the preposition follows the cause
+        val why = sa.contributions.filter { it.effectPct < 0 }.firstNotNullOfOrNull { c -> cause(c) }?.let {
+            when { it.startsWith("un") -> "d'$it"; it.startsWith("de ") -> it; else -> "de $it" }
+        }
         val sentences = mutableListOf<String>()
         // His fastest and his slowest rep of the main group: they may wander by 6 % of the pace on long reps, 12 % on reps under 2 minutes (GPS and the
         // start of a short rep make a few seconds per km mean nothing)
@@ -71,9 +74,9 @@ object SessionRemark {
                 (if (irregular) ", répétitions $range." else ".")
         } else if (irregular) sentences += "Répétitions irrégulières : $range."
         val hr = sa.hrDelta
-        if (hr != null && hr >= 5) sentences += "FC plus haute que d'habitude (+${hr.roundToInt()} bpm)" + (why?.let { ", sûrement à cause de $it" } ?: "") + "."
+        if (hr != null && hr >= 5) sentences += "FC plus haute que d'habitude (+${hr.roundToInt()} bpm)" + (why?.let { ", sûrement à cause $it" } ?: "") + "."
         else if ((sa.paceDeltaSecPerKm ?: 0) >= 3 && sa.verdict in setOf("below", "hard")) {
-            sentences += "Allures plus lentes que d'habitude (+${sa.paceDeltaSecPerKm} s/km)" + (why?.let { ", sûrement à cause de $it" } ?: "") + "."
+            sentences += "Allures plus lentes que d'habitude (+${sa.paceDeltaSecPerKm} s/km)" + (why?.let { ", sûrement à cause $it" } ?: "") + "."
         }
         sa.hrRecovery?.let { if (it.last - it.first <= -6 && sentences.size < 2) sentences += "Ta FC redescendait moins bien pendant les récups en fin de séance." }
         return sentences.takeIf { it.isNotEmpty() }?.joinToString(" ")

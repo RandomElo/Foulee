@@ -64,7 +64,7 @@ describe("alerte de récupération", () => {
     expect(a.causes.some((c) => c.startsWith("Nuit courte : 4 h 00"))).toBe(true);
     expect(a.tips.at(-1)).toBe("Aujourd'hui : repos ou footing très facile.");
   });
-  it.skip("bug : une nuit vieille de 5 jours ne doit plus alerter (le téléphone ne regarde que la nuit du jour, le PC la dernière connue)", () => {
+  it("une nuit vieille de 5 jours n'alerte plus : seule la nuit de ce matin compte, comme sur le téléphone", () => {
     expect(jouer(5)).toBeNull();
   });
   it("ligne Strava sous 52", () => {

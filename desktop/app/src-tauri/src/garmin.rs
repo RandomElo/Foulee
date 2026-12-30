@@ -174,6 +174,10 @@ pub fn enregistrer_tours(conn: &Connection, garmin_id: i64, tours: &[Tour]) -> R
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
     let id: i64 = tx.query_row("SELECT id FROM activities WHERE source = 'garmin' AND external_id = ?1", [garmin_id.to_string()], |r| r.get(0)).map_err(|_| format!("activité {garmin_id} inconnue"))?;
     tx.execute("DELETE FROM laps WHERE activity_id = ?1", [id]).map_err(|e| e.to_string())?;
+    // Aucun tour chez Garmin : mémorisé, sinon la course serait redemandée à chaque synchronisation.
+    if tours.is_empty() {
+        tx.execute("INSERT OR IGNORE INTO reglages (cle, valeur) VALUES ('tours_vides_' || ?1, '1')", [garmin_id.to_string()]).map_err(|e| e.to_string())?;
+    }
     for t in tours {
         tx.execute(
             "INSERT INTO laps (activity_id, idx, distance, duration, avg_speed, avg_hr, max_hr, elevation_gain, intensity_type, step_index) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
@@ -202,7 +206,7 @@ pub fn enregistrer_jours(conn: &Connection, jours: &[Jour]) -> Result<usize, Str
 /// Les courses d'au moins 1 km les plus récentes qui n'ont pas encore de tours (identifiants Garmin) : de quoi détecter les fractionnés.
 pub fn sans_tours(conn: &Connection, limite: i64) -> Result<Vec<i64>, String> {
     let mut st = conn
-        .prepare("SELECT external_id FROM activities a WHERE source = 'garmin' AND type LIKE '%running%' AND coalesce(distance,0) >= 1000 AND NOT EXISTS (SELECT 1 FROM laps WHERE activity_id = a.id) ORDER BY start_local DESC LIMIT ?1")
+        .prepare("SELECT external_id FROM activities a WHERE source = 'garmin' AND type LIKE '%running%' AND coalesce(distance,0) >= 1000 AND NOT EXISTS (SELECT 1 FROM laps WHERE activity_id = a.id) AND NOT EXISTS (SELECT 1 FROM reglages WHERE cle = 'tours_vides_' || a.external_id) ORDER BY start_local DESC LIMIT ?1")
         .map_err(|e| e.to_string())?;
     let ids = st.query_map([limite], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?.filter_map(|r| r.ok()).filter_map(|s| s.parse::<i64>().ok()).collect();
     Ok(ids)

@@ -654,7 +654,9 @@ const REMARK_CAUSE: Record<string, string> = {
 /** La courte remarque qui remplace l'ancienne note d'une séance de fractionné : seulement ce qui n'allait pas, avec sa cause probable. Null quand il n'y a rien à dire. */
 export function sessionRemark(sa: SessionAnalysis | null): string | null {
   if (!sa) return null;
-  const why = sa.contributions.filter((c) => c.effectPct < 0).map((c) => REMARK_CAUSE[c.key]).find((x) => x !== undefined);
+  const cause = sa.contributions.filter((c) => c.effectPct < 0).map((c) => REMARK_CAUSE[c.key]).find((x) => x !== undefined);
+  // « à cause » + « d'une nuit courte », « de la chaleur », « de peu de récupération » : la préposition suit la cause.
+  const why = cause === undefined ? undefined : cause.startsWith("un") ? `d'${cause}` : cause.startsWith("de ") ? cause : `de ${cause}`;
   const sentences: string[] = [];
   // Sa répétition la plus rapide et la plus lente du groupe principal : elles peuvent s'écarter de 6 % de l'allure sur les longues, 12 % sous 2 minutes.
   const main = sa.mainGroupIndex !== null ? sa.reps.filter((r) => r.group === sa.mainGroupIndex) : [];
@@ -671,8 +673,8 @@ export function sessionRemark(sa: SessionAnalysis | null): string | null {
     sentences.push("Tu as trop ralenti à la fin" + (first !== null && last !== null ? ` (${paceSpaced(first)} au début, ${paceSpaced(last)} sur la fin)` : "") + (irregular ? `, répétitions ${range}.` : "."));
   } else if (irregular) sentences.push(`Répétitions irrégulières : ${range}.`);
   const hr = sa.hrDelta;
-  if (hr !== null && hr >= 5) sentences.push(`FC plus haute que d'habitude (+${roundToInt(hr)} bpm)` + (why ? `, sûrement à cause de ${why}` : "") + ".");
-  else if ((sa.paceDeltaSecPerKm ?? 0) >= 3 && (sa.verdict === "below" || sa.verdict === "hard")) sentences.push(`Allures plus lentes que d'habitude (+${sa.paceDeltaSecPerKm} s/km)` + (why ? `, sûrement à cause de ${why}` : "") + ".");
+  if (hr !== null && hr >= 5) sentences.push(`FC plus haute que d'habitude (+${roundToInt(hr)} bpm)` + (why ? `, sûrement à cause ${why}` : "") + ".");
+  else if ((sa.paceDeltaSecPerKm ?? 0) >= 3 && (sa.verdict === "below" || sa.verdict === "hard")) sentences.push(`Allures plus lentes que d'habitude (+${sa.paceDeltaSecPerKm} s/km)` + (why ? `, sûrement à cause ${why}` : "") + ".");
   if (sa.hrRecovery && sa.hrRecovery.last - sa.hrRecovery.first <= -6 && sentences.length < 2) sentences.push("Ta FC redescendait moins bien pendant les récups en fin de séance.");
   return sentences.length > 0 ? sentences.join(" ") : null;
 }

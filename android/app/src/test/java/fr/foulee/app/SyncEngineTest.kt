@@ -3,7 +3,6 @@ package fr.foulee.app
 import android.content.Context
 import org.junit.Assert.*
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -65,11 +64,11 @@ class SyncEngineTest {
         assertEquals("success", premier)
     }
 
-    @Ignore("Bug connu M1 (audit) : une erreur pendant la préparation (avant le try) laisse le verrou pris jusqu'au redémarrage ; le lancer empoisonnerait les autres tests")
     @Test fun `le verrou se libere si la preparation echoue`() {
+        val schema = db.readableDatabase.rawQuery("SELECT sql FROM sqlite_master WHERE name = 'daily'", null).use { it.moveToFirst(); it.getString(0) }
         db.writableDatabase.execSQL("DROP TABLE daily")
         assertThrows(Exception::class.java) { SyncEngine.run(contexte, "today", "manual") }
-        db.writableDatabase.execSQL("CREATE TABLE daily (date TEXT PRIMARY KEY)")
+        db.writableDatabase.execSQL(schema)
         assertNotNull(SyncEngine.run(contexte, "today", "manual"))
     }
 

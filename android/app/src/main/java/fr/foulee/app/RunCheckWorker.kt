@@ -34,6 +34,9 @@ class RunCheckWorker(context: Context, params: WorkerParameters) : CoroutineWork
     } catch (e: IOException) {
         // Garmin unreachable (phone off the network): try again later
         Result.retry()
+    } catch (e: org.json.JSONException) {
+        // Garmin answered something unreadable: same thing
+        Result.retry()
     }
 
     /** Needed for the expedited work on Android 11 and older: a discreet notification while the check runs. */

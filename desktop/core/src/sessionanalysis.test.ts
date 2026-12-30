@@ -81,7 +81,7 @@ describe("commentaires de séance partagés avec le Kotlin", () => {
     // Aller-retour JSON : -0 et 0 sont la même valeur dans le fichier.
     expect(JSON.parse(JSON.stringify(obtenu))).toEqual(x);
   });
-  it.skip("bug : « à cause de une VFC basse » devrait s'écrire « à cause d'une VFC basse » (identique côté Kotlin)", () => {
+  it("« à cause d'une VFC basse », jamais « cause de une » (identique côté Kotlin)", () => {
     expect((f.attendu as { remark: string | null }[]).some((x) => x.remark?.includes("cause de une"))).toBe(false);
   });
 });
