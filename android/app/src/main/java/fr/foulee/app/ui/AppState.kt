@@ -88,6 +88,22 @@ class AppState(private val context: Context) : ViewModel() {
 
     var loggedIn by mutableStateOf(settings.loggedIn)
 
+    val backup = BackupState(context, db, { io(it) }, ::applyRestored)
+
+    /** What a restore wrote takes effect at once. */
+    private fun applyRestored() {
+        // A new Settings reads the references and the look again
+        val fresh = Settings(context)
+        strava.reloadSettings()
+        traces.reloadSettings()
+        autoCheck = fresh.autoCheck
+        firstName = fresh.firstName
+        photo = fresh.photoUrl
+        loggedIn = fresh.loggedIn
+        if (loggedIn && autoCheck) Detection.schedule(context) else Detection.cancel(context)
+        reload()
+    }
+
     /** The introduction is for someone who opens the app for the first time: whoever is already signed in never sees it. */
     var onboardingDone by mutableStateOf(settings.onboardingDone || settings.loggedIn)
     fun finishOnboarding() {

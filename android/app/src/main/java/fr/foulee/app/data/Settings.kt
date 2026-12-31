@@ -124,8 +124,8 @@ class Settings(private val context: Context) {
     var garminTotal: Int get() = prefs.getInt("garminTotal", 0)
         set(v) = prefs.edit().putInt("garminTotal", v).apply()
 
-    /** The home Strava server: address, key (encrypted like the Garmin tokens) and where the last fetch stopped. Both fields are optional. */
-    var stravaUrl: String? get() = string("stravaUrl")
+    /** The home Strava server: address, key (encrypted like the Garmin tokens) and where the last fetch stopped. Without a key the server is not used. */
+    var stravaUrl: String? get() = string("stravaUrl")?.takeIf { it.isNotBlank() } ?: DEFAULT_STRAVA_URL
         set(v) = prefs.edit().putString("stravaUrl", v).apply()
     var stravaKey: String? get() = secret("stravaKey")
         set(v) = setSecret("stravaKey", v)
@@ -158,8 +158,11 @@ class Settings(private val context: Context) {
 
     fun clear() = prefs.edit().clear().apply()
 
-    private companion object {
-        val SECRETS = listOf("oauth1Token", "oauth1Secret", "accessToken", "stravaKey")
-        val noted: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+    companion object {
+        /** The address while none is set: without a key, nothing is sent to it. */
+        const val DEFAULT_STRAVA_URL = "https://strava.home"
+
+        private val SECRETS = listOf("oauth1Token", "oauth1Secret", "accessToken", "stravaKey")
+        private val noted: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
     }
 }

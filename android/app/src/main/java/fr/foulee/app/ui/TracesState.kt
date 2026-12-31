@@ -51,6 +51,12 @@ class TracesState(private val context: Context, private val db: Db, private val 
         stop = true
     }
 
+    /** After a restore wrote the choice. */
+    fun reloadSettings() {
+        onRoads = prefs.getBoolean("routes", false)
+        built = null
+    }
+
     fun chooseRoads(on: Boolean) {
         onRoads = on
         prefs.edit().putBoolean("routes", on).apply()

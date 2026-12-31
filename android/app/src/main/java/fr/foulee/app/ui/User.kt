@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -135,14 +136,16 @@ fun UserScreen(state: AppState, snap: Snapshot?, onOpen: (ActivityRow) -> Unit =
         // His zones and his EF pace belong to the profile, not to the settings
         if (snap != null) ProgressionCard(snap)
         if (snap != null) ZonesCard(snap)
-        FoldSection("Réglages", "Style, références, détection, Strava") {
+        FoldSection("Réglages", "Style, références, détection, Strava, sauvegarde") {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 StyleCard(state)
-                RefsCard(state)
+                // Rebuilt after a restore: the fields start again from what was written
+                key(state.backup.version) { RefsCard(state) }
                 DetectionSettings(state)
                 // A problem with the server stays visible even while the card is folded, and goes away as soon as an exchange works again
                 if (state.strava.stravaProblem.isNotEmpty()) Text(state.strava.stravaProblem, color = pal.warn, fontSize = 14.sp, lineHeight = 20.sp)
-                StravaCard(state, onOpen)
+                key(state.backup.version) { StravaCard(state, onOpen) }
+                BackupCard(state)
             }
         }
         FoldSection("Synchronisation", "État de la synchronisation avec Garmin Connect", openWhen = SyncEngine.current != null) { SyncSections(state, snap) }

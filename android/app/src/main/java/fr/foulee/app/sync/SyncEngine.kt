@@ -253,7 +253,7 @@ object SyncEngine {
             // The home Strava server is optional and never makes the sync fail: if it does not answer, its line says why and Garmin's data stands
             val stravaStep = state.steps[5]
             when {
-                settings.stravaUrl.isNullOrBlank() -> stravaStep.status = "skipped"
+                settings.stravaKey == null -> stravaStep.status = "skipped"
                 trigger == "auto" && newActivities == 0 -> stravaStep.status = "skipped"
                 else -> {
                     stravaStep.status = "running"
@@ -293,7 +293,7 @@ object SyncEngine {
 
             // Titles and descriptions of the new sessions: never makes the sync fail either
             val textsStep = state.steps[7]
-            if (settings.stravaUrl.isNullOrBlank() || settings.stravaKey == null || state.steps[5].status != "success") {
+            if (settings.stravaKey == null || state.steps[5].status != "success") {
                 textsStep.status = "skipped"
             } else {
                 textsStep.status = "running"

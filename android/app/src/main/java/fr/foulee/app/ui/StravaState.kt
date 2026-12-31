@@ -42,7 +42,7 @@ class StravaState(
     var stravaMessage by mutableStateOf("")
     var stravaBusy by mutableStateOf(false)
 
-    /** Keeps the address and the key (an empty key field keeps the one already stored). An empty address turns the server off. */
+    /** Keeps the address and the key (an empty key field keeps the one already stored). An empty address removes the key, which turns the server off, and brings back the default address. */
     fun saveStrava(url: String, key: String) {
         val address = StravaSync.normalize(url)
         // Another server has other ids and dates: start again from the beginning
@@ -52,7 +52,7 @@ class StravaState(
             settings.stravaStatus = null
         }
         settings.stravaUrl = address
-        stravaUrl = address ?: ""
+        stravaUrl = settings.stravaUrl.orEmpty()
         if (key.isNotBlank()) settings.stravaKey = key.trim()
         if (address == null) {
             settings.stravaKey = null
@@ -70,6 +70,15 @@ class StravaState(
 
     /** The Strava server is set up (address and key): everything that talks to it only shows then. */
     val stravaConfigured get() = stravaUrl.isNotBlank() && hasStravaKey
+
+    /** After a restore wrote the address and the key. */
+    fun reloadSettings() {
+        stravaUrl = settings.stravaUrl.orEmpty()
+        hasStravaKey = !settings.stravaKey.isNullOrBlank()
+        stravaMessage = ""
+        stravaLink = "unknown"
+        refreshStravaProblem()
+    }
 
     /** A Strava exchange went well: the errors left by earlier failures are no longer true, wherever they were shown. */
     private fun stravaWorked() {
@@ -233,7 +242,7 @@ class StravaState(
     var stravaProblem by mutableStateOf("")
 
     fun refreshStravaProblem() {
-        stravaProblem = settings.stravaStatus?.takeIf { it.isNotBlank() && !settings.stravaUrl.isNullOrBlank() }?.let { "$it (${Fmt.relative(settings.stravaStatusAt)})" } ?: ""
+        stravaProblem = settings.stravaStatus?.takeIf { it.isNotBlank() && settings.stravaKey != null }?.let { "$it (${Fmt.relative(settings.stravaStatusAt)})" } ?: ""
     }
 
     fun stravaSummary(): String? {
