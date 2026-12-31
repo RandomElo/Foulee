@@ -84,6 +84,8 @@ class AppState(private val context: Context) : ViewModel() {
 
     val strava = StravaState(context, settings, db, { io(it) }, { snapshot }, { reload() }, ::build)
 
+    val traces = TracesState(context, db, auth) { io(it) }
+
     var loggedIn by mutableStateOf(settings.loggedIn)
 
     /** The introduction is for someone who opens the app for the first time: whoever is already signed in never sees it. */
@@ -114,6 +116,7 @@ class AppState(private val context: Context) : ViewModel() {
     fun storedDetail(id: Long) = db.detail(id)
     fun fetchDetail(id: Long) = Sync.detail(auth, db, id)
     fun storedTrack(id: Long) = db.track(id)
+    fun storedSamples(id: Long) = db.samples(id)
     fun lapsOf(id: Long) = db.lapsOf(listOf(id))[id]
     fun logsAbout(id: Long) = db.logsMatching(id.toString())
     fun logs(limit: Int, onlyProblems: Boolean) = db.logs(limit, onlyProblems)
@@ -282,6 +285,7 @@ class AppState(private val context: Context) : ViewModel() {
     /** Empties the local copy and fetches everything again. The Garmin login is kept. */
     fun reset() {
         if (syncing) return
+        traces.clear()
         db.clear()
         settings.seenIds = emptySet()
         settings.initialized = false
@@ -293,6 +297,7 @@ class AppState(private val context: Context) : ViewModel() {
 
     fun logout() {
         Detection.cancel(context)
+        traces.clear()
         db.clear()
         settings.clear()
         loggedIn = false

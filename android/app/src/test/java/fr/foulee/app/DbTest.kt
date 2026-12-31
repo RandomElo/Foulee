@@ -32,7 +32,7 @@ class DbTest {
     private fun tables() = db.readableDatabase.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { c -> generateSequence { if (c.moveToNext()) c.getString(0) else null }.toSet() }
 
     @Test fun `version et tables du schema`() {
-        assertEquals(13, db.readableDatabase.version)
+        assertEquals(15, db.readableDatabase.version)
         assertTrue(tables().containsAll(listOf("activities", "daily", "fitness", "sync_runs", "activity_details", "strava_activities", "strava_sent", "checks", "detections", "app_log")))
     }
 
@@ -183,7 +183,9 @@ class DbTest {
         db.writableDatabase.run {
             execSQL("ALTER TABLE activities DROP COLUMN recovery_modes")
             execSQL("ALTER TABLE activities DROP COLUMN speciality")
+            execSQL("ALTER TABLE activities DROP COLUMN calories")
             for (t in listOf("checks", "detections", "app_log")) execSQL("DROP TABLE $t")
+            for (c in listOf("kudos", "partners", "shoe")) execSQL("ALTER TABLE strava_activities DROP COLUMN $c")
             version = 9
         }
         db.close()
@@ -199,6 +201,7 @@ class DbTest {
             execSQL("ALTER TABLE activities DROP COLUMN vo2")
             execSQL("ALTER TABLE activities DROP COLUMN recovery_modes")
             execSQL("ALTER TABLE activities DROP COLUMN speciality")
+            execSQL("ALTER TABLE activities DROP COLUMN calories")
             for (c in listOf("steps", "bb_low", "deep", "light", "rem", "awake", "ver")) execSQL("ALTER TABLE daily DROP COLUMN $c")
             for (t in listOf("fitness", "strava_activities", "strava_sent", "checks", "detections", "app_log")) execSQL("DROP TABLE $t")
             version = 6
@@ -220,13 +223,16 @@ class DbTest {
         db.close()
         db = Db(contexte)
         assertTrue(db.isEmpty())
-        assertEquals(13, db.readableDatabase.version)
+        assertEquals(15, db.readableDatabase.version)
     }
 
-    /** Ramène le schéma actuel à celui de la version [v] (de 2 à 12). */
+    /** Ramène le schéma actuel à celui de la version [v] (de 2 à 14). */
     private fun vieillir(v: Int) = db.writableDatabase.run {
         fun sans(table: String, vararg colonnes: String) = colonnes.forEach { execSQL("ALTER TABLE $table DROP COLUMN $it") }
         fun jeter(vararg t: String) = t.forEach { execSQL("DROP TABLE $it") }
+        if (v < 14) sans("activities", "calories")
+        if (v in 8..14) sans("strava_activities", "partners", "shoe")
+        if (v in 8..13) sans("strava_activities", "kudos")
         if (v < 13) jeter("app_log")
         if (v < 12) jeter("checks", "detections")
         if (v < 11) sans("activities", "speciality")
@@ -248,10 +254,10 @@ class DbTest {
         version = v
     }
 
-    @Test fun `chaque version de 2 a 12 monte en 13 sans perdre les donnees`() {
+    @Test fun `chaque version de 2 a 14 monte en 15 sans perdre les donnees`() {
         val schema = { listOf("activities", "daily", "activity_details", "fitness", "sync_runs", "strava_activities", "strava_sent", "checks", "detections", "app_log").associateWith(::colonnes) }
         val attendu = schema()
-        for (v in 2..12) {
+        for (v in 2..14) {
             db.clear()
             db.upsert(activite(1))
             db.setManualCategory(1, "long")
@@ -260,7 +266,7 @@ class DbTest {
             vieillir(v)
             db.close()
             db = Db(contexte)
-            assertEquals("depuis $v", 13, db.readableDatabase.version)
+            assertEquals("depuis $v", 15, db.readableDatabase.version)
             assertEquals("schéma depuis $v", attendu, schema())
             assertEquals("activité depuis $v", 10000.0, db.activities().single().distance!!, 0.0)
             assertEquals("jour depuis $v", 45.0, db.dailyRows().single().restingHr!!, 0.0)

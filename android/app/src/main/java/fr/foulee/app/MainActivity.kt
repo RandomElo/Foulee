@@ -74,6 +74,8 @@ import fr.foulee.app.ui.RecoveryDialog
 import fr.foulee.app.ui.ReviewScreen
 import fr.foulee.app.ui.Snapshot
 import fr.foulee.app.ui.SyncScreen
+import fr.foulee.app.ui.TracesScreen
+import fr.foulee.app.ui.WrappedScreen
 
 private class Tab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
@@ -147,6 +149,8 @@ private fun App(state: AppState) {
     var tab by rememberSaveable { mutableStateOf(if (state.loggedIn) 0 else USER_TAB) }
     var open by remember { mutableStateOf<ActivityRow?>(null) }
     var review by remember { mutableStateOf(false) }
+    // Full screens over the tabs: "bilan" (the year in review) or "carte" (every trace)
+    var extra by rememberSaveable { mutableStateOf("") }
     // The tab a session was opened from (the validation of the labels lives in the profile tab): back goes there, not to the list
     var openFrom by remember { mutableStateOf<Int?>(null) }
     // Each screen a session can be opened from keeps its state (position, filter, open sections) while the session is shown
@@ -164,7 +168,12 @@ private fun App(state: AppState) {
         openFrom = null
     }
     BackHandler(open != null || review) { if (open != null) closeDetail() else closeReview() }
+    BackHandler(extra.isNotEmpty()) { extra = "" }
     val snap = state.snapshot
+    if (extra == "bilan" && snap != null) {
+        WrappedScreen(state, snap) { extra = "" }
+        return
+    }
     // A bad recovery is announced when the app opens, once a day
     val recovery = remember(snap) { snap?.let { RecoveryCheck.alert(it.analysis, it.activities) } }
     var recoverySeen by rememberSaveable { mutableStateOf(false) }
@@ -215,6 +224,7 @@ private fun App(state: AppState) {
                                 open = null
                                 openFrom = null
                                 review = false
+                                extra = ""
                             },
                             icon = { Icon(t.icon, null) },
                             label = { Text(if (i == USER_TAB) state.firstName ?: t.label else t.label, fontSize = 11.sp, maxLines = 1) },
@@ -239,15 +249,16 @@ private fun App(state: AppState) {
                     }
                 }
                 snap == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+                extra == "carte" -> TracesScreen(state, snap) { extra = "" }
                 open != null && (tab == 0 || tab == 1) -> ActivityDetailScreen(state, snap, open!!) { closeDetail() }
                 tab == 0 -> screens.SaveableStateProvider("home") {
                     HomeScreen(state, snap, {
                         screens.removeState("activities")
                         tab = 1
-                    }) { open = it }
+                    }, { extra = "bilan" }) { open = it }
                 }
                 tab == 1 && review -> screens.SaveableStateProvider("review") { ReviewScreen(state, snap, { closeReview() }) { open = it } }
-                tab == 1 -> screens.SaveableStateProvider("activities") { ActivitiesScreen(snap, { review = true }) { open = it } }
+                tab == 1 -> screens.SaveableStateProvider("activities") { ActivitiesScreen(snap, { review = true }, { extra = it }) { open = it } }
                 else -> FormeScreen(snap)
             }
         }

@@ -32,11 +32,27 @@ class StravaActivity(
     val elevation: Double?,
     val modifiedAt: String?,
     /** The Garmin activity it was matched with, when there is one */
-    val garminId: Long? = null
+    val garminId: Long? = null,
+    /** Who gave a kudos, null while the server has not read them */
+    val kudoers: List<Kudoer>? = null,
+    /** Who was there too, null while the server does not say */
+    val partners: List<Kudoer>? = null,
+    /** The pair worn, [Shoe.NONE] when the server says there is none, null while it does not say */
+    val shoe: Shoe? = null
 ) {
     val isRun get() = sport.contains("Run")
 
     fun hasLabel(label: String) = labels.any { it.equals(label, ignoreCase = true) }
+}
+
+/** [name]: first name and initial, as the server sends it. [photo]: address of the profile picture, when there is one. */
+data class Kudoer(val id: String, val name: String, val photo: String? = null)
+
+/** A pair of shoes and the kilometres Strava counts on it. */
+data class Shoe(val id: String, val name: String, val km: Double?) {
+    companion object {
+        val NONE = Shoe("", "", null)
+    }
 }
 
 class StravaError(message: String) : Exception(message)
@@ -153,8 +169,20 @@ object StravaSync {
         val labels = o.optJSONArray("labels")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList()
         return StravaActivity(
             id, o.optString("sport"), o.optString("nom"), o.optString("description").takeIf { it != "null" } ?: "", labels, local.format(localFormat),
-            o.number("dureeTotaleS"), o.number("dureeMouvementS"), o.number("distanceM"), o.number("deniveleM"), o.optString("modifieLe").takeIf { it.isNotEmpty() && it != "null" }
+            o.number("dureeTotaleS"), o.number("dureeMouvementS"), o.number("distanceM"), o.number("deniveleM"), o.optString("modifieLe").takeIf { it.isNotEmpty() && it != "null" },
+            kudoers = athletes(o.optJSONArray("kudoteurs")),
+            partners = athletes(o.optJSONArray("partenaires")),
+            shoe = if (o.has("chaussure")) shoe(o.optJSONObject("chaussure")) else null
         )
+    }
+
+    private fun athletes(array: JSONArray?): List<Kudoer>? = array?.let { a ->
+        (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { Kudoer(it.optString("id"), it.optString("nom"), it.optString("photo").takeIf { p -> p.startsWith("https://") }) }.filter { it.name.isNotBlank() }
+    }
+
+    private fun shoe(o: JSONObject?): Shoe {
+        val name = o?.optString("nom")?.takeIf { it.isNotBlank() && it != "null" } ?: return Shoe.NONE
+        return Shoe(o.optString("id").ifBlank { name }, name, o.number("km"))
     }
 
     /** What came back from one fetch: how many activities, and a warning when the server's own Strava session is not open. */

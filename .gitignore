@@ -60,3 +60,10 @@ desktop/**/src-tauri/gen/
 
 # Séances réelles exportées pour les tests (données personnelles)
 desktop/core/fixtures-locales/
+
+# Outil rewind : données et résumés d'autres personnes
+__pycache__/
+*.py[cod]
+outils/rewind/**/*.zip
+outils/rewind/**/*.csv
+outils/rewind/sorties/

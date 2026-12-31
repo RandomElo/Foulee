@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.MonitorWeight
@@ -50,6 +51,7 @@ import fr.foulee.app.domain.Readiness
 import fr.foulee.app.domain.RecoveryWeek
 import fr.foulee.app.domain.RecoveryWeeks
 import fr.foulee.app.domain.WeekReviews
+import fr.foulee.app.domain.YearReview
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -108,7 +110,7 @@ private fun Modifier.trackPosition(page: PageScroll) = this.onGloballyPositioned
 /* ---------- Accueil ---------- */
 
 @Composable
-fun HomeScreen(state: AppState, snap: Snapshot, onSeeAll: () -> Unit, onOpen: (ActivityRow) -> Unit) {
+fun HomeScreen(state: AppState, snap: Snapshot, onSeeAll: () -> Unit, onWrapped: () -> Unit, onOpen: (ActivityRow) -> Unit) {
     val pal = LocalPal.current
     var panel by rememberSaveable { mutableStateOf("") }
     val analysis = snap.analysis
@@ -120,6 +122,15 @@ fun HomeScreen(state: AppState, snap: Snapshot, onSeeAll: () -> Unit, onOpen: (A
     Page {
         ProfileHeader(state, Fmt.longDate(LocalDate.now()), hello + (state.firstName?.let { " $it" } ?: ""))
         headline(analysis)?.let { Headline(it) }
+
+        // Put forward at the turn of the year; the rest of the time it is on the activities page
+        val month = LocalDate.now().monthValue
+        if (month == 12 || month == 1) {
+            val year = if (month == 12) LocalDate.now().year else LocalDate.now().year - 1
+            if (snap.activities.count { it.startLocal.startsWith("$year") } >= YearReview.MIN_ACTIVITIES) {
+                Shortcut(Icons.Filled.EmojiEvents, "Ton bilan $year est prêt", Modifier.fillMaxWidth(), onWrapped)
+            }
+        }
 
         Tile(
             Icons.Filled.Route,

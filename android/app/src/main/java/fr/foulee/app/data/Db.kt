@@ -8,18 +8,20 @@ import android.database.sqlite.SQLiteOpenHelper
 import fr.foulee.app.domain.Hills
 import fr.foulee.app.domain.Intervals
 import fr.foulee.app.domain.StravaTitle
+import fr.foulee.app.sync.Kudoer
+import fr.foulee.app.sync.Shoe
 import fr.foulee.app.sync.StravaActivity
 import fr.foulee.app.sync.StravaSync
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** Local copy of what the screens need: activities, curves, laps and one wellness row per day. */
-class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
+class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 15) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE activities (id INTEGER PRIMARY KEY, start_local TEXT NOT NULL, type TEXT NOT NULL, distance REAL, duration REAL, avg_speed REAL, avg_hr REAL, max_hr REAL, " +
                 "training_load REAL, name TEXT NOT NULL DEFAULT '', elevation REAL, hr_zones TEXT, aerobic_te REAL, anaerobic_te REAL, te_label TEXT, cadence REAL, stride REAL, " +
-                "interval_title TEXT, manual_category TEXT, trimp REAL, tmin REAL, vo2 REAL, recovery_modes TEXT, speciality TEXT)"
+                "interval_title TEXT, manual_category TEXT, trimp REAL, tmin REAL, vo2 REAL, recovery_modes TEXT, speciality TEXT, calories REAL)"
         )
         db.execSQL("CREATE INDEX activities_start ON activities(start_local)")
         db.execSQL("CREATE TABLE daily (date TEXT PRIMARY KEY, resting_hr REAL, avg_stress REAL, bb_high REAL, sleep_seconds REAL, sleep_score REAL, hrv_night REAL, steps REAL, bb_low REAL, deep REAL, light REAL, rem REAL, awake REAL, ver INTEGER NOT NULL DEFAULT 2)")
@@ -49,7 +51,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
     private fun createStrava(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE strava_activities (strava_id TEXT PRIMARY KEY, sport TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', labels TEXT NOT NULL DEFAULT '[]', " +
-                "start_local TEXT NOT NULL, total_s REAL, moving_s REAL, distance REAL, elevation REAL, modified_at TEXT, garmin_id INTEGER)"
+                "start_local TEXT NOT NULL, total_s REAL, moving_s REAL, distance REAL, elevation REAL, modified_at TEXT, garmin_id INTEGER, kudos TEXT, partners TEXT, shoe TEXT)"
         )
         db.execSQL("CREATE INDEX strava_garmin ON strava_activities(garmin_id)")
     }
@@ -90,6 +92,14 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
         if (oldVersion < 11) db.execSQL("ALTER TABLE activities ADD COLUMN speciality TEXT")
         if (oldVersion < 12) createDetection(db)
         if (oldVersion < 13) createLog(db)
+        // Filled by the next full sync for the old activities
+        if (oldVersion < 14) db.execSQL("ALTER TABLE activities ADD COLUMN calories REAL")
+        // Before version 8 the table did not exist: createStrava above already gave it the column
+        if (oldVersion in 8..13) db.execSQL("ALTER TABLE strava_activities ADD COLUMN kudos TEXT")
+        if (oldVersion in 8..14) {
+            db.execSQL("ALTER TABLE strava_activities ADD COLUMN partners TEXT")
+            db.execSQL("ALTER TABLE strava_activities ADD COLUMN shoe TEXT")
+        }
     }
 
     /** Every write of [block] in one transaction: one commit instead of one per line, and all of them or none. */
@@ -124,6 +134,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
             put("stride", a.strideLength)
             put("tmin", a.minTemperature)
             put("vo2", a.vo2Max)
+            put("calories", a.calories)
         }
         if (writableDatabase.update("activities", values, "id = ?", arrayOf(a.id.toString())) == 0) {
             values.put("id", a.id)
@@ -132,6 +143,12 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
     }
 
     /** Updates what the server sent and keeps the match with Garmin. */
+    private fun athletesJson(list: List<Kudoer>) = JSONArray(list.map { JSONArray().put(it.id).put(it.name).put(it.photo ?: "") }).toString()
+
+    private fun athletes(json: String?): List<Kudoer>? = json?.let { j ->
+        JSONArray(j).let { a -> (0 until a.length()).map { a.getJSONArray(it) }.map { Kudoer(it.getString(0), it.getString(1), it.optString(2).takeIf(String::isNotEmpty)) } }
+    }
+
     fun upsertStrava(list: List<StravaActivity>) {
         val db = writableDatabase
         db.beginTransaction()
@@ -148,6 +165,10 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
                     put("distance", s.distance)
                     put("elevation", s.elevation)
                     put("modified_at", s.modifiedAt)
+                    // An answer without kudos (older server) keeps what is stored
+                    s.kudoers?.let { put("kudos", athletesJson(it)) }
+                    s.partners?.let { put("partners", athletesJson(it)) }
+                    s.shoe?.let { put("shoe", JSONArray().put(it.id).put(it.name).put(it.km ?: JSONObject.NULL).toString()) }
                 }
                 if (db.update("strava_activities", values, "strava_id = ?", arrayOf(s.id)) == 0) {
                     values.put("strava_id", s.id)
@@ -175,7 +196,10 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
                     requireNotNull(c.str("strava_id")), c.str("sport") ?: "", c.str("name") ?: "", c.str("description") ?: "",
                     c.str("labels")?.let { l -> JSONArray(l).let { a -> (0 until a.length()).map { a.getString(it) } } } ?: emptyList(),
                     requireNotNull(c.str("start_local")), c.dbl("total_s"), c.dbl("moving_s"), c.dbl("distance"), c.dbl("elevation"), c.str("modified_at"),
-                    c.getColumnIndexOrThrow("garmin_id").let { if (c.isNull(it)) null else c.getLong(it) }
+                    c.getColumnIndexOrThrow("garmin_id").let { if (c.isNull(it)) null else c.getLong(it) },
+                    athletes(c.str("kudos")),
+                    athletes(c.str("partners")),
+                    c.str("shoe")?.let { j -> JSONArray(j).let { Shoe(it.getString(0), it.getString(1), if (it.isNull(2)) null else it.getDouble(2)) } }
                 )
             }
         }.toList()
@@ -362,6 +386,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
             trimp = dbl("trimp"),
             minTemperature = dbl("tmin"),
             vo2Max = dbl("vo2"),
+            calories = dbl("calories"),
             strava = strava[id],
             recoveryModes = parseModes(str("recovery_modes")),
             speciality = str("speciality")
@@ -428,6 +453,12 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
         writableDatabase.insertWithOnConflict("activity_details", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
+    /** How many activities have a GPS track stored. */
+    fun trackCount(): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM activity_details WHERE track != '[]'", null).use {
+        it.moveToFirst()
+        it.getInt(0)
+    }
+
     /** The GPS track alone (null when none is stored), cheaper than [detail] for a thumbnail. */
     fun track(id: Long): List<Pair<Double, Double>>? = readableDatabase.rawQuery("SELECT track FROM activity_details WHERE id = ? AND track != '[]'", arrayOf(id.toString())).use { c ->
         if (!c.moveToFirst()) return null
@@ -436,6 +467,14 @@ class Db(context: Context) : SQLiteOpenHelper(context, "foulee.db", null, 13) {
             val r = track.getJSONArray(it)
             r.getDouble(0) to r.getDouble(1)
         }
+    }
+
+    /** The curves alone (null when none are stored), for the best efforts of the year. */
+    fun samples(id: Long): List<Sample>? = readableDatabase.rawQuery("SELECT samples FROM activity_details WHERE id = ? AND samples != '[]'", arrayOf(id.toString())).use { c ->
+        if (!c.moveToFirst()) return null
+        val samples = JSONArray(c.getString(0))
+        fun JSONArray.num(i: Int): Double? = if (isNull(i)) null else getDouble(i)
+        (0 until samples.length()).map { samples.getJSONArray(it) }.map { Sample(it.num(0), it.num(1), it.num(2), it.num(3), it.num(4)) }
     }
 
     fun detail(id: Long): ActivityDetail? = readableDatabase.rawQuery("SELECT samples, track, laps FROM activity_details WHERE id = ? AND laps IS NOT NULL AND samples != '[]'", arrayOf(id.toString())).use { c ->

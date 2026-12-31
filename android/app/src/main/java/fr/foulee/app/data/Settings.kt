@@ -145,8 +145,8 @@ class Settings(private val context: Context) {
         set(v) = prefs.edit().putBoolean("diagnostic", v).apply()
     var textsSince: String? get() = string("textsSince")
         set(v) = prefs.edit().putString("textsSince", v).apply()
-    var stravaCursor: String? get() = string("stravaCursor")
-        set(v) = prefs.edit().putString("stravaCursor", v).apply()
+    var stravaCursor: String? get() = string("stravaCursor2")
+        set(v) = prefs.edit().putString("stravaCursor2", v).apply()
 
     /** What the last exchange with the home Strava server said (empty: all went well), and when. */
     var stravaStatus: String? get() = string("stravaStatus")

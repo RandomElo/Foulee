@@ -102,7 +102,7 @@ object Sync {
                             (1..5).map { z -> a.dbl("hrTimeInZone_$z") }.let { zs -> if (zs.any { it != null }) zs.map { it ?: 0.0 } else null },
                             a.dbl("aerobicTrainingEffect"), a.dbl("anaerobicTrainingEffect"), a.optString("trainingEffectLabel").takeIf { it.isNotEmpty() && it != "null" },
                             a.dbl("averageRunningCadenceInStepsPerMinute"), a.dbl("avgStrideLength"),
-                            minTemperature = a.dbl("minTemperature"), vo2Max = a.dbl("vO2MaxValue")
+                            minTemperature = a.dbl("minTemperature"), vo2Max = a.dbl("vO2MaxValue"), calories = a.dbl("calories")
                         )
                     )
                 }

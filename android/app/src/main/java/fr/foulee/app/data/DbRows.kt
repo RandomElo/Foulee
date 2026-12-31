@@ -36,7 +36,9 @@ class ActivityRow(
     /** Timed (false) or measured (true) recoveries chosen by hand, by label of the efforts ("200 m"). Empty: the rule decides. */
     val recoveryModes: Map<String, Boolean> = emptyMap(),
     /** Race pace the reps were run at, chosen by hand or accepted from the proposal: "5 km", "10 km", "semi", "marathon", or "none" (refused). Null: not decided. */
-    val speciality: String? = null
+    val speciality: String? = null,
+    /** kcal as Garmin counts them */
+    val calories: Double? = null
 ) {
     val isRun get() = type.contains("running")
     val category: String get() = Categories.of(this)

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Hiking
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -95,7 +96,7 @@ fun ActivityLine(a: ActivityRow, effort: Double? = null, onOpen: (ActivityRow) -
 }
 
 @Composable
-fun ActivitiesScreen(snap: Snapshot, onReview: () -> Unit, onOpen: (ActivityRow) -> Unit) {
+fun ActivitiesScreen(snap: Snapshot, onReview: () -> Unit, onExtra: (String) -> Unit, onOpen: (ActivityRow) -> Unit) {
     val toReview = remember(snap) { Review.list(snap.activities, snap.analysis).size }
     var filter by rememberSaveable { mutableStateOf("all") }
     // The outings only Strava knows are listed with the others, sorted by date
@@ -114,6 +115,10 @@ fun ActivitiesScreen(snap: Snapshot, onReview: () -> Unit, onOpen: (ActivityRow)
                     ) {
                         Text("À classer : $toReview course${if (toReview > 1) "s" else ""} ressemble${if (toReview > 1) "nt" else ""} à une compétition", color = LocalPal.current.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     }
+                }
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Shortcut(Icons.Filled.Map, "Carte des traces", Modifier.weight(1f)) { onExtra("carte") }
+                    Shortcut(Icons.Filled.EmojiEvents, "Bilan de l'année", Modifier.weight(1f)) { onExtra("bilan") }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Chip("Toutes (${everything.size})", filter == "all") { filter = "all" }
@@ -146,6 +151,21 @@ fun ActivitiesScreen(snap: Snapshot, onReview: () -> Unit, onOpen: (ActivityRow)
             }
         }
         item { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+/** A way into one of the full screens. */
+@Composable
+internal fun Shortcut(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val pal = LocalPal.current
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier.clip(shape).background(pal.card).border(if (pal.neo) 2.dp else 1.dp, pal.border, shape).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(icon, null, Modifier.size(18.dp), tint = if (pal.neo) pal.text else pal.accent)
+        Text(label, Modifier.padding(start = 8.dp), color = pal.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

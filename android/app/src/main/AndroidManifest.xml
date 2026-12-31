@@ -35,6 +35,11 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Hands the images of the year in review to the app chosen for sharing, and nothing else of the app -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.partage" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/partage_chemins" />
+        </provider>
+
         <!-- The alarm of the background check, restarted after a reboot or an update -->
         <receiver android:name=".CheckReceiver" android:exported="false">
             <intent-filter>

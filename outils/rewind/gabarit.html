@@ -1,0 +1,783 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src __CSP_SCRIPT__; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<title>Ton année en foulées</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#07090f;color:#fff;font-family:Roboto,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+button:focus-visible{outline:3px solid #3b82f6;outline-offset:2px}
+.rond svg,.fleche svg{display:block;margin:auto;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+[hidden]{display:none!important}
+#app{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;gap:20px}
+#carte{position:relative;width:100%;height:100%;overflow:hidden;background:#0b1020;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#scene,#scene>svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+#haut{position:absolute;left:0;right:0;top:0;padding:calc(8px + env(safe-area-inset-top)) 10px 0;z-index:2}
+#barres{display:flex;gap:2px}
+#barres i{flex:1;height:3px;border-radius:2px;background:#8886;overflow:hidden}
+#barres i.ch{margin-left:4px}
+#barres b{display:block;height:100%;width:100%;background:#fff;box-shadow:0 0 0 1px #0004;transform:scaleX(0);transform-origin:left}
+#outils{display:flex;align-items:center;gap:6px;margin-top:6px}
+#chap{flex:1;padding-left:2px;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color .4s}
+.rond{flex:none;width:34px;height:34px;border-radius:50%;background:#0007;color:#fff}
+.fleche{display:none;flex:none;width:44px;height:44px;border-radius:50%;background:#ffffff1a}
+.fleche:disabled{opacity:.3;cursor:default}
+@media (min-width:700px) and (min-height:480px){
+  #carte{width:auto;height:min(94vh,calc((100vw - 170px)*16/9));aspect-ratio:9/16;border-radius:20px;box-shadow:0 20px 60px #000a}
+  .fleche{display:block}
+}
+#confettis,#fil{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+#fil{color:#fff;transition:color .4s}
+#vue{position:fixed;inset:0;z-index:5;background:#07090ff5;overflow-y:auto;padding:12px}
+#vue header{display:flex;justify-content:space-between;align-items:center;max-width:1100px;margin:0 auto 12px;font-weight:700;font-size:18px}
+#grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px 10px;max-width:1100px;margin:auto}
+.mini{display:block;width:100%;aspect-ratio:9/16;border-radius:12px;overflow:hidden}
+.mini[aria-current="true"]{box-shadow:0 0 0 3px #fff}
+.mini svg{display:block;width:100%;height:100%}
+.act{display:flex;gap:6px;margin-top:6px}
+.act button{flex:1;height:32px;border-radius:8px;background:#ffffff1f;font-size:12px;font-weight:600;white-space:nowrap}
+.act button:hover,#menu button:hover{background:#ffffff33}
+#menu{position:absolute;right:10px;top:calc(100% + 6px);display:flex;flex-direction:column;gap:2px;padding:6px;border-radius:14px;background:#141a2c;color:#fff;box-shadow:0 10px 30px #0009}
+#menu button{display:flex;align-items:center;gap:10px;height:44px;padding:0 14px 0 10px;border-radius:9px;font-size:15px;font-weight:600;white-space:nowrap;text-align:left}
+#menu svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#mot{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));z-index:6;transform:translate(-50%,12px);padding:10px 16px;border-radius:999px;background:#fff;color:#0b1020;font-size:14px;font-weight:700;white-space:nowrap;box-shadow:0 8px 24px #0008;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+#mot.la{opacity:1;transform:translate(-50%,0)}
+text{font-variant-numeric:tabular-nums}
+
+/* Transitions entre diapos */
+#scene>svg.vientD{clip-path:inset(0);animation:vientD .55s cubic-bezier(.3,.7,.2,1) both}
+#scene>svg.vientG{clip-path:inset(0);animation:vientG .55s cubic-bezier(.3,.7,.2,1) both}
+#scene>svg.sortG{animation:sortG .55s cubic-bezier(.3,.7,.2,1) both}
+#scene>svg.sortD{animation:sortD .55s cubic-bezier(.3,.7,.2,1) both}
+#scene>svg.iris{animation:iris .85s cubic-bezier(.6,0,.3,1) both}
+@keyframes vientD{from{transform:translateX(100%)}}
+@keyframes vientG{from{transform:translateX(-100%)}}
+@keyframes sortG{to{transform:translateX(-35%)}}
+@keyframes sortD{to{transform:translateX(35%)}}
+@keyframes iris{from{clip-path:circle(0 at var(--ix) var(--iy))}to{clip-path:circle(150% at var(--ix) var(--iy))}}
+
+/* Animations du contenu : l'état final est toujours l'image fixe. */
+.anim .up{animation:up .6s cubic-bezier(.2,.8,.2,1) var(--d,0s) both}
+.anim .gx{transform-box:fill-box;transform-origin:left center;animation:gx .9s cubic-bezier(.2,.8,.2,1) var(--d,0s) both}
+.anim .gy{transform-box:fill-box;transform-origin:center bottom;animation:gy var(--t,.9s) cubic-bezier(.2,.8,.2,1) var(--d,0s) both}
+.anim .pop{transform-box:fill-box;transform-origin:center;animation:pop .45s cubic-bezier(.3,1.5,.5,1) var(--d,0s) both}
+.anim .tampon{transform-box:fill-box;transform-origin:center;animation:tampon .4s cubic-bezier(.3,1.3,.5,1) var(--d,0s) both}
+.anim .draw{stroke-dasharray:1;animation:draw var(--t,2.4s) ease-in-out var(--d,0s) both}
+.anim .mys{transform-box:fill-box;transform-origin:center;animation:mys var(--t,2s) ease-in-out var(--d,0s) both}
+.anim .pts{animation:pts var(--t,2s) linear var(--d,0s) both}
+.anim .tombe{animation:tombe var(--t,8s) linear var(--d,0s) infinite}
+.anim .vrille{transform-box:fill-box;transform-origin:center;animation:vrille 5s linear infinite}
+.anim .tourne{transform-box:fill-box;transform-origin:center;animation:vrille 40s linear infinite}
+.anim .scint{animation:scint var(--t,1.6s) ease-in-out var(--d,0s) infinite alternate}
+.anim .bat{transform-box:fill-box;transform-origin:center;animation:bat .9s ease-in-out infinite}
+.anim .flamme{transform-box:fill-box;transform-origin:center bottom;animation:flamme .7s ease-in-out infinite alternate}
+@keyframes up{from{opacity:0;transform:translateY(18px)}}
+@keyframes gx{from{transform:scaleX(0)}}
+@keyframes gy{from{transform:scaleY(0)}}
+@keyframes pop{from{opacity:0;transform:scale(0)}}
+@keyframes tampon{from{opacity:0;transform:scale(2.6) rotate(-14deg)}}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes mys{0%{opacity:0;transform:scale(.5)}12%{opacity:1;transform:scale(1)}30%{transform:rotate(-9deg)}48%{transform:rotate(9deg)}66%{transform:rotate(-9deg)}84%{opacity:1;transform:rotate(6deg) scale(1.05)}100%{opacity:0;transform:scale(1.35)}}
+@keyframes pts{0%{opacity:0}15%,85%{opacity:1}100%{opacity:0}}
+@keyframes tombe{from{transform:translateY(var(--a))}to{transform:translateY(var(--b))}}
+@keyframes vrille{to{transform:rotate(360deg)}}
+@keyframes scint{from{opacity:.15}}
+@keyframes bat{0%,40%,100%{transform:scale(1)}15%{transform:scale(1.28)}28%{transform:scale(1.08)}}
+@keyframes flamme{to{transform:scale(1.05,.95) skewX(-3deg)}}
+@media (prefers-reduced-motion:reduce){.anim,.anim *,#scene>svg{animation:none!important}}
+</style>
+</head>
+<body>
+<main id="app">
+  <button class="fleche" id="prec" aria-label="Diapo précédente"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <div id="carte">
+    <div id="scene" aria-live="polite"></div>
+    <svg id="fil" viewBox="0 0 360 640" overflow="visible" aria-hidden="true" font-family="Roboto, system-ui, sans-serif">
+      <line x1="30" x2="346" y1="626" y2="626" stroke="currentColor" stroke-opacity=".3" stroke-width="2" stroke-linecap="round"/>
+      <line id="fait" x1="30" x2="30" y1="626" y2="626" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+      <g id="mois" font-size="9" font-weight="700" text-anchor="middle" fill="currentColor"></g>
+      <path d="M346,627 V609 l10,4 -10,4" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+      <g id="coureur" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <path id="c1" opacity=".55"/><path id="c2" opacity=".55"/><path id="c3" stroke-width="3.2"/><path id="c4"/><path id="c5"/><circle id="c6" r="3.3" fill="currentColor" stroke="none"/>
+      </g>
+    </svg>
+    <canvas id="confettis"></canvas>
+    <div id="haut">
+      <div id="barres"></div>
+      <div id="outils">
+        <span id="chap"></span>
+        <button class="rond" id="pause" aria-label="Pause"></button>
+        <button class="rond" id="tout" aria-label="Toutes les diapos"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button>
+        <button class="rond" id="png" aria-label="Copier ou enregistrer l'image" aria-haspopup="menu" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
+      </div>
+      <div id="menu" role="menu" hidden>
+        <button id="copier" role="menuitem"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>Copier l'image</button>
+        <button id="garder" role="menuitem"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Enregistrer</button>
+      </div>
+    </div>
+  </div>
+  <button class="fleche" id="suiv" aria-label="Diapo suivante"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+</main>
+<div id="mot" role="status"></div>
+<div id="vue" hidden role="dialog" aria-modal="true" aria-label="Toutes les diapos">
+  <header><span>Toutes les diapos</span><button class="rond" id="ferme" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+  <div id="grille"></div>
+</div>
+
+<script type="application/json" id="donnees">__DONNEES__</script>
+<script>
+'use strict';
+const D = JSON.parse(document.getElementById('donnees').textContent);
+const POLICE = 'Roboto, system-ui, sans-serif';
+const mesure = document.createElement('canvas').getContext('2d');
+const f = n => n.toLocaleString('fr-FR').replace(/\u202f/g,'\u00a0');
+const ech = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+const somme = a => a.reduce((x,y)=>x+y,0);
+const s_ = n => n>1?'s':'';
+const de = n => /^[aeiouyhàâéèêîôù]/i.test(n) ? 'd\u2019' : 'de ';
+const AVANT = D.avant || {};
+const pct = (a,b) => { const p = Math.round((a-b)/b*100); return `${p>0?'+':''}${p}\u00a0% par rapport à ${D.an-1}`; };
+const MOIS = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+
+function largeur(s,taille,graisse){ mesure.font = `${graisse} ${taille}px ${POLICE}`; return mesure.measureText(s).width; }
+/* Texte : la taille se réduit d'elle-même pour ne jamais dépasser `max`.
+   `count` : le nombre (ou le chrono) défile, pendant `count` secondes si c'est un nombre. */
+function T(x,y,s,taille,o={}){
+  const {c='#fff',w=800,a='start',max=a==='middle'?312:336-x,d,count,cls='up',op} = o;
+  s = String(s);
+  const l = largeur(s,taille,w);
+  if(l>max) taille = Math.floor(taille*max/l*10)/10;
+  const anim = d===undefined ? '' : ` class="${cls}" style="--d:${d}s"`;
+  const cpt = count ? ` data-c="${ech(s)}" data-d="${d||0}" data-l="${count===true?1.2:count}"` : '';
+  return `<g${anim}><text x="${x}" y="${y}" font-size="${taille}" font-weight="${w}" fill="${c}" text-anchor="${a}"${op?` opacity="${op}"`:''}${cpt}>${ech(s)}</text></g>`;
+}
+function R(x,y,l,h,c,o={}){
+  const {r=Math.min(l,h)/2,d,t,cls,op} = o;
+  return `<rect x="${x}" y="${y}" width="${Math.max(l,0)}" height="${h}" rx="${r}" fill="${c}"${op!==undefined?` fill-opacity="${op}"`:''}${cls?` class="${cls}" style="--d:${d||0}s${t?`;--t:${t}s`:''}"`:''}/>`;
+}
+/* Titre sur une ou deux lignes ; `delais` retarde une ligne pour garder la surprise. */
+const titre = (lignes,c,delais=[]) => lignes.map((l,i)=>T(30,86+i*31,l,27,{c,w:900,d:delais[i]??i*.08,max:300})).join('');
+
+const FONDS = {
+  nuit:['#0b1230','#1e2f6b'], citron:['#dcfb6a','#a6e04a'], rose:['#ff6b8d','#b5258f'], sapin:['#05383f','#0b6e6b'],
+  creme:['#fff4dd','#ffe2c2'], prune:['#3b0d55','#7b1f78'], braise:['#e9562a','#a8123c']
+};
+const ENCRE = { nuit:'#fff', citron:'#13230c', rose:'#fff', sapin:'#fff', creme:'#2b1a12', prune:'#fff', braise:'#fff' };
+let uid = 0;
+const graine = seed => () => (seed=(seed*16807)%2147483647)/2147483647;
+
+function decor(type,c){
+  let s = '';
+  if(type==='arcs') for(let r=40;r<=190;r+=30) s += `<circle cx="360" cy="0" r="${r}" fill="none" stroke="${c}" stroke-opacity=".08" stroke-width="10"/>`;
+  if(type==='rayons') for(let i=0;i<20;i++){ const a=i*Math.PI/10, b=a+Math.PI/22, p=t=>`${180+Math.cos(t)*1100},${250+Math.sin(t)*1100}`; s += `<path d="M180,250 L${p(a)} L${p(b)}Z" fill="#fff" fill-opacity=".09"/>`; }
+  if(type==='bandes') for(let x=-900;x<1200;x+=62) s += `<path d="M${x},1000 l26,0 l520,-1400 l-26,0z" fill="#fff" fill-opacity=".045"/>`;
+  if(type==='piste') for(let i=0;i<5;i++) s += `<rect x="${8+i*22}" y="${370+i*22}" width="${900-i*44}" height="${330-i*44}" rx="${165-i*22}" fill="none" stroke="#9fd05a" stroke-opacity=".28" stroke-width="5"/>`;
+  /* Décors de saison des têtes de chapitre. */
+  if(type==='ete'){
+    let r = '';
+    for(let i=0;i<14;i++){ const a=i*Math.PI/7; r += `<path d="M${(292+Math.cos(a)*62).toFixed(1)},${(128+Math.sin(a)*62).toFixed(1)} L${(292+Math.cos(a)*92).toFixed(1)},${(128+Math.sin(a)*92).toFixed(1)}" stroke="#ffe45c" stroke-width="7" stroke-linecap="round"/>`; }
+    s += `<g class="tourne">${r}</g><circle cx="292" cy="128" r="48" fill="#ffe45c"/>`;
+  }
+  if(type==='etoiles'){
+    const r = graine(11);
+    for(let i=0;i<46;i++) s += `<circle class="scint" style="--d:${(-r()*3).toFixed(2)}s;--t:${(1+r()*1.6).toFixed(2)}s" cx="${(r()*360).toFixed(1)}" cy="${(r()*600).toFixed(1)}" r="${(.8+r()*1.6).toFixed(1)}" fill="#fff"/>`;
+  }
+  if(type==='neige' || type==='petales' || type==='feuilles'){
+    const r = graine(type.length*13);
+    for(let i=0;i<30;i++){
+      const x=+(r()*360).toFixed(1), y=+(r()*640).toFixed(1), k=+(.7+r()*.9).toFixed(2);
+      const forme = type==='neige' ? `<circle r="${(1.6*k+.8).toFixed(1)}" fill="#fff" fill-opacity=".75"/>`
+        : type==='petales' ? `<g class="vrille"><ellipse rx="${(5.5*k).toFixed(1)}" ry="${(2.8*k).toFixed(1)}" fill="${i%3?'#ffc9dc':'#fff'}" fill-opacity=".85" transform="rotate(${Math.round(r()*180)})"/></g>`
+        : `<g class="vrille"><path d="M0,-7 C6,-4 6,4 0,8 C-6,4 -6,-4 0,-7Z" fill="${['#ffb057','#ff7a3d','#ffd166'][i%3]}" fill-opacity=".9" transform="scale(${k}) rotate(${Math.round(r()*180)})"/></g>`;
+      s += `<g class="tombe" style="--a:${-y-140}px;--b:${780-y}px;--t:${(7+r()*7).toFixed(1)}s;--d:${(-r()*14).toFixed(1)}s"><g transform="translate(${x} ${y})">${forme}</g></g>`;
+    }
+  }
+  return s;
+}
+/* `o` : duree (ms), evts ([[seconde, fonction]]), fil (couleur du fil du bas), chap (tête de chapitre). */
+function diapo(nom,fond,deco,corps,o={}){
+  return { nom, encre:ENCRE[fond], duree:6500, ...o, svg(){
+    const id = 'g'+(uid++), [a,b] = FONDS[fond], c = ENCRE[fond];
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 640" overflow="visible" font-family="${POLICE}" role="img" aria-label="${ech(nom)}"><defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="90" y2="640"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect x="-900" y="-700" width="2160" height="2040" fill="url(#${id})"/>${decor(deco,c)}${corps(c)}</svg>`;
+  }};
+}
+function chapitre(n,nom,phrase,fond,deco){
+  return diapo(`Chapitre ${n} : ${nom}`,fond,deco,c=>
+    T(30,262,n,200,{w:900,op:.2,d:.1,max:200}) +
+    T(30,348,nom,56,{w:900,d:.4,max:300,cls:'pop'}) + R(30,376,64,5,'#fff',{cls:'gx',d:.7}) +
+    T(30,414,phrase,19,{w:500,d:.85,max:300}),
+    {duree:3400, chap:[n,nom], args:[phrase,fond,deco]});
+}
+
+/* Courbe lissée fermée, pour les tracés GPS fictifs. */
+function courbe(pts){
+  const n = pts.length, p = i => pts[(i+n)%n];
+  let d = `M${p(0).join(',')}`;
+  for(let i=0;i<n;i++){
+    const a=p(i-1),b=p(i),c=p(i+1),e=p(i+2);
+    d += ` C${(b[0]+(c[0]-a[0])/6).toFixed(1)},${(b[1]+(c[1]-a[1])/6).toFixed(1)} ${(c[0]-(e[0]-b[0])/6).toFixed(1)},${(c[1]-(e[1]-b[1])/6).toFixed(1)} ${c[0]},${c[1]}`;
+  }
+  return d+'Z';
+}
+function avatar(cx,cy,r,i,bord){
+  const [fond,peau,cheveux] = [['#8a5a2b','#e0a366','#3a2415'],['#b4607a','#ffd9ae','#6b3a1f'],['#5a7fb5','#f0c08a','#1d1a18']][i];
+  const k = r/30;
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fond}"/><g transform="translate(${cx} ${cy}) scale(${k})"><path d="M-21,21 Q0,4 21,21 Q0,36 -21,21Z" fill="${peau}"/><circle cy="-3" r="16" fill="${peau}"/><path d="M-17,-5 Q-15,-23 1,-21 Q18,-22 17,-4 Q8,-14 -2,-12 Q-12,-10 -17,-5Z" fill="${cheveux}"/><circle cx="-6" cy="-3" r="2.2" fill="#241812"/><circle cx="6" cy="-3" r="2.2" fill="#241812"/><path d="M-6,5 Q0,10 6,5" fill="none" stroke="#241812" stroke-width="2" stroke-linecap="round"/></g><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${bord}" stroke-width="3"/>`;
+}
+/* Podium à suspense : le 3e, puis le 2e, puis la plus haute marche monte lentement,
+   un « ? » patiente, et le 1er se dévoile à PODIUM_1 secondes. */
+const PODIUM_1 = 6.7;
+function podium(gens,unite,photos){
+  const or=['#ffc445','#dfe4f2','#e59a5c'], places=[[2,236,160,.5,1.4],[1,32,190,2.3,3.2],[0,134,250,4.2,PODIUM_1]], sol=576;
+  let s = '';
+  for(const [rang,x,h,d,vu] of places){
+    const [nom,val] = gens[rang], cx=x+46, haut=sol-h, r=rang?30:38, cy=haut-36-r;
+    s += R(x,haut,92,h,'#fff',{r:12,op:rang?.13:.2,cls:'gy',d,t:rang?.9:1.8});
+    s += T(cx,haut+55,rang+1,46,{a:'middle',c:or[rang],w:900,max:80,d:d+.4});
+    s += T(cx,haut+84,f(val),22,{a:'middle',max:80,d:vu,count:true});
+    s += T(cx,haut+102,unite,12,{a:'middle',w:600,max:84,d:vu,op:.85});
+    if(!rang) s += `<g class="mys" style="--d:${d+.5}s;--t:${(vu-d-.35).toFixed(2)}s" opacity="0"><circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff" fill-opacity=".16" stroke="#ffc445" stroke-width="3" stroke-dasharray="7 7"/><text x="${cx}" y="${cy+16}" font-size="46" font-weight="900" fill="#ffc445" text-anchor="middle">?</text></g>`;
+    s += `<g class="${rang?'up':'pop'}" style="--d:${vu}s">${avatar(cx,cy,r,photos[rang],or[rang])}${T(cx,haut-12,nom,15,{a:'middle',max:98})}</g>`;
+    if(!rang){ const y=cy-r-8; s += `<g class="pop" style="--d:${vu+.45}s"><path d="M${cx-24},${y} l-5,-30 l16,13 l13,-21 l13,21 l16,-13 l-5,30z" fill="#ffc445"/></g>`; }
+  }
+  return s;
+}
+/* Barres par mois ; `dMax` retarde la plus haute, pour qu'elle arrive en dernier. */
+function barresMois(v,y,h,fort,faible,opFaible,valeurs,dMax){
+  const max = Math.max(1,...v);
+  return v.map((n,i)=>{
+    const x=30+i*25.5, hh=n/max*h, on=n===max, d = on&&dMax ? dMax : .3+i*.12;
+    return R(x,y-hh,19,hh,on?fort:faible,{r:7,op:on?1:opFaible,cls:'gy',d})
+      + (valeurs ? T(x+9.5,y-hh-8,n,13,{a:'middle',max:22,d:d+.4}) : '')
+      + T(x+9.5,y+22,'JFMAMJJASOND'[i],12,{a:'middle',c:valeurs?'#fff':'#2b1a12',w:700});
+  }).join('');
+}
+const LONGUEURS = [31,(D.an%4===0&&D.an%100!==0)||D.an%400===0?29:28,31,30,31,30,31,31,30,31,30,31];
+const calendrier = (()=>{
+  const actifs = new Set(D.joursActifs), forts = new Set(D.joursForts), tous=[];
+  LONGUEURS.forEach((n,m)=>{ for(let j=0;j<n;j++){ const k=String(m+1).padStart(2,'0')+'-'+String(j+1).padStart(2,'0'); tous.push([m,j,forts.has(k)?4.2:actifs.has(k)?3.2:0]); } });
+  return tous;
+})();
+const MOIS_V = D.km ? D.mois : D.moisH;
+const moisMax = MOIS_V.indexOf(Math.max(...MOIS_V));
+const JOURS = ['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
+
+const si = (oui,fab) => oui ? fab() : null;
+const social = !!(D.kudos || D.fans || D.partenaires);
+const diapos = [
+  diapo('Couverture','nuit','piste',()=>
+    T(30,150,`${D.nom}, voici`,24,{d:.2}) + T(30,188,'ton année',42,{w:900,d:.45}) +
+    T(26,300,D.an,128,{c:'#c8f560',w:900,max:308,d:.9,cls:'pop'}) + T(30,345,'en foulées',32,{w:900,d:1.4}) +
+    T(30,378,`${f(D.activites)} activités à revivre`,17,{w:500,d:1.9,op:.85,count:true}) +
+    T(30,570,'FOULÉE',14,{w:900}) + T(330,570,D.an,14,{a:'end',w:900,max:80}),
+    {duree:5500}),
+
+  chapitre(1,'L\'élan','Tout ce que tu as avalé','nuit','neige'),
+
+  si(D.km, ()=>
+  diapo('Kilomètres','citron','rayons',c=>
+    titre(['Tu as avalé les','kilomètres'],c) +
+    T(180,268,f(D.km),112,{a:'middle',w:900,c,d:.3,count:2}) + T(180,312,'kilomètres',30,{a:'middle',c:'#1e4fd0',w:900,d:.5}) +
+    (AVANT.km ? `<g class="pop" style="--d:2.5s">${R(30,336,300,32,'#000',{op:.08})}${T(180,357,pct(D.km,AVANT.km),14,{a:'middle',c,max:280})}</g>` : '') +
+    [[D.h,'heures'],[D.dplus,'m de D+'],[D.activites,'activités']].filter(p=>p[0]).map(([v,u],i)=>
+      T(196,430+i*54,f(v),34,{a:'end',c,max:160,d:3.1+i*.5,count:true}) + T(212,430+i*54,u,17,{c,d:3.1+i*.5}) +
+      (i<2?R(30,447+i*54,300,1,c,{r:0,op:.18}):'')).join(''),
+    {duree:7500})),
+
+  si(D.avant, ()=>
+  diapo(`Face à ${D.an-1}`,'rose','arcs',c=>
+    titre([`Face à ${D.an-1}`],c) +
+    [['Distance (km)',D.km,AVANT.km],['Temps (h)',D.h,AVANT.h],['Jours actifs',D.jours,AVANT.jours],['Dénivelé (m)',D.dplus,AVANT.dplus]].filter(p=>p[1]||p[2]).map(([nom,a,b],i)=>{
+      const y=152+i*108, m=Math.max(a,b,1), t=.4+i*1.1, ligne=(an,v,yy,col,op,d)=>
+        T(30,yy+14,an,14,{d}) + R(74,yy,v/m*182,20,col,{op,cls:'gx',d}) + T(330,yy+15,f(v),16,{a:'end',max:66,d,count:.9});
+      return T(30,y,nom,17,{d:t}) + ligne(D.an-1,b,y+48,'#fff',.35,t+.15) + ligne(D.an,a,y+14,'#fff27a',1,t+.5);
+    }).join(''),
+    {duree:7500})),
+
+  si(D.dplus, ()=>
+  diapo('Dénivelé','sapin','bandes',c=>
+    titre(['Tout ce que tu as','grimpé'],c) +
+    T(30,218,`${f(D.dplus)} m`,72,{c:'#7cf5d0',w:900,d:.3,count:2.2}) + T(30,254,D.dplus>=660 ? `soit ${f(Math.round(D.dplus/330))} fois la tour Eiffel` : 'mètre après mètre',20,{d:2.7,count:true}) +
+    '<g class="gy" style="--d:.3s;--t:2.2s"><path d="M-20,450 L60,336 L122,434 L190,388 L250,440 L300,316 L380,440 V1400 H-20Z" fill="#7cf5d0" fill-opacity=".35"/></g>' +
+    '<g class="gy" style="--d:.7s;--t:1.8s"><path d="M-20,530 L60,482 L120,428 L180,504 L240,452 L300,520 L380,462 V1400 H-20Z" fill="#62d8b8"/></g>',
+    {duree:6500, fil:'#05383f'})),
+
+  si(D.kcal, ()=>
+  diapo('Calories','creme','arcs',c=>
+    titre(['Ce que tu as brûlé'],c) +
+    '<g class="pop" style="--d:.25s"><path class="flamme" d="M190,128 C196,180 248,206 248,262 C248,304 218,330 180,330 C142,330 112,304 112,264 C112,236 126,214 142,200 C140,222 150,236 164,238 C150,194 170,160 190,128Z" fill="#d9316b"/></g>' +
+    T(180,436,f(D.kcal),80,{a:'middle',c,w:900,d:.6,count:2}) + T(180,478,'kilocalories',30,{a:'middle',c:'#d9316b',w:900,d:.8}) +
+    T(180,532,`soit ${f(Math.round(D.kcal/230))} croissants`,23,{a:'middle',c,d:3,count:true,cls:'pop'}) + T(180,564,`sur ${f(D.kcalSur)} activité${s_(D.kcalSur)}`,14,{a:'middle',c,w:500,d:3.5,op:.7}),
+    {duree:6500})),
+
+  chapitre(2,'Le rythme','Semaine après semaine','sapin','petales'),
+
+  diapo('Jours actifs','prune','arcs',c=>
+    titre(['Jours où tu t\'es bougé'],c) +
+    T(30,188,f(D.jours),86,{c:'#ffc445',w:900,d:.3,count:6}) +
+    (AVANT.jours ? `<g class="pop" style="--d:6.6s">${R(30,208,230,30,'#fff',{op:.12})}${T(145,228,pct(D.jours,AVANT.jours),13,{a:'middle',max:214})}</g>` : '') +
+    [...'JFMAMJJASOND'].map((m,i)=>T(30,290+i*25,m,12,{w:800,d:(.5+i*.5).toFixed(2)})).join('') +
+    calendrier.map(([m,j,r])=>`<g class="pop" style="--d:${(.5+m*.5+j*.014).toFixed(2)}s"><circle cx="${52+j*9.2}" cy="${286+m*25}" r="${r||1.7}" fill="${r?'#ffc445':'#fff'}"${r?'':' fill-opacity=".3"'}/></g>`).join(''),
+    {duree:9000}),
+
+  diapo('Plus gros mois','creme','arcs',c=>
+    titre(['Ton plus gros mois :',MOIS[moisMax]],c,[0,2.5]) + T(30,226,`${D.moisH[moisMax]} h`,76,{c:'#d9316b',w:900,d:2.9,count:true}) +
+    (D.km ? T(30,260,`${f(D.mois[moisMax])} km`,24,{c,d:3.2,count:true}) : '') + barresMois(MOIS_V,540,235,'#d9316b','#2b1a12',.22,false,2.1),
+    {duree:7000}),
+
+  si(D.serie>1, ()=>
+  diapo('Ta série','sapin','bandes',c=>{
+    const n=Math.min(D.serie,156), col=n>105?18:15, pas=300/col;
+    return titre(['Ta plus belle série'],c) + T(180,286,f(D.serie),164,{a:'middle',c:'#7cf5d0',w:900,d:.4,count:3.2}) +
+      T(180,330,'semaines d\'affilée',24,{a:'middle',d:.6}) +
+      Array.from({length:n},(_,i)=>R(30+(i%col)*pas+1.5,384+Math.floor(i/col)*pas+1.5,pas-3,pas-3,'#7cf5d0',{r:4,cls:'pop',d:(.5+i*.029).toFixed(2)})).join('');
+  },{duree:7000})),
+
+  diapo('Ton jour','creme','arcs',c=>{
+    const max=Math.max(...D.semaine), top=D.semaine.indexOf(max);
+    return titre(['Ton jour préféré :',`le ${JOURS[top]}`],c,[0,1.9]) +
+      D.semaine.map((v,i)=>{ const y=146+i*42, on=v===max, d=on?1.5:.3+i*.12;
+        return T(30,y+16,JOURS[i].slice(0,3),15,{c,d:.2+i*.06}) + R(76,y,v/max*220,22,on?'#d9316b':'#2b1a12',{op:on?1:.22,cls:'gx',d}) + T(330,y+16,f(v),15,{a:'end',c,max:28,d:d+.3,count:.8}); }).join('') +
+      T(30,486,'Ton créneau',18,{c,d:3.4}) + T(30,540,D.creneau,54,{c:'#d9316b',w:900,d:3.9,cls:'pop'}) +
+      T(30,574,`${D.creneauPct}\u00a0% de tes activités commencent là`,15,{c,w:500,d:4.5,count:true});
+  },{duree:8000}),
+
+  diapo('Tes sports','sapin','bandes',c=>
+    titre(['Tes sports'],c) + D.sports.map(([nom,j,det],i)=>{
+      const y=180+i*104, d=.4+i*.9;
+      return T(30,y+22,i+1,36,{c:'#7cf5d0',w:900,d,cls:'pop'}) + T(70,y,nom,23,{d:d+.1}) + T(70,y+24,`${f(j)} activité${s_(j)} · ${det}`,15,{w:500,d:d+.2,op:.85}) +
+        `<g class="up" style="--d:${d+.2}s">${R(70,y+40,260,8,'#fff',{op:.16})}</g>` + R(70,y+40,Math.max(8,j/D.sports[0][1]*260),8,'#7cf5d0',{cls:'gx',d:d+.3});
+    }).join(''),{duree:6500}),
+
+  chapitre(3,'L\'effort','Quand le cœur monte','braise','ete'),
+
+  si(D.zones, ()=>
+  diapo('Zones cardiaques','nuit','bandes',c=>{
+    const z=[['Très facile','#b18cff'],['Endurance','#4be07a'],['Tempo','#ffe45c'],['Seuil','#ff9a3d'],['Maximum','#ff4d4d']], max=Math.max(...D.zones);
+    return titre(['Ton cœur a surtout',`battu en ${['très facile','endurance','tempo','seuil','maximum'][D.zones.indexOf(max)]}`],c,[0,4.3]) +
+      '<g class="pop" style="--d:.2s"><path class="bat" d="M314,84 C294,69 303,52 314,63 C325,52 334,69 314,84Z" fill="#ff4d4d"/></g>' +
+      D.zones.map((v,i)=>{ const y=180+i*76, l=Math.max(8,v/max*232), d=.5+i*.7;
+      return T(30,y,`Z${i+1} · ${z[i][0]}`,16,{c:z[i][1],d}) + R(30,y+10,l,26,z[i][1],{cls:'gx',d:d+.1}) + T(30+l+10,y+29,`${v}\u00a0%`,18,{d:d+.3,count:.8,max:58}); }).join('');
+  },{duree:8000})),
+
+  si(D.fractio, ()=>
+  diapo('Intensité','prune','arcs',c=>
+    titre(['Côté intensité'],c) + T(30,192,f(D.fractio),96,{c:'#ffc445',w:900,d:.3,count:true}) + T(30,224,'fractionnés',24,{d:.6}) +
+    T(30,262,`Ta séance fétiche, ${D.fractio} fois`,14,{w:600,d:1.7,op:.9}) +
+    T(30,288,'2 × (6 × 200 m) + 3 × 1000 m',20,{c:'#ffc445',max:300,d:2}) + T(30,310,'récupération 2 min 30',14,{c:'#ffc445',d:2.2}) +
+    T(30,356,`${f(D.reps)} répétitions de ${D.distRep} m`,22,{w:900,d:3.2,count:3}) +
+    Array.from({length:Math.min(D.reps,360)},(_,i)=>R(32+(i%24)*12.5,372+Math.floor(i/24)*14,7,10,'#ffc445',{cls:'pop',d:(3.3+i*.008).toFixed(2)})).join(''),
+    {duree:8500})),
+
+  si(D.muscu, ()=>
+  diapo('Musculation','nuit','arcs',c=>{
+    const n=somme(D.muscu);
+    return titre(['Côté salle'],c) + T(30,204,f(n),96,{c:'#c8f560',w:900,d:.3,count:1.8}) + T(30,242,'séances de muscu',24,{d:.5}) +
+      T(30,276,`${f(D.muscuH)} h au total · ${D.muscuMin} min en moyenne`,15,{w:500,d:2.6}) + barresMois(D.muscu,556,214,'#c8f560','#fff',.25,true);
+  },{duree:6500})),
+
+  si(D.muscles, ()=>
+  diapo('Muscles','citron','arcs',c=>{
+    const n=D.muscles.length;
+    return titre(['Ce que tu as le plus','travaillé'],c) + T(30,196,D.muscles[0][0],52,{c:'#1e4fd0',w:900,d:3,cls:'pop'}) +
+      D.muscles.map(([nom,v],i)=>{ const y=242+i*68, l=v/D.muscles[0][1]*200, d=.4+(n-1-i)*.5;
+        return T(30,y,nom,16,{c,d}) + R(30,y+10,l,24,i?'#13230c':'#1e4fd0',{op:i?.28:1,cls:'gx',d:d+.1}) + T(30+l+10,y+28,`${f(v)} séances`,15,{c,d:d+.3,count:.7}); }).join('');
+  },{duree:7000})),
+
+  si(D.records.length, ()=>
+  diapo('Records de l\'année','citron','arcs',c=>
+    titre(['Tes records de l\'année'],c) + D.records.map(([nom,v,det],i)=>{ const y=128+i*112, d=.4+i*1.6;
+      return `<g class="up" style="--d:${d}s">${R(24,y,312,100,'#fff',{r:16,op:.45})}${T(40,y+26,nom,14,{c,max:280})}</g>` +
+        T(40,y+64,v,36,{c:'#1e4fd0',w:900,max:280,d:d+.5,count:.9,cls:'pop'}) + T(40,y+86,det,12,{c,w:500,max:280,d:d+.9}); }).join(''),
+    {duree:9000})),
+
+  si(D.temps.length, ()=>
+  diapo('Meilleurs temps','creme','arcs',c=>
+    titre(['Tes meilleurs temps'],c) + D.temps.map(([dist,t,det,rp],i)=>{ const y=132+i*108, d=.4+i*1.9;
+      return `<g class="up" style="--d:${d}s">${R(24,y,312,94,'#fff',{r:16,op:.65})}${T(40,y+42,dist,19,{c,max:62})}</g>` +
+        T(118,y+52,t,38,{c:'#d9316b',w:900,max:204,d:d+.3,count:1.2}) + T(118,y+76,det,12,{c,max:208,d:d+1.3}) +
+        (rp ? `<g class="tampon" style="--d:${d+1.5}s">${R(40,y+55,34,21,'#d9316b')}${T(57,y+70,'RP',12,{a:'middle',max:30})}</g>` : ''); }).join(''),
+    {duree:10500})),
+
+  chapitre(4,social?'La bande':'La foulée',social?'Ceux qui t\'ont accompagné':'Ce qui t\'a porté','prune','feuilles'),
+
+  si(D.kudos, ()=>
+  diapo('Kudos','rose','rayons',c=>
+    titre(['On t\'a applaudi'],c) +
+    '<g class="pop" style="--d:.3s"><path d="M180,142 l16,36 39,4 -29,27 8,39 -34,-20 -34,20 8,-39 -29,-27 39,-4z" fill="#fff27a"/></g>' +
+    T(180,394,f(D.kudos),112,{a:'middle',w:900,d:.6,count:2}) + T(180,438,'kudos reçus',30,{a:'middle',c:'#fff27a',w:900,d:.8}) +
+    T(180,482,`${D.kudosMoy} par sortie, sur ${f(D.sorties)} sorties`,16,{a:'middle',w:500,d:3}),
+    {duree:6000, evts:[[2.7,()=>eclat(180,196,26)]]})),
+
+  si(D.topSortie, ()=>
+  diapo('Sortie la plus applaudie','citron','arcs',c=>{
+    const s = D.topSortie, trace = courbe(s.points);
+    return titre(['Ta sortie la plus','applaudie'],c) + T(30,226,f(s.kudos),86,{c:'#1e4fd0',w:900,d:4,count:true,cls:'pop'}) +
+      T(30,262,'kudos',28,{c,w:900,d:4.2}) + T(30,312,s.nom,21,{c,d:.5}) + T(30,340,s.detail,15,{c,w:500,d:.7}) +
+      `<path d="${trace}" pathLength="1" fill="none" stroke="#1e4fd0" stroke-width="5" stroke-linecap="round" class="draw" style="--d:.9s;--t:3s"/><g class="pop" style="--d:.8s"><circle cx="62" cy="440" r="9" fill="#13230c" stroke="#fff" stroke-width="3"/></g>`;
+  },{duree:7500})),
+
+  si(D.fans?.length===3, ()=>
+  diapo('Tes plus grands fans','prune','arcs',c=>
+    titre(['Tes plus grands fans'],c) + podium(D.fans,'kudos',[0,1,2]),
+    {duree:10500, evts:[[PODIUM_1,()=>eclat(180,252,46)]]})),
+
+  si(D.partenaires?.length===3, ()=>
+  diapo('Partenaires','nuit','bandes',c=>
+    titre(['Tes partenaires','d\'entraînement'],c) + podium(D.partenaires,'sorties',[2,0,1]),
+    {duree:10500, evts:[[PODIUM_1,()=>eclat(180,252,46)]]})),
+
+  si(D.chaussures.length, ()=>
+  diapo('Chaussures','creme','arcs',c=>{
+    const max=Math.max(1,...D.chaussures.map(p=>p[1])), tot=Math.max(1,somme(D.chaussures.map(p=>p[1])));
+    return titre(['Celles qui t\'ont porté'],c) + D.chaussures.map(([nom,km],i)=>{
+      const y=140+i*142, col=['#1e4fd0','#2f8f4e','#d9316b'][i], d=.4+i*1.3;
+      return `<g class="up" style="--d:${d}s">${R(24,y,312,128,'#fff',{r:16,op:.7})}` +
+        `<g transform="translate(40 ${y+18})"><path d="M2,6 C2,2 6,0 10,2 L22,10 C28,12 33,9 35,6 L52,20 C64,23 68,27 68,33 H2Z" fill="${col}"/><rect x="0" y="33" width="70" height="7" rx="3.5" fill="#2b1a12"/><path d="M33,13 l-6,7 M41,17 l-6,7" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></g>` +
+        T(126,y+32,nom,18,{c,max:194}) + R(40,y+80,280,8,'#2b1a12',{op:.12}) + '</g>' +
+        T(126,y+66,`${f(km)} km`,30,{c:col,w:900,max:194,d:d+.2,count:1}) + R(40,y+80,km/max*280,8,col,{cls:'gx',d:d+.3}) +
+        T(40,y+113,`${Math.round(km/tot*100)}\u00a0% de ces kilomètres`,13,{c,w:500,d:d+.6});
+    }).join('');
+  },{duree:8000})),
+
+  chapitre(5,'L\'arrivée','Ce que tu laisses derrière toi','nuit','etoiles'),
+
+  si(D.traces.length, ()=>
+  diapo('Tes tracés','nuit','arcs',c=>{
+    const n=D.traces.length, col=Math.min(5,Math.ceil(Math.sqrt(n))), pas=Math.min(300/col, 370/Math.ceil(n/col), 180);
+    return titre(['Toutes ces formes,','c\'est toi'],c,[0,2.6]) + D.traces.map((segments,i)=>{
+      const x=180-col*pas/2+(i%col+.5)*pas, y=170+(Math.floor(i/col)+.5)*pas, r=pas*.4;
+      const trace=segments.map(s=>'M'+s.map(([a,b])=>`${(x+a*r).toFixed(1)},${(y+b*r).toFixed(1)}`).join(' L')).join(' ');
+      return `<path d="${trace}" pathLength="1" fill="none" stroke="${['#c8f560','#fff','#ff8fb0','#7cd8ff'][i%4]}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="draw" style="--d:${(.3+i*.09).toFixed(2)}s;--t:1.4s"/>`;
+    }).join('') + T(180,586,'Les 300 premiers et derniers mètres sont masqués',11,{a:'middle',w:500,d:3,op:.6});
+  },{duree:6500})),
+
+  si(D.total.act>D.activites, ()=>
+  diapo('Depuis le début','creme','arcs',c=>
+    titre(['Et depuis le début'],c) + T(30,150,`depuis ${D.total.depuis}`,18,{c:'#d9316b',d:.3}) +
+    T(180,312,f(D.total.km),112,{a:'middle',c,w:900,d:.6,count:2.2}) + T(180,356,'kilomètres',30,{a:'middle',c:'#d9316b',w:900,d:.8}) +
+    [[D.total.h,'heures'],[D.total.act,'activités']].map(([v,u],i)=>T(150,450+i*60,f(v),36,{a:'end',c,max:120,d:3.1+i*.6,count:true}) + T(168,450+i*60,u,19,{c,d:3.1+i*.6})).join('') +
+    R(30,468,300,1,c,{r:0,op:.18}),{duree:6500})),
+
+  diapo('Ton profil','rose','rayons',c=>
+    titre(['Cette année, tu es'],c) +
+    [0,1,2].map(k=>`<circle class="pts" style="--d:${.8+k*.45}s;--t:${2.4-k*.45}s" opacity="0" cx="${156+k*24}" cy="270" r="8" fill="#fff"/>`).join('') +
+    '<g class="pop" style="--d:3.2s"><path d="M140,330 L120,424 L150,406 L170,434 L182,352Z M220,330 L240,424 L210,406 L190,434 L178,352Z" fill="#fff" fill-opacity=".92"/><circle cx="180" cy="266" r="88" fill="#fff27a"/><circle cx="180" cy="266" r="68" fill="none" stroke="#b5258f" stroke-width="5"/>' +
+    T(180,283,D.an,46,{a:'middle',c:'#b5258f',w:900,max:116}) + '</g>' +
+    T(180,498,D.profil[0],42,{a:'middle',w:900,d:3.7,cls:'pop'}) + T(180,534,D.profil[1],16,{a:'middle',w:500,d:4.4}),
+    {duree:8000, evts:[[3.7,()=>eclat(180,300,50)]]}),
+
+  diapo('Ton année','nuit','piste',c=>
+    T(30,100,`L'année ${de(D.nom)}${D.nom}`,32,{w:900,d:.3}) + T(30,128,D.profil[0],18,{c:'#c8f560',d:.6}) +
+    [D.km&&[`${f(D.km)} km`,'parcourus'],D.h&&[`${f(D.h)} h`,'en mouvement'],[f(D.jours),'jours actifs'],D.dplus&&[`${f(D.dplus)} m`,'de dénivelé'],[`${f(D.serie)} sem.`,'d\'affilée'],[f(D.activites),'activités']].filter(Boolean).map(([v,u],i)=>{
+      const x=i%2?188:30, y=202+Math.floor(i/2)*88, d=1+i*.5;
+      return T(x,y,v,34,{w:900,max:142,d,count:.9}) + T(x,y+22,u,14,{w:500,d:d+.1,op:.85});
+    }).join('') +
+    (D.records[0]?.[0]==='Sortie la plus longue' ? T(30,456,`Plus longue sortie : ${D.records[0][1]}`,17,{d:4.2}) : '') +
+    T(30,530,`Rendez-vous en ${D.an+1}`,30,{c:'#c8f560',w:900,d:5.4,cls:'pop',max:300}) +
+    T(180,586,`foulée · ${D.an}`,11,{a:'middle',w:600,op:.45}),
+    {duree:10000, evts:[[.4,()=>pluie()],[5.4,()=>eclat(180,520,40)]]})
+].filter(Boolean).filter((d,k,t)=>!d.chap || (t[k+1] && !t[k+1].chap));
+{ let n=0; diapos.forEach((d,k)=>{ if(d.chap){ const nom=d.chap[1]; diapos[k]=chapitre(++n,nom,...d.args); } }); }
+
+/* ---------- Lecture ---------- */
+const $ = id => document.getElementById(id);
+const scene=$('scene'), carte=$('carte'), vue=$('vue'), toile=$('confettis'), fil=$('fil');
+const calme = matchMedia('(prefers-reduced-motion: reduce)');
+const N = diapos.length;
+const ICONES = { pause:'<svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg>', lire:'<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>' };
+let i=-1, ecoule=0, enPause=calme.matches, tenu=false, avant=0, vuA=0, compteurs=[], evts=[];
+const duree = () => diapos[i].duree;
+
+/* Chapitres : chaque diapo connaît le sien. Le fil du bas suit l'avancement réel du récit
+   (temps déjà passé sur la durée totale) : décembre et le drapeau n'arrivent qu'à la fin. */
+{ let ch=null; for(const d of diapos){ if(d.chap) ch=d.chap; else d.dans=ch; } }
+const DEBUTS = []; let TOTAL = 0;
+for(const d of diapos){ DEBUTS.push(TOTAL); TOTAL += d.duree; }
+const avancee = () => (DEBUTS[i]+Math.min(ecoule,duree()))/TOTAL;
+
+$('barres').innerHTML = diapos.map(d=>`<i${d.chap?' class="ch"':''}><b></b></i>`).join('');
+const barres = [...$('barres').querySelectorAll('b')];
+$('mois').innerHTML = [...'JFMAMJJASOND'].map((m,k)=>`<text x="${42.5+k*25}" y="637.5" opacity=".6">${m}</text>`).join('');
+const lettres = [...$('mois').children];
+let filP = 0, filMois = -1, foulee = .9, elan = calme.matches ? 1 : 0;
+
+function geo(){ const w=carte.clientWidth, h=carte.clientHeight, k=Math.min(w/360,h/640); return {w,h,k,ox:(w-360*k)/2,oy:(h-640*k)/2}; }
+function boutonPause(){
+  const stop = enPause || (i===N-1 && ecoule>=duree());
+  $('pause').innerHTML = stop ? ICONES.lire : ICONES.pause;
+  $('pause').setAttribute('aria-label', stop ? 'Lecture' : 'Pause');
+}
+/* Nombres et chronos qui défilent, chacun à partir de son propre délai. */
+function prepare(svg){
+  if(calme.matches) return [];
+  return [...svg.querySelectorAll('[data-c]')].map(el=>{
+    const s=el.dataset.c, d=+el.dataset.d, l=+el.dataset.l, h=s.match(/\d+(?::\d\d)+/), m=h||s.match(/\d(?:[\d\u00a0]*\d)?/);
+    if(!m) return null;
+    if(h){
+      const p=h[0].split(':').map(Number), total=p.reduce((a,b)=>a*60+b,0);
+      return {el,s,d,l,rend:k=>{ const v=Math.round(total*k), ss=String(v%60).padStart(2,'0'), mn=Math.floor(v/60);
+        return s.replace(h[0], p.length>2 ? `${Math.floor(mn/60)}:${String(mn%60).padStart(2,'0')}:${ss}` : `${mn}:${ss}`); }};
+    }
+    const n=Number(m[0].replace(/\u00a0/g,''));
+    return {el,s,d,l,rend:k=>s.replace(m[0],f(Math.round(n*k)))};
+  }).filter(Boolean);
+}
+function anime(t){
+  const s=(t-vuA)/1000;
+  for(const c of compteurs){
+    if(c.fini) continue;
+    const p=Math.min(1,Math.max(0,(s-c.d-.1)/c.l));
+    c.el.textContent = p===1 ? c.s : c.rend(1-Math.pow(1-p,3));
+    c.fini = p===1;
+  }
+  for(const e of evts) if(!e.fait && s>=e.t){ e.fait=true; e.fn(); }
+}
+function montre(n,force){
+  n = Math.max(0,Math.min(N-1,n));
+  if(n===i && !force) return;
+  const sens = n>=i ? 1 : -1, premier = i<0;
+  i = n; ecoule = 0;
+  const d = diapos[i], vieux = scene.lastElementChild;
+  for(const el of [...scene.children]) if(el!==vieux) el.remove();
+  scene.insertAdjacentHTML('beforeend', d.svg());
+  const neuf = scene.lastElementChild;
+  neuf.classList.add('anim');
+  if(vieux && !premier && !calme.matches){
+    if(d.chap && sens>0){
+      const g=geo();
+      neuf.style.setProperty('--ix',`${(g.ox+(30+filP*300)*g.k).toFixed(0)}px`);
+      neuf.style.setProperty('--iy',`${(g.oy+605*g.k).toFixed(0)}px`);
+      neuf.classList.add('iris');
+    } else {
+      neuf.classList.add(sens>0?'vientD':'vientG');
+      vieux.classList.add(sens>0?'sortG':'sortD');
+    }
+    setTimeout(()=>{ vieux.remove(); neuf.classList.remove('iris','vientD','vientG'); },900);
+  } else if(vieux) vieux.remove();
+  vuA = performance.now();
+  compteurs = prepare(neuf);
+  evts = calme.matches ? [] : (d.evts||[]).map(([t,fn])=>({t,fn}));
+  anime(vuA);
+  barres.forEach((b,k)=>b.style.transform=`scaleX(${k<i?1:0})`);
+  $('prec').disabled = i===0; $('suiv').disabled = i===N-1;
+  $('chap').textContent = d.dans ? `${d.dans[0]} · ${d.dans[1]}` : '';
+  $('haut').style.color = d.encre;
+  fil.style.color = d.fil || d.encre;
+  history.replaceState(null,'',`#${i+1}`);
+  boutonPause();
+  nettoie();
+  if(premier || calme.matches){ placeFil(avancee()); pose(); }
+}
+
+/* ---------- Le fil de l'année : un coureur qui va de janvier à décembre ---------- */
+function placeFil(p){
+  filP = p;
+  const x = (30+p*300).toFixed(1), m = Math.min(11,Math.floor(p*12));
+  $('coureur').setAttribute('transform',`translate(${x} 625) scale(1.3)`);
+  $('fait').setAttribute('x2',x);
+  if(m!==filMois){ filMois=m; lettres.forEach((l,k)=>l.setAttribute('opacity',k===m?1:.6)); }
+}
+/* Pose du coureur : `foulee` est la phase du cycle, `elan` va de 0 (debout) à 1 (pleine course). */
+const membres = ['c1','c2','c3','c4','c5','c6'].map($);
+function pose(){
+  const n = v => v.toFixed(1), L = 6.6, B = 5, A = 4.6;
+  const hy = -13.1-1.3*elan*Math.abs(Math.sin(foulee)), penche = .06+.22*elan;
+  const sx = Math.sin(penche)*9.2, sy = hy-Math.cos(penche)*9.2;
+  const jambe = q => {
+    const th = elan*(.12+.8*Math.sin(q)), pli = elan*(.25+1.25*Math.max(0,Math.cos(q-.4)));
+    const kx = L*Math.sin(th), ky = hy+L*Math.cos(th);
+    return `M0,${n(hy)} L${n(kx)},${n(ky)} L${n(kx+L*Math.sin(th-pli))},${n(ky+L*Math.cos(th-pli))}`;
+  };
+  const bras = q => {
+    const al = elan*.95*Math.sin(q), coude = .2+1.3*elan;
+    const ex = sx+B*Math.sin(al), ey = sy+B*Math.cos(al);
+    return `M${n(sx)},${n(sy)} L${n(ex)},${n(ey)} L${n(ex+A*Math.sin(al+coude))},${n(ey+A*Math.cos(al+coude))}`;
+  };
+  membres[0].setAttribute('d',jambe(foulee+Math.PI));
+  membres[1].setAttribute('d',bras(foulee));
+  membres[2].setAttribute('d',`M0,${n(hy)} L${n(sx)},${n(sy)}`);
+  membres[3].setAttribute('d',jambe(foulee));
+  membres[4].setAttribute('d',bras(foulee+Math.PI));
+  membres[5].setAttribute('cx',n(sx+1.5)); membres[5].setAttribute('cy',n(sy-4.9));
+}
+
+/* ---------- Confettis ---------- */
+let grains=[], fete=0;
+const TEINTES = ['#c8f560','#ffc445','#ff8fb0','#fff'];
+function nettoie(){
+  grains = [];
+  toile.width = carte.clientWidth; toile.height = carte.clientHeight;
+}
+function souffle(){
+  if(fete) return;
+  const x = toile.getContext('2d');
+  let av = performance.now();
+  const pas = t => {
+    const dt = Math.min(.05,(t-av)/1000); av = t;
+    x.clearRect(0,0,toile.width,toile.height);
+    grains = grains.filter(q=>q.vie>0 && q.y<toile.height+20);
+    for(const q of grains){
+      q.vy += q.g*dt; q.x += q.vx*dt; q.y += q.vy*dt; q.a += q.r*dt; q.vie -= dt;
+      x.save(); x.globalAlpha = Math.min(1,q.vie*2)*.9; x.translate(q.x,q.y); x.rotate(q.a); x.fillStyle = q.c; x.fillRect(-4,-2,8,4); x.restore();
+    }
+    fete = grains.length ? requestAnimationFrame(pas) : 0;
+  };
+  fete = requestAnimationFrame(pas);
+}
+/* Éclat depuis un point de la diapo (coordonnées du dessin, 360 × 640). */
+function eclat(vx,vy,n){
+  const g = geo();
+  for(let k=0;k<n;k++){
+    const a=Math.random()*Math.PI*2, v=(80+Math.random()*220)*g.k;
+    grains.push({x:g.ox+vx*g.k, y:g.oy+vy*g.k, vx:Math.cos(a)*v, vy:Math.sin(a)*v-140*g.k, g:520*g.k, a, r:(Math.random()-.5)*14, vie:1.2+Math.random()*.9, c:TEINTES[k%4]});
+  }
+  souffle();
+}
+function pluie(){
+  const l=toile.width, h=toile.height;
+  for(let k=0;k<90;k++) grains.push({x:Math.random()*l, y:-20-Math.random()*h*.7, vx:(Math.random()-.5)*40, vy:120+Math.random()*120, g:25, a:Math.random()*6, r:(Math.random()-.5)*8, vie:4.5+Math.random()*2, c:TEINTES[k%4]});
+  souffle();
+}
+
+function boucle(t){
+  const dt = Math.min(100,t-avant); avant = t;
+  const court = !enPause && !tenu && vue.hidden && ecoule<duree();
+  if(court){
+    ecoule += dt;
+    barres[i].style.transform = `scaleX(${Math.min(1,ecoule/duree())})`;
+    if(ecoule>=duree()){ if(i<N-1) montre(i+1); else boutonPause(); }
+  }
+  anime(t);
+  if(!calme.matches){
+    const but = avancee();
+    placeFil(Math.abs(but-filP)<.0005 ? but : filP+(but-filP)*Math.min(1,dt/160));
+    /* Il court tant que la lecture avance, et se redresse dès qu'elle s'arrête. */
+    elan += ((court?1:0)-elan)*Math.min(1,dt/180);
+    if(elan>.01){ foulee += dt/1000*Math.PI*2*1.45*elan; pose(); }
+  }
+  requestAnimationFrame(boucle);
+}
+function bascule(){
+  if(i===N-1 && ecoule>=duree()){ enPause=false; montre(0); return; }
+  enPause = !enPause; boutonPause();
+}
+
+/* Toucher : tiers gauche = retour, reste = suite, appui long = pause. */
+let appui = null;
+scene.addEventListener('pointerdown',e=>{ if(e.button || !menu.hidden) return; appui={x:e.clientX,y:e.clientY,t:performance.now()}; tenu=true; });
+addEventListener('pointercancel',()=>{ appui=null; tenu=false; });
+addEventListener('pointerup',e=>{
+  if(!appui) return;
+  const dx=e.clientX-appui.x, court=performance.now()-appui.t<350, r=carte.getBoundingClientRect();
+  appui=null; tenu=false;
+  if(Math.abs(dx)>50){ montre(i+(dx<0?1:-1)); return; }
+  if(court) montre(i+(e.clientX-r.left<r.width/3?-1:1));
+});
+carte.addEventListener('contextmenu',e=>e.preventDefault());
+$('prec').onclick = ()=>montre(i-1);
+$('suiv').onclick = ()=>montre(i+1);
+$('pause').onclick = bascule;
+
+/* ---------- Image d'une diapo : état final complet, sans boutons ni barres ---------- */
+const slug = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const nomImage = k => `annee-${D.an}-${String(k+1).padStart(2,'0')}-${slug(diapos[k].nom)}.png`;
+async function image(k){
+  const svg = diapos[k].svg().replace('<svg ','<svg width="1080" height="1920" ').replace('overflow="visible"','overflow="hidden"');
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+  await img.decode();
+  const c = document.createElement('canvas'); c.width=1080; c.height=1920;
+  c.getContext('2d').drawImage(img,0,0,1080,1920);
+  return new Promise(ok=>c.toBlob(ok,'image/png'));
+}
+let motFin = 0;
+function dit(texte){
+  $('mot').textContent = texte; $('mot').classList.add('la');
+  clearTimeout(motFin); motFin = setTimeout(()=>$('mot').classList.remove('la'),2200);
+}
+function fige(){ enPause = true; boutonPause(); }
+async function enregistre(k,mot='Image enregistrée'){
+  fige();
+  const blob = await image(k), nom = nomImage(k), fichier = new File([blob],nom,{type:'image/png'});
+  if(matchMedia('(pointer: coarse)').matches && navigator.canShare?.({files:[fichier]})){
+    try{ await navigator.share({files:[fichier]}); return; }catch(e){ if(e.name==='AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=nom; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  dit(mot);
+}
+/* Copie dans le presse-papiers ; si le navigateur refuse, l'image est enregistrée à la place. */
+async function copie(k){
+  fige();
+  try{
+    if(!navigator.clipboard?.write || !window.ClipboardItem) throw new Error('presse-papiers absent');
+    /* Un presse-papiers qui ne répond pas ne doit pas laisser sans retour : au bout de 4 s, repli. */
+    await Promise.race([navigator.clipboard.write([new ClipboardItem({'image/png':image(k)})]), new Promise((_,non)=>setTimeout(()=>non(new Error('trop long')),4000))]);
+    dit('Image copiée');
+  }catch(e){ await enregistre(k,'Copie impossible ici : image enregistrée'); }
+}
+const menu = $('menu');
+function ouvreMenu(oui){
+  menu.hidden = !oui; $('png').setAttribute('aria-expanded',oui);
+  if(oui){ fige(); $('copier').focus(); }
+}
+$('png').onclick = ()=>ouvreMenu(menu.hidden);
+$('copier').onclick = ()=>{ ouvreMenu(false); copie(i); };
+$('garder').onclick = ()=>{ ouvreMenu(false); enregistre(i); };
+addEventListener('pointerdown',e=>{ if(!menu.hidden && !e.target.closest('#menu,#png')) ouvreMenu(false); },true);
+
+/* ---------- Vue d'ensemble ---------- */
+const minis = () => [...$('grille').querySelectorAll('.mini')];
+function ouvre(){
+  ouvreMenu(false);
+  if(!$('grille').childElementCount){
+    diapos.forEach((d,k)=>{
+      const v=document.createElement('div'); v.className='vig';
+      v.innerHTML=`<button class="mini" title="${ech(d.nom)}" aria-label="${k+1}. ${ech(d.nom)}">${d.svg()}</button><div class="act"><button aria-label="Copier l'image ${k+1}">Copier</button><button aria-label="Enregistrer l'image ${k+1}">Enregistrer</button></div>`;
+      v.querySelector('svg').setAttribute('overflow','hidden');
+      const [mini,c,g]=v.querySelectorAll('button');
+      mini.onclick=()=>{ ferme(); montre(k); };
+      c.onclick=()=>copie(k); g.onclick=()=>enregistre(k);
+      $('grille').append(v);
+    });
+  }
+  vue.hidden=false; $('app').inert=true;
+  minis().forEach((b,k)=>b.setAttribute('aria-current',k===i));
+  minis()[i].focus();
+}
+function ferme(){ vue.hidden=true; $('app').inert=false; $('tout').focus(); }
+$('tout').onclick = ouvre;
+$('ferme').onclick = ferme;
+
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey) return;
+  if(!vue.hidden){
+    if(e.key==='Escape'){ ferme(); return; }
+    const b=minis(), k=b.indexOf(document.activeElement);
+    const col=getComputedStyle($('grille')).gridTemplateColumns.split(' ').length;
+    const pas={ArrowRight:1,ArrowLeft:-1,ArrowDown:col,ArrowUp:-col}[e.key];
+    if(pas && k>=0){ e.preventDefault(); b[Math.max(0,Math.min(N-1,k+pas))].focus(); }
+    return;
+  }
+  if(!menu.hidden){ if(e.key==='Escape'){ ouvreMenu(false); $('png').focus(); } return; }
+  if(e.key==='ArrowRight') montre(i+1);
+  else if(e.key==='ArrowLeft') montre(i-1);
+  else if(e.key==='Home') montre(0);
+  else if(e.key==='End') montre(N-1);
+  else if(e.key==='Escape') ouvre();
+  else if(e.key==='c') copie(i);
+  else if(e.key==='s') enregistre(i);
+  else if(e.key===' ' && !e.target.closest('button')){ e.preventDefault(); bascule(); }
+});
+addEventListener('resize',nettoie);
+
+montre((parseInt(location.hash.slice(1),10)||1)-1,true);
+requestAnimationFrame(t=>{ avant=t; requestAnimationFrame(boucle); });
+</script>
+</body>
+</html>
