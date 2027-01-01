@@ -1,4 +1,6 @@
 """Local page, bound to 127.0.0.1 only. No CORS, strict Host/Origin, custom header on every POST."""
+import hashlib
+import http.client
 import json
 import os
 import pathlib
@@ -6,6 +8,7 @@ import secrets
 import sys
 import tempfile
 import threading
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -17,6 +20,9 @@ import source_strava
 ICI = pathlib.Path(__file__).resolve().parent
 MAX_ENVOI = 3 * 2**30
 CSP_PAGE = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; media-src 'self'; frame-ancestors 'none'; base-uri 'none'"
+# Fingerprint of the code loaded by this process: a newer launch replaces an instance whose value differs.
+VERSION = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(ICI.glob("*.py"))
+                                  if not p.name.startswith("test_"))).hexdigest()[:12]
 
 
 class Etat:
@@ -98,6 +104,8 @@ class Page(BaseHTTPRequestHandler):
             video = rewind.dossier_sorties() / "tuto-strava.mp4"
             if video.is_file():
                 return self.envoyer(200, video.read_bytes(), "video/mp4")
+        if url.path == "/version":
+            return self.envoyer(200, {"version": VERSION})
         if url.path == "/resumes":
             return self.envoyer(200, {"resumes": resumes()})
         job = self.job(q)
@@ -190,6 +198,45 @@ def creer(port, temp):
     return serveur
 
 
+def appeler(port, methode, chemin, **entetes):
+    connexion = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+    try:
+        connexion.request(methode, chemin, headers=entetes)
+        reponse = connexion.getresponse()
+        return reponse, reponse.read()
+    finally:
+        connexion.close()
+
+
+def remplacer(port):
+    """Asks an outdated instance of this tool to stop. Anything else on the port is left alone."""
+    try:
+        reponse, corps = appeler(port, "GET", "/version")
+        if reponse.getheader("Server", "").split(" ")[0] != Page.server_version:
+            return False
+        if reponse.status == 200 and json.loads(corps).get("version") == VERSION:
+            return False
+        return appeler(port, "POST", "/quitter", **{"X-Rewind": "1"})[0].status == 200
+    except (OSError, ValueError, http.client.HTTPException):
+        return False
+
+
+def demarrer(port, temp):
+    """The server on this port, taking over from an outdated instance. None if the port stays busy."""
+    try:
+        return creer(port, temp)
+    except OSError:
+        if not remplacer(port):
+            return None
+    for _ in range(50):  # the old instance needs a moment to release the port
+        time.sleep(0.1)
+        try:
+            return creer(port, temp)
+        except OSError:
+            pass
+    return None
+
+
 def inscrire_lanceur():
     """Desktop entry, so the tool shows up in the launcher."""
     base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
@@ -210,9 +257,8 @@ def lancer(port, ouvrir=False):
     adresse = f"http://127.0.0.1:{port}/"
     inscrire_lanceur()
     with tempfile.TemporaryDirectory(prefix="rewind-") as temp:  # archives vanish on exit
-        try:
-            serveur = creer(port, temp)
-        except OSError:
+        serveur = demarrer(port, temp)
+        if serveur is None:
             print(f"Port {port} déjà pris : la page est sans doute ouverte sur {adresse}")
             if ouvrir:
                 webbrowser.open(adresse)

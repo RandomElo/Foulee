@@ -295,5 +295,47 @@ class Serveur(Base):
         self.assertEqual(list(pathlib.Path(self.tmp.name).glob(f"{ident}.zip")), [])
 
 
+class Relance(unittest.TestCase):
+    def occuper(self, classe):
+        s = serveur.creer(0, tempfile.gettempdir())
+        s.RequestHandlerClass = classe
+        fil = threading.Thread(target=s.serve_forever, daemon=True)
+        fil.start()
+
+        def fermer():
+            s.shutdown()
+            s.server_close()
+        self.addCleanup(fermer)
+        return s, fil
+
+    def test_ancienne_instance_remplacee(self):
+        class Ancienne(serveur.Page):
+            def do_GET(self):
+                self.envoyer(404, {"message": "introuvable"})
+
+        s, fil = self.occuper(Ancienne)
+        port = s.server_address[1]
+        threading.Thread(target=lambda: (fil.join(), s.server_close()), daemon=True).start()
+        with tempfile.TemporaryDirectory() as temp:
+            nouveau = serveur.demarrer(port, temp)
+            self.assertIsNotNone(nouveau)
+            nouveau.server_close()
+
+    def test_instance_a_jour_ou_autre_programme_conserves(self):
+        class Autre(serveur.Page):
+            server_version = "autre"
+
+            def do_GET(self):
+                self.envoyer(404, {})
+
+            def do_POST(self):
+                raise AssertionError("aucune demande attendue")
+
+        for classe in (serveur.Page, Autre):
+            s, fil = self.occuper(classe)
+            self.assertFalse(serveur.remplacer(s.server_address[1]), classe)
+            self.assertTrue(fil.is_alive())
+
+
 if __name__ == "__main__":
     unittest.main()
