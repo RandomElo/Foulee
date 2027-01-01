@@ -246,6 +246,30 @@ class Calories(Base):
         self.assertEqual(S.construire(self.zip, 2026)["kcal"], 1550)
 
 
+class Contrat(Base):
+    """contrat.json says what the template reads: the app and this tool must both respect it."""
+    CONTRAT = json.loads(pathlib.Path(__file__).with_name("contrat.json").read_text(encoding="utf-8"))
+    TYPES = {"string": str, "int": int, "bool": bool, "array": list, "object": dict}
+
+    def verifier(self, d):
+        for cle, valeur in d.items():
+            self.assertIn(cle, self.CONTRAT["types"])
+            if valeur is not None:
+                self.assertIsInstance(valeur, self.TYPES[self.CONTRAT["types"][cle]], cle)
+        self.assertLessEqual(set(self.CONTRAT["requis"]), {k for k, v in d.items() if v is not None})
+
+    def test_jeux_et_outil(self):
+        self.assertEqual(set(self.CONTRAT["complet"]), set(self.CONTRAT["types"]))
+        for jeu in ("complet", "minimal"):
+            self.verifier(self.CONTRAT[jeu])
+            self.assertNotRegex(rendu.rendre(self.CONTRAT[jeu]), "__(DONNEES|CSP_SCRIPT)__")
+        archive(self.zip)
+        self.verifier(S.construire(self.zip, 2026))
+
+    def test_aucune_seance_en_dur(self):
+        self.assertNotRegex(rendu.GABARIT.read_text(encoding="utf-8"), r"\d × \(?\d+ (?:×|m)")
+
+
 class Serveur(Base):
     def setUp(self):
         super().setUp()

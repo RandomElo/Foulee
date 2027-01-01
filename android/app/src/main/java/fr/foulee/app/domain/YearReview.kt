@@ -25,7 +25,6 @@ class YearReview(
     val monthDuration: List<Double>, // 12, s, running only
     val bestMonth: Int, // 0..11, by running distance
     val longestStreakWeeks: Int,
-    val favouriteDay: DayOfWeek?,
     val dayCounts: List<Int>, // Monday first
     /** Null when no start time is known */
     val favouriteMoment: String?,
@@ -46,15 +45,6 @@ class YearReview(
     val previousElevation: Double?,
     val extras: YearExtras
 ) {
-    /** The rows of "face à l'année d'avant": only what is known, and not zero, on both sides. */
-    val comparisons: List<Triple<String, Double, Double>>
-        get() = listOfNotNull(
-            previousDistance?.let { Triple("Distance (km)", distance / 1000, it / 1000) },
-            previousDuration?.let { Triple("Temps (h)", duration / 3600, it / 3600) },
-            previousDays?.let { Triple("Jours actifs", activeDays.toDouble(), it.toDouble()) },
-            previousElevation?.let { Triple("Dénivelé (m)", elevation, it) }
-        ).filter { Math.round(it.second) > 0 && Math.round(it.third) > 0 }
-
     companion object {
         /** A year is worth a story from this many activities on. */
         const val MIN_ACTIVITIES = 3
@@ -63,27 +53,6 @@ class YearReview(
 
         /** Local start as seconds, to compare two outings. */
         fun secondsOf(startLocal: String): Long? = runCatching { java.time.LocalDateTime.parse(startLocal.take(19).replace(' ', 'T')).toEpochSecond(java.time.ZoneOffset.UTC) }.getOrNull()
-
-        private const val EARTH_KM = 40075.0
-
-        /** Straight line from Paris, from the nearest to the farthest. */
-        private val FROM_PARIS = listOf(
-            "Londres" to 344, "Madrid" to 1054, "Rome" to 1106, "Stockholm" to 1545, "Athènes" to 2097, "Moscou" to 2487,
-            "Le Caire" to 3210, "Dubaï" to 5245, "New York" to 5840, "Tokyo" to 9720, "Sydney" to 16960
-        )
-
-        /** What a distance amounts to: a share of the way round the Earth, and the farthest city of the list it goes beyond. */
-        fun distanceStory(meters: Double): List<String> {
-            val km = meters / 1000
-            val percent = (km * 100 / EARTH_KM).toInt()
-            val earth = when {
-                km >= EARTH_KM -> "${(km / EARTH_KM).toInt()} fois le tour de la Terre"
-                percent > 0 -> "$percent\u00a0% du tour de la Terre"
-                else -> null
-            }
-            val beyond = FROM_PARIS.lastOrNull { km > it.second }?.let { "plus loin que Paris → ${it.first}" }
-            return listOfNotNull(earth, beyond)
-        }
 
         fun years(activities: List<ActivityRow>): List<Int> = activities.groupingBy { dateOf(it).year }.eachCount().filter { it.value >= MIN_ACTIVITIES }.keys.sortedDescending()
 
@@ -180,7 +149,6 @@ class YearReview(
                 monthDuration = monthDuration,
                 bestMonth = monthDistance.indices.maxBy { monthDistance[it] },
                 longestStreakWeeks = streak,
-                favouriteDay = DayOfWeek.entries.maxBy { dayCounts[it.value - 1] },
                 dayCounts = dayCounts,
                 favouriteMoment = momentCounts.maxByOrNull { it.second }?.first,
                 momentCounts = momentCounts,

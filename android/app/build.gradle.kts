@@ -8,6 +8,20 @@ val versionMajeurMineur = "1.0"
 val versionAuto = "$versionMajeurMineur.${git("rev-list", "--count", "HEAD").toIntOrNull()?.plus(36) ?: 0}"
 val codeAuto = ((System.currentTimeMillis() / 1000 - 1767225600) / 60).toInt()
 
+// The animated review is one file, shared with the PC tool: copied into the assets at build time, no versioned copy
+abstract class CopierGabarit : DefaultTask() {
+    @get:InputFile
+    abstract val gabarit: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val sortie: DirectoryProperty
+
+    @TaskAction
+    fun copier() {
+        gabarit.get().asFile.copyTo(sortie.get().asFile.resolve("gabarit.html"), overwrite = true)
+    }
+}
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -54,6 +68,14 @@ android {
             it.systemProperty("robolectric.conscryptMode", "OFF")
         }
     }
+}
+
+val copierGabarit = tasks.register<CopierGabarit>("copierGabarit") {
+    gabarit.set(rootDir.resolve("../outils/rewind/gabarit.html"))
+}
+
+androidComponents {
+    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(copierGabarit, CopierGabarit::sortie) }
 }
 
 dependencies {

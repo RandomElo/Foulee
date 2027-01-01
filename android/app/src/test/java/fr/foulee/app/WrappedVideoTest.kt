@@ -3,18 +3,14 @@ package fr.foulee.app
 import fr.foulee.app.ui.VideoPlan
 import fr.foulee.app.ui.Yuv
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WrappedVideoTest {
     @Test
-    fun `a slide lasts 3 and a half seconds and fades only at its end`() {
-        assertEquals(3.5, VideoPlan.SLIDE_FRAMES.toDouble() / VideoPlan.FPS, 0.0)
-        val weights = (0 until VideoPlan.SLIDE_FRAMES).map { VideoPlan.blend(it, last = false) }
-        assertEquals(VideoPlan.FADE_FRAMES, weights.count { it > 0 })
-        assertEquals(weights.sorted(), weights)
-        assertTrue(weights.last() in 200..255)
-        assertTrue((0 until VideoPlan.SLIDE_FRAMES).all { VideoPlan.blend(it, last = true) == 0 })
+    fun `the film has a picture every thirtieth of a second, the last one included`() {
+        assertEquals(30, VideoPlan.frames(1000))
+        assertEquals(31, VideoPlan.frames(1001))
+        assertEquals(6570, VideoPlan.frames(219_000))
     }
 
     @Test
@@ -26,10 +22,10 @@ class WrappedVideoTest {
     }
 
     @Test
-    fun `half way between two pictures`() {
-        val black = Yuv(2, 2).apply { convert(IntArray(4) { 0xFF000000.toInt() }, 0) }
-        val white = Yuv(2, 2).apply { convert(IntArray(4) { -1 }, 0) }
-        val mixed = Yuv(2, 2).apply { mix(black, white, 128) }
-        assertEquals(125, mixed.y[0].toInt() and 255)
+    fun `two lines taken further in the pixels read`() {
+        val rows = IntArray(8) { if (it < 4) 0xFF000000.toInt() else -1 }
+        val picture = Yuv(2, 4).apply { convert(rows, 2, 4) }
+        assertEquals(235, picture.y[4].toInt() and 255)
+        assertEquals(0, picture.y[0].toInt())
     }
 }

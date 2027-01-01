@@ -13,8 +13,8 @@ import fr.foulee.app.data.Db
 import fr.foulee.app.data.FitnessRow
 import fr.foulee.app.data.RunRecord
 import fr.foulee.app.data.Settings
-import fr.foulee.app.domain.Energy
 import fr.foulee.app.domain.Analysis
+import fr.foulee.app.domain.Energy
 import fr.foulee.app.domain.Insights
 import fr.foulee.app.domain.Intervals
 import fr.foulee.app.domain.LoadCompare
@@ -51,7 +51,6 @@ class Snapshot(
     /** Strava outings with no Garmin match (weight training…): shown in the lists only, never in the load, the profile or the detection */
     val stravaOnly: List<ActivityRow> = emptyList()
 )
-
 
 /** Raise it when the interval detection changes: the titles stored in the base are rebuilt from the stored laps. */
 private const val TITLES_VERSION = 30
@@ -308,6 +307,7 @@ class AppState(private val context: Context) : ViewModel() {
         if (syncing) return
         traces.clear()
         db.clear()
+        RewindCache(context).clear()
         settings.seenIds = emptySet()
         settings.initialized = false
         settings.stravaCursor = null
@@ -320,6 +320,7 @@ class AppState(private val context: Context) : ViewModel() {
         Detection.cancel(context)
         traces.clear()
         db.clear()
+        RewindCache(context).clear()
         settings.clear()
         loggedIn = false
         snapshot = null

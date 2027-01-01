@@ -88,7 +88,11 @@ text{font-variant-numeric:tabular-nums}
 @keyframes scint{from{opacity:.15}}
 @keyframes bat{0%,40%,100%{transform:scale(1)}15%{transform:scale(1.28)}28%{transform:scale(1.08)}}
 @keyframes flamme{to{transform:scale(1.05,.95) skewX(-3deg)}}
-@media (prefers-reduced-motion:reduce){.anim,.anim *,#scene>svg{animation:none!important}}
+@media (prefers-reduced-motion:reduce){body:not(.export) .anim,body:not(.export) .anim *,body:not(.export) #scene>svg{animation:none!important}}
+/* Film : piloté image par image, sans boutons ni barres. */
+body.export #carte{width:100%;height:100%;aspect-ratio:auto;border-radius:0;box-shadow:none}
+body.export #barres,body.export .rond,body.export .fleche,body.export #menu,body.export #mot{display:none}
+body.export #chap,body.export #fil{transition:none}
 </style>
 </head>
 <body>
@@ -117,6 +121,7 @@ text{font-variant-numeric:tabular-nums}
       <div id="menu" role="menu" hidden>
         <button id="copier" role="menuitem"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>Copier l'image</button>
         <button id="garder" role="menuitem"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Enregistrer</button>
+        <button id="partager" role="menuitem" hidden><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v7h14v-7"/></svg>Partager</button>
       </div>
     </div>
   </div>
@@ -146,9 +151,13 @@ const MOIS = ['janvier','février','mars','avril','mai','juin','juillet','août'
 function largeur(s,taille,graisse){ mesure.font = `${graisse} ${taille}px ${POLICE}`; return mesure.measureText(s).width; }
 /* Texte : la taille se réduit d'elle-même pour ne jamais dépasser `max`.
    `count` : le nombre (ou le chrono) défile, pendant `count` secondes si c'est un nombre. */
-/* Four junk foods drawn at random to picture the calories. Rough energy for one of each. */
+/* Four junk foods drawn at random to picture the calories. Rough energy for one of each.
+   The seed comes from the data: the screen and the film draw the same four. */
+const graine = seed => () => (seed=(seed*16807)%2147483647)/2147483647;
+const hasardAliments = graine(D.an*7919 + D.activites*31 + 1);
+for(let k=0;k<8;k++) hasardAliments();
 const ALIMENTS=[['Big Mac','Big Mac',500],['portion de frites','portions de frites',330],['kebab','kebabs',900],['pizza entière','pizzas entières',850],['tacos','tacos',1100],['boîte de 6 nuggets','boîtes de 6 nuggets',260],['hot-dog','hot-dogs',300],['pain au chocolat','pains au chocolat',270],['croissant','croissants',230],['donut','donuts',250],['cookie','cookies',220],['crêpe au Nutella','crêpes au Nutella',300],['pot de glace','pots de glace',1100],['tablette de chocolat','tablettes de chocolat',540],['paquet de chips','paquets de chips',800],['pot de Nutella','pots de Nutella',2150],['canette de soda','canettes de soda',140]]
-  .map(a=>[Math.random(),a]).sort((x,y)=>x[0]-y[0]).slice(0,4).map(x=>x[1]);
+  .map(a=>[hasardAliments(),a]).sort((x,y)=>x[0]-y[0]).slice(0,4).map(x=>x[1]);
 function T(x,y,s,taille,o={}){
   const {c='#fff',w=800,a='start',max=a==='middle'?312:336-x,d,count,cls='up',op} = o;
   s = String(s);
@@ -171,7 +180,6 @@ const FONDS = {
 };
 const ENCRE = { nuit:'#fff', citron:'#13230c', rose:'#fff', sapin:'#fff', creme:'#2b1a12', prune:'#fff', braise:'#fff' };
 let uid = 0;
-const graine = seed => () => (seed=(seed*16807)%2147483647)/2147483647;
 
 function decor(type,c){
   let s = '';
@@ -216,38 +224,49 @@ function chapitre(n,nom,phrase,fond,deco){
     {duree:3400, chap:[n,nom], args:[phrase,fond,deco]});
 }
 
-/* Courbe lissée fermée, pour les tracés GPS fictifs. */
-function courbe(pts){
-  const n = pts.length, p = i => pts[(i+n)%n];
-  let d = `M${p(0).join(',')}`;
-  for(let i=0;i<n;i++){
-    const a=p(i-1),b=p(i),c=p(i+1),e=p(i+2);
-    d += ` C${(b[0]+(c[0]-a[0])/6).toFixed(1)},${(b[1]+(c[1]-a[1])/6).toFixed(1)} ${(c[0]-(e[0]-b[0])/6).toFixed(1)},${(c[1]-(e[1]-b[1])/6).toFixed(1)} ${c[0]},${c[1]}`;
-  }
-  return d+'Z';
+/* Les segments visibles d'un tracé (déjà masqués, normalisés dans [-1, 1]), posés autour de (x, y). */
+function chemin(segments,x,y,r){
+  return segments.map(s=>'M'+s.map(([a,b])=>`${(x+a*r).toFixed(1)},${(y+b*r).toFixed(1)}`).join(' L')).join(' ');
 }
-function avatar(cx,cy,r,i,bord){
-  const [fond,peau,cheveux] = [['#8a5a2b','#e0a366','#3a2415'],['#b4607a','#ffd9ae','#6b3a1f'],['#5a7fb5','#f0c08a','#1d1a18']][i];
-  const k = r/30;
-  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fond}"/><g transform="translate(${cx} ${cy}) scale(${k})"><path d="M-21,21 Q0,4 21,21 Q0,36 -21,21Z" fill="${peau}"/><circle cy="-3" r="16" fill="${peau}"/><path d="M-17,-5 Q-15,-23 1,-21 Q18,-22 17,-4 Q8,-14 -2,-12 Q-12,-10 -17,-5Z" fill="${cheveux}"/><circle cx="-6" cy="-3" r="2.2" fill="#241812"/><circle cx="6" cy="-3" r="2.2" fill="#241812"/><path d="M-6,5 Q0,10 6,5" fill="none" stroke="#241812" stroke-width="2" stroke-linecap="round"/></g><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${bord}" stroke-width="3"/>`;
+const initiales = nom => String(nom).split(' ').filter(Boolean).slice(0,2).map(m=>m[0].toUpperCase()).join('');
+/* Photo en `data:` (jamais une adresse), sinon les initiales. */
+function avatar(cx,cy,r,nom,photo,bord){
+  let s = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#0b1230"/>`;
+  if(typeof photo==='string' && photo.startsWith('data:image/')){
+    const id = 'a'+(uid++);
+    s += `<clipPath id="${id}"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath><image href="${ech(photo)}" x="${cx-r}" y="${cy-r}" width="${2*r}" height="${2*r}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})"/>`;
+  } else s += `<text x="${cx}" y="${cy+r*.3}" font-size="${(r*.85).toFixed(1)}" font-weight="900" fill="#fff" text-anchor="middle">${ech(initiales(nom))}</text>`;
+  return s + `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${bord}" stroke-width="3"/>`;
 }
 /* Podium à suspense : le 3e, puis le 2e, puis la plus haute marche monte lentement,
-   un « ? » patiente, et le 1er se dévoile à PODIUM_1 secondes. */
+   un « ? » patiente, et le 1er se dévoile à PODIUM_1 secondes. Une ou deux personnes : les marches en trop manquent. */
 const PODIUM_1 = 6.7;
 function podium(gens,unite,photos){
   const or=['#ffc445','#dfe4f2','#e59a5c'], places=[[2,236,160,.5,1.4],[1,32,190,2.3,3.2],[0,134,250,4.2,PODIUM_1]], sol=576;
   let s = '';
   for(const [rang,x,h,d,vu] of places){
+    if(rang>=gens.length) continue;
     const [nom,val] = gens[rang], cx=x+46, haut=sol-h, r=rang?30:38, cy=haut-36-r;
     s += R(x,haut,92,h,'#fff',{r:12,op:rang?.13:.2,cls:'gy',d,t:rang?.9:1.8});
     s += T(cx,haut+55,rang+1,46,{a:'middle',c:or[rang],w:900,max:80,d:d+.4});
     s += T(cx,haut+84,f(val),22,{a:'middle',max:80,d:vu,count:true});
-    s += T(cx,haut+102,unite,12,{a:'middle',w:600,max:84,d:vu,op:.85});
+    s += T(cx,haut+102,val>1?unite:unite.replace(/^sorties$/,'sortie'),12,{a:'middle',w:600,max:84,d:vu,op:.85});
     if(!rang) s += `<g class="mys" style="--d:${d+.5}s;--t:${(vu-d-.35).toFixed(2)}s" opacity="0"><circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff" fill-opacity=".16" stroke="#ffc445" stroke-width="3" stroke-dasharray="7 7"/><text x="${cx}" y="${cy+16}" font-size="46" font-weight="900" fill="#ffc445" text-anchor="middle">?</text></g>`;
-    s += `<g class="${rang?'up':'pop'}" style="--d:${vu}s">${avatar(cx,cy,r,photos[rang],or[rang])}${T(cx,haut-12,nom,15,{a:'middle',max:98})}</g>`;
+    s += `<g class="${rang?'up':'pop'}" style="--d:${vu}s">${avatar(cx,cy,r,nom,photos?.[rang],or[rang])}${T(cx,haut-12,nom,15,{a:'middle',max:98})}</g>`;
     if(!rang){ const y=cy-r-8; s += `<g class="pop" style="--d:${vu+.45}s"><path d="M${cx-24},${y} l-5,-30 l16,13 l13,-21 l13,21 l16,-13 l-5,30z" fill="#ffc445"/></g>`; }
   }
   return s;
+}
+const court = (s,n) => s.length>n ? s.slice(0,n-1).trimEnd()+'…' : s;
+/* Coupe un texte long en `nb` lignes au plus, de large `max` (la dernière se réduit si besoin). */
+function coupe(s,taille,graisse,max,nb){
+  const lignes = [];
+  for(const mot of String(s).split(' ')){
+    const k = lignes.length-1;
+    if(k>=0 && (largeur(lignes[k]+' '+mot,taille,graisse)<=max || lignes.length===nb)) lignes[k] += ' '+mot;
+    else lignes.push(mot);
+  }
+  return lignes;
 }
 /* Barres par mois ; `dMax` retarde la plus haute, pour qu'elle arrive en dernier. */
 function barresMois(v,y,h,fort,faible,opFaible,valeurs,dMax){
@@ -266,7 +285,7 @@ const calendrier = (()=>{
   return tous;
 })();
 const MOIS_V = D.mois; // course à pied seule
-const moisMax = MOIS_V.indexOf(Math.max(...MOIS_V));
+const moisMax = D.meilleurMois ?? MOIS_V.indexOf(Math.max(...MOIS_V));
 const JOURS = ['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 
 /* Ce que vaut une distance : la part du tour de la Terre, et la ville la plus lointaine dépassée depuis Paris (à vol d'oiseau). */
@@ -280,9 +299,9 @@ const si = (oui,fab) => oui ? fab() : null;
 const social = !!(D.kudos || D.fans || D.partenaires);
 const diapos = [
   diapo('Couverture','nuit','piste',()=>
-    T(30,150,`${D.nom}, voici`,24,{d:.2}) + T(30,188,'ton année',42,{w:900,d:.45}) +
+    T(30,150,D.nom ? `${D.nom}, voici` : 'Voici',24,{d:.2}) + T(30,188,'ton année',42,{w:900,d:.45}) +
     T(26,300,D.an,128,{c:'#c8f560',w:900,max:308,d:.9,cls:'pop'}) + T(30,345,'en foulées',32,{w:900,d:1.4}) +
-    T(30,378,`${f(D.activites)} activités à revivre`,17,{w:500,d:1.9,op:.85,count:true}) +
+    T(30,378,`${f(D.activites)} activité${s_(D.activites)} à revivre`,17,{w:500,d:1.9,op:.85,count:true}) +
     T(30,570,'FOULÉE',14,{w:900}) + T(330,570,D.an,14,{a:'end',w:900,max:80}),
     {duree:5500}),
 
@@ -309,7 +328,7 @@ const diapos = [
     }).join(''),
     {duree:7500})),
 
-  si(D.dplus, ()=>
+  si(D.dplus>=1000, ()=>
   diapo('Dénivelé','sapin','bandes',c=>
     titre(['Tout ce que tu as','grimpé'],c) +
     T(30,218,`${f(D.dplus)} m`,72,{c:'#7cf5d0',w:900,d:.3,count:2.2}) + T(30,254,D.dplus>=660 ? `soit ${f(Math.round(D.dplus/330))} fois la tour Eiffel` : 'mètre après mètre',20,{d:2.7,count:true}) +
@@ -322,7 +341,7 @@ const diapos = [
     titre(['Ce que tu as brûlé'],c) +
     '<g class="pop" style="--d:.25s"><path class="flamme" d="M190,128 C196,180 248,206 248,262 C248,304 218,330 180,330 C142,330 112,304 112,264 C112,236 126,214 142,200 C140,222 150,236 164,238 C150,194 170,160 190,128Z" fill="#d9316b"/></g>' +
     T(180,436,f(D.kcal),80,{a:'middle',c,w:900,d:.6,count:2}) + T(180,478,'kilocalories',30,{a:'middle',c:'#d9316b',w:900,d:.8}) +
-    T(180,516,'soit, au choix',15,{a:'middle',c,w:500,d:2.6,op:.7}) + ALIMENTS.map(([un,plusieurs,kcal],i)=>{ const n=Math.round(D.kcal/kcal); return T(i%2?265:95,546+Math.floor(i/2)*26,`${f(n)} ${n>1?plusieurs:un}`,13,{a:'middle',c,w:900,d:3+i*.2,cls:'pop'}); }).join('') + T(180,612,`sur ${f(D.kcalSur)} activité${s_(D.kcalSur)}` + (D.kcalEstimees ? `, dont ${f(D.kcalEstimees)} estimée${s_(D.kcalEstimees)}` : ''),14,{a:'middle',c,w:500,d:3.5,op:.7}),
+    T(180,516,'soit, au choix',15,{a:'middle',c,w:500,d:2.6,op:.7}) + ALIMENTS.map(([un,plusieurs,kcal],i)=>{ const n=Math.round(D.kcal/kcal); return T(i%2?265:95,540+Math.floor(i/2)*24,`${f(n)} ${n>1?plusieurs:un}`,13,{a:'middle',c,w:900,d:3+i*.2,cls:'pop'}); }).join('') + T(180,588,`sur ${f(D.kcalSur)} activité${s_(D.kcalSur)}` + (D.kcalEstimees ? `, dont ${f(D.kcalEstimees)} estimée${s_(D.kcalEstimees)}` : ''),14,{a:'middle',c,w:500,d:3.5,op:.7}),
     {duree:6500})),
 
   chapitre(2,'Le rythme','Semaine après semaine','sapin','petales'),
@@ -358,12 +377,14 @@ const diapos = [
       T(30,574,`${D.creneauPct}\u00a0% de tes activités commencent là`,15,{c,w:500,d:4.5,count:true}) : '');
   },{duree:8000}),
 
-  diapo('Tes sports','sapin','bandes',c=>
-    titre(['Tes sports'],c) + D.sports.map(([nom,j,det],i)=>{
-      const y=180+i*104, d=.4+i*.9;
-      return T(30,y+22,i+1,36,{c:'#7cf5d0',w:900,d,cls:'pop'}) + T(70,y,nom,23,{d:d+.1}) + T(70,y+24,`${f(j)} activité${s_(j)}${det ? ' · '+det : ''}`,15,{w:500,d:d+.2,op:.85}) +
+  diapo('Tes sports','sapin','bandes',c=>{
+    const serre = D.sports.length>3, pas = serre?88:104, unite = D.sportsEnJours ? 'jour' : 'activité';
+    return titre(['Tes sports'],c) + D.sports.slice(0,5).map(([nom,j,det],i)=>{
+      const y=(serre?160:180)+i*pas, d=.4+i*.9;
+      return T(30,y+22,i+1,36,{c:'#7cf5d0',w:900,d,cls:'pop'}) + T(70,y,nom,23,{d:d+.1}) + T(70,y+24,`${f(j)} ${unite}${s_(j)}${det ? ' · '+det : ''}`,15,{w:500,d:d+.2,op:.85}) +
         `<g class="up" style="--d:${d+.2}s">${R(70,y+40,260,8,'#fff',{op:.16})}</g>` + R(70,y+40,Math.max(8,j/D.sports[0][1]*260),8,'#7cf5d0',{cls:'gx',d:d+.3});
-    }).join(''),{duree:6500}),
+    }).join('');
+  },{duree:6500}),
 
   chapitre(3,'L\'effort','Quand le cœur monte','braise','ete'),
 
@@ -376,20 +397,32 @@ const diapos = [
       return T(30,y,`Z${i+1} · ${z[i][0]}`,16,{c:z[i][1],d}) + R(30,y+10,l,26,z[i][1],{cls:'gx',d:d+.1}) + T(30+l+10,y+29,`${v}\u00a0%`,18,{d:d+.3,count:.8,max:58}); }).join('');
   },{duree:8000})),
 
-  si(D.fractio, ()=>
-  diapo('Intensité','prune','arcs',c=>
-    titre(['Côté intensité'],c) + T(30,192,f(D.fractio),96,{c:'#ffc445',w:900,d:.3,count:true}) + T(30,224,'fractionnés',24,{d:.6}) +
-    T(30,262,`Ta séance fétiche, ${D.fractio} fois`,14,{w:600,d:1.7,op:.9}) +
-    T(30,288,'2 × (6 × 200 m) + 3 × 1000 m',20,{c:'#ffc445',max:300,d:2}) + T(30,310,'récupération 2 min 30',14,{c:'#ffc445',d:2.2}) +
-    T(30,356,`${f(D.reps)} répétitions de ${D.distRep} m`,22,{w:900,d:3.2,count:3}) +
-    Array.from({length:Math.min(D.reps,360)},(_,i)=>R(32+(i%24)*12.5,372+Math.floor(i/24)*14,7,10,'#ffc445',{cls:'pop',d:(3.3+i*.008).toFixed(2)})).join(''),
-    {duree:8500})),
+  si(D.fractio || D.competitions, ()=>
+  diapo('Intensité','prune','arcs',c=>{
+    let s = titre(['Côté intensité'],c), y = 130;
+    if(D.fractio){ s += T(30,y+100,f(D.fractio),116,{c:'#ffc445',w:900,d:.3,count:1.8}) + T(30,y+136,`fractionné${s_(D.fractio)}`,28,{d:.6}); y += 150; }
+    if(D.competitions){ s += T(30,y+96,f(D.competitions),100,{c:'#ffc445',w:900,d:2.2,count:1.4}) + T(30,y+130,`compétition${s_(D.competitions)}`,26,{d:2.5}); y += 148; }
+    if(D.seanceFetiche){ const [nom,fois] = D.seanceFetiche;
+      s += T(30,y+48,`Ta séance fétiche, ${f(fois)} fois`,15,{w:600,d:3.7,op:.9}) +
+        coupe(nom.replace(/\([^()]*\)/g,m=>m.replace(/ /g,'\u00a0')),20,900,300,4).map((l,k)=>T(30,y+80+k*25,l,20,{c:'#ffc445',max:300,d:4.1+k*.15})).join('');
+    }
+    return s;
+  },{duree:7500})),
+
+  si(D.repetition, ()=>
+  diapo('Répétitions','sapin','arcs',c=>{
+    const {label,seances,reps} = D.repetition, n = Math.min(reps,200);
+    return titre(['Ton fractionné préféré'],c) + T(180,268,label,94,{a:'middle',c:'#7cf5d0',w:900,d:.4,count:1.6}) +
+      T(180,328,`${f(reps)} répétition${s_(reps)}`,30,{a:'middle',w:900,d:1.4,count:2}) + T(180,358,`réparties sur ${f(seances)} séance${s_(seances)}`,17,{a:'middle',w:500,d:1.9}) +
+      Array.from({length:n},(_,i)=>R(32+(i%20)*15,396+Math.floor(i/20)*19,6,13,'#7cf5d0',{cls:'pop',d:(2.3+i*Math.min(.04,3/n)).toFixed(2)})).join('');
+  },{duree:8000})),
 
   si(D.muscu, ()=>
   diapo('Musculation','nuit','arcs',c=>{
     const n=somme(D.muscu);
-    return titre(['Côté salle'],c) + T(30,204,f(n),96,{c:'#c8f560',w:900,d:.3,count:1.8}) + T(30,242,'séances de muscu',24,{d:.5}) +
-      (D.muscuMin ? T(30,276,(D.muscuH ? `${f(D.muscuH)} h au total · ` : '')+`${D.muscuMin} min en moyenne`,15,{w:500,d:2.6}) : '') + barresMois(D.muscu,556,214,'#c8f560','#fff',.25,true);
+    return titre(['Côté salle'],c) + T(30,204,f(n),96,{c:'#c8f560',w:900,d:.3,count:1.8}) + T(30,242,`séance${s_(n)} de muscu`,24,{d:.5}) +
+      (D.muscuMin ? T(30,276,(D.muscuH ? `${f(D.muscuH)} h au total · ` : '')+`${D.muscuMin} min en moyenne`,15,{w:500,d:2.6}) : '') +
+      (D.muscuSemaines ? T(30,300,`au moins une séance ${f(D.muscuSemaines)} semaine${s_(D.muscuSemaines)} dans l'année`,13,{w:500,d:3}) : '') + barresMois(D.muscu,556,214,'#c8f560','#fff',.25,true);
   },{duree:6500})),
 
   si(D.muscles, ()=>
@@ -397,7 +430,7 @@ const diapos = [
     const n=D.muscles.length;
     return titre(['Ce que tu as le plus','travaillé'],c) + T(30,196,D.muscles[0][0],52,{c:'#1e4fd0',w:900,d:3,cls:'pop'}) +
       D.muscles.map(([nom,v],i)=>{ const y=242+i*68, l=v/D.muscles[0][1]*200, d=.4+(n-1-i)*.5;
-        return T(30,y,nom,16,{c,d}) + R(30,y+10,l,24,i?'#13230c':'#1e4fd0',{op:i?.28:1,cls:'gx',d:d+.1}) + T(30+l+10,y+28,`${f(v)} séances`,15,{c,d:d+.3,count:.7}); }).join('');
+        return T(30,y,nom,16,{c,d}) + R(30,y+10,l,24,i?'#13230c':'#1e4fd0',{op:i?.28:1,cls:'gx',d:d+.1}) + T(30+l+10,y+28,`${f(v)} séance${s_(v)}`,15,{c,d:d+.3,count:.7}); }).join('');
   },{duree:7000})),
 
   si(D.records.length, ()=>
@@ -408,12 +441,16 @@ const diapos = [
     {duree:9000})),
 
   si(D.temps.length, ()=>
-  diapo('Meilleurs temps','creme','arcs',c=>
-    titre(['Tes meilleurs temps'],c) + D.temps.map(([dist,t,det,rp],i)=>{ const y=132+i*108, d=.4+i*1.9;
+  diapo('Meilleurs temps','creme','arcs',c=>{
+    const serre = D.temps.length>4, pas = serre ? Math.min(74,470/D.temps.length) : 108;
+    return titre(['Tes meilleurs temps'],c) + D.temps.map(([dist,t,det,rp],i)=>{ const y=132+i*pas, d=.4+i*(serre?1.1:1.9);
+      if(serre) return `<g class="up" style="--d:${d}s">${R(24,y,312,pas-8,'#fff',{r:14,op:.65})}${T(40,y+pas/2+2,dist,16,{c,max:70})}</g>` +
+        T(120,y+pas/2-2,t,28,{c:'#d9316b',w:900,max:150,d:d+.3,count:1}) + T(120,y+pas-14,court(det,44),10,{c,max:204,d:d+.8}) +
+        (rp ? `<g class="tampon" style="--d:${d+1}s">${R(292,y+8,32,19,'#d9316b')}${T(308,y+22,'RP',11,{a:'middle',max:28})}</g>` : '');
       return `<g class="up" style="--d:${d}s">${R(24,y,312,94,'#fff',{r:16,op:.65})}${T(40,y+42,dist,19,{c,max:62})}</g>` +
-        T(118,y+52,t,38,{c:'#d9316b',w:900,max:204,d:d+.3,count:1.2}) + T(118,y+76,det,12,{c,max:208,d:d+1.3}) +
-        (rp ? `<g class="tampon" style="--d:${d+1.5}s">${R(40,y+55,34,21,'#d9316b')}${T(57,y+70,'RP',12,{a:'middle',max:30})}</g>` : ''); }).join(''),
-    {duree:10500})),
+        T(118,y+52,t,38,{c:'#d9316b',w:900,max:204,d:d+.3,count:1.2}) + T(118,y+76,court(det,44),12,{c,max:208,d:d+1.3}) +
+        (rp ? `<g class="tampon" style="--d:${d+1.5}s">${R(40,y+55,34,21,'#d9316b')}${T(57,y+70,'RP',12,{a:'middle',max:30})}</g>` : ''); }).join('');
+  },{duree:10500})),
 
   chapitre(4,social?'La bande':'La foulée',social?'Ceux qui t\'ont accompagné':'Ce qui t\'a porté','prune','feuilles'),
 
@@ -422,53 +459,51 @@ const diapos = [
     titre(['On t\'a applaudi'],c) +
     '<g class="pop" style="--d:.3s"><path d="M180,142 l16,36 39,4 -29,27 8,39 -34,-20 -34,20 8,-39 -29,-27 39,-4z" fill="#fff27a"/></g>' +
     T(180,394,f(D.kudos),112,{a:'middle',w:900,d:.6,count:2}) + T(180,438,'kudos reçus',30,{a:'middle',c:'#fff27a',w:900,d:.8}) +
-    T(180,482,`${D.kudosMoy} par sortie, sur ${f(D.sorties)} sorties`,16,{a:'middle',w:500,d:3}),
+    T(180,482,`${D.kudosMoy} par sortie, sur ${f(D.sorties)} sortie${s_(D.sorties)}`,16,{a:'middle',w:500,d:3}),
     {duree:6000, evts:[[2.7,()=>eclat(180,196,26)]]})),
 
   si(D.topSortie, ()=>
   diapo('Sortie la plus applaudie','citron','arcs',c=>{
-    const s = D.topSortie, trace = courbe(s.points);
+    const s = D.topSortie;
     return titre(['Ta sortie la plus','applaudie'],c) + T(30,226,f(s.kudos),86,{c:'#1e4fd0',w:900,d:4,count:true,cls:'pop'}) +
-      T(30,262,'kudos',28,{c,w:900,d:4.2}) + T(30,312,s.nom,21,{c,d:.5}) + T(30,340,s.detail,15,{c,w:500,d:.7}) +
-      `<path d="${trace}" pathLength="1" fill="none" stroke="#1e4fd0" stroke-width="5" stroke-linecap="round" class="draw" style="--d:.9s;--t:3s"/><g class="pop" style="--d:.8s"><circle cx="62" cy="440" r="9" fill="#13230c" stroke="#fff" stroke-width="3"/></g>`;
+      T(30,262,'kudos',28,{c,w:900,d:4.2}) + coupe(s.nom,21,800,300,3).map((l,k)=>T(30,312+k*26,l,21,{c,d:.5+k*.1,max:300})).join('') + T(30,312+coupe(s.nom,21,800,300,3).length*26+2,s.detail,15,{c,w:500,d:.9}) +
+      (s.trace?.length ? `<path d="${chemin(s.trace,180,492,100)}" pathLength="1" fill="none" stroke="#1e4fd0" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" class="draw" style="--d:.9s;--t:3s"/>` : '');
   },{duree:7500})),
 
-  si(D.fans?.length===3, ()=>
+  si(D.fans?.length, ()=>
   diapo('Tes plus grands fans','prune','arcs',c=>
-    titre(['Tes plus grands fans'],c) + podium(D.fans,'kudos',[0,1,2]),
+    titre(['Tes plus grands fans'],c) + podium(D.fans,'kudos',D.photos?.fans),
     {duree:10500, evts:[[PODIUM_1,()=>eclat(180,252,46)]]})),
 
-  si(D.partenaires?.length===3, ()=>
+  si(D.partenaires?.length, ()=>
   diapo('Partenaires','nuit','bandes',c=>
-    titre(['Tes partenaires','d\'entraînement'],c) + podium(D.partenaires,'sorties',[2,0,1]),
+    titre(['Tes partenaires','d\'entraînement'],c) + podium(D.partenaires,'sorties',D.photos?.partenaires),
     {duree:10500, evts:[[PODIUM_1,()=>eclat(180,252,46)]]})),
 
   si(D.chaussures.length, ()=>
-  diapo('Chaussures','creme','arcs',c=>{
+  diapo('Chaussures','nuit','arcs',c=>{
     const max=Math.max(1,...D.chaussures.map(p=>p[1])), tot=Math.max(1,somme(D.chaussures.map(p=>p[1])));
-    return titre(['Celles qui t\'ont porté'],c) + D.chaussures.map(([nom,km],i)=>{
-      const y=140+i*142, col=['#1e4fd0','#2f8f4e','#d9316b'][i], d=.4+i*1.3;
-      return `<g class="up" style="--d:${d}s">${R(24,y,312,128,'#fff',{r:16,op:.7})}` +
-        `<g transform="translate(40 ${y+18})"><path d="M2,6 C2,2 6,0 10,2 L22,10 C28,12 33,9 35,6 L52,20 C64,23 68,27 68,33 H2Z" fill="${col}"/><rect x="0" y="33" width="70" height="7" rx="3.5" fill="#2b1a12"/><path d="M33,13 l-6,7 M41,17 l-6,7" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></g>` +
-        T(126,y+32,nom,18,{c,max:194}) + R(40,y+80,280,8,'#2b1a12',{op:.12}) + '</g>' +
-        T(126,y+66,`${f(km)} km`,30,{c:col,w:900,max:194,d:d+.2,count:1}) + R(40,y+80,km/max*280,8,col,{cls:'gx',d:d+.3}) +
-        T(40,y+113,`${Math.round(km/tot*100)}\u00a0% de ces kilomètres`,13,{c,w:500,d:d+.6});
-    }).join('');
-  },{duree:8000})),
+    return titre(['Celles qui t\'ont porté'],c) + D.chaussures.slice(0,4).map(([nom,km,det],i)=>{
+      const y=138+i*76, d=.4+i*.8, l=Math.max(10,km/max*212);
+      return T(30,y,nom,17,{d}) + R(30,y+11,l,20,i?'#fff':'#c8f560',{op:i?.35:1,cls:'gx',d:d+.15}) +
+        T(30+l+9,y+27,`${f(km)} km`,16,{d:d+.4,count:1,max:80}) + T(30,y+48,det || `${Math.round(km/tot*100)}\u00a0% de ces kilomètres`,12,{w:500,d:d+.5,op:.75});
+    }).join('') + (D.chaussuresRecords?.length ? T(30,460,'Sur tes records',18,{c:'#c8f560',w:900,d:3.9}) +
+      D.chaussuresRecords.slice(0,4).map(([a,b],i)=>T(30,490+i*30,a,14,{d:4.3+i*.4,max:140}) + T(180,490+i*30,b,14,{d:4.45+i*.4,max:160})).join('') : '');
+  },{duree:9000})),
 
   chapitre(5,'L\'arrivée','Ce que tu laisses derrière toi','nuit','etoiles'),
 
-  si(D.traces.length, ()=>
+  si(D.traces.length>=4, ()=>
   diapo('Tes tracés','nuit','arcs',c=>{
     const n=D.traces.length, col=Math.min(5,Math.ceil(Math.sqrt(n))), pas=Math.min(300/col, 370/Math.ceil(n/col), 180);
     return titre(['Toutes ces formes,','c\'est toi'],c,[0,2.6]) + D.traces.map((segments,i)=>{
       const x=180-col*pas/2+(i%col+.5)*pas, y=170+(Math.floor(i/col)+.5)*pas, r=pas*.4;
-      const trace=segments.map(s=>'M'+s.map(([a,b])=>`${(x+a*r).toFixed(1)},${(y+b*r).toFixed(1)}`).join(' L')).join(' ');
+      const trace=chemin(segments,x,y,r);
       return `<path d="${trace}" pathLength="1" fill="none" stroke="${['#c8f560','#fff','#ff8fb0','#7cd8ff'][i%4]}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="draw" style="--d:${(.3+i*.09).toFixed(2)}s;--t:1.4s"/>`;
     }).join('') + T(180,586,'Les 300 premiers et derniers mètres sont masqués',11,{a:'middle',w:500,d:3,op:.6});
   },{duree:6500})),
 
-  si(D.total.act>D.activites && D.total.km, ()=>
+  si(D.total && D.total.act>D.activites && D.total.km, ()=>
   diapo('Depuis le début','creme','arcs',c=>
     titre(['Et depuis le début'],c) + T(30,150,`depuis ${D.total.depuis}`,18,{c:'#d9316b',d:.3}) +
     T(180,312,f(D.total.km),112,{a:'middle',c,w:900,d:.6,count:2.2}) + T(180,356,'kilomètres',30,{a:'middle',c:'#d9316b',w:900,d:.8}) +
@@ -484,8 +519,8 @@ const diapos = [
     {duree:8000, evts:[[3.7,()=>eclat(180,300,50)]]}),
 
   diapo('Ton année','nuit','piste',c=>
-    T(30,100,`L'année ${de(D.nom)}${D.nom}`,32,{w:900,d:.3}) + T(30,128,D.profil[0],18,{c:'#c8f560',d:.6}) +
-    [D.km&&[`${f(D.km)} km`,'parcourus'],D.h&&[`${f(D.h)} h`,'en mouvement'],[f(D.jours),'jours actifs'],D.dplus&&[`${f(D.dplus)} m`,'de dénivelé'],[`${f(D.serie)} sem.`,'d\'affilée'],[f(D.activites),'activités']].filter(Boolean).map(([v,u],i)=>{
+    T(30,100,D.nom ? `L'année ${de(D.nom)}${D.nom}` : 'Mon année',32,{w:900,d:.3}) + T(30,128,D.profil[0],18,{c:'#c8f560',d:.6}) +
+    [D.km&&[`${f(D.km)} km`,'parcourus'],D.h&&[`${f(D.h)} h`,'en mouvement'],[f(D.jours),`jour${s_(D.jours)} actif${s_(D.jours)}`],D.dplus&&[`${f(D.dplus)} m`,'de dénivelé'],D.serie&&[`${f(D.serie)} sem.`,'d\'affilée'],[f(D.activites),`activité${s_(D.activites)}`]].filter(Boolean).map(([v,u],i)=>{
       const x=i%2?188:30, y=202+Math.floor(i/2)*88, d=1+i*.5;
       return T(x,y,v,34,{w:900,max:142,d,count:.9}) + T(x,y+22,u,14,{w:500,d:d+.1,op:.85});
     }).join('') +
@@ -503,7 +538,12 @@ const scene=$('scene'), carte=$('carte'), vue=$('vue'), toile=$('confettis'), fi
 const calme = matchMedia('(prefers-reduced-motion: reduce)');
 const N = diapos.length;
 const ICONES = { pause:'<svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg>', lire:'<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>' };
-let i=-1, ecoule=0, enPause=calme.matches, tenu=false, avant=0, vuA=0, compteurs=[], evts=[];
+let i=-1, ecoule=0, enPause=calme.matches, tenu=false, avant=0, vuA=0, compteurs=[];
+/* Film : `film` est la diapo construite (null tant que la lecture est normale). */
+let film=null;
+const reduit = () => calme.matches && film===null;
+/* Pont vers l'appli Android, absent dans un navigateur. */
+const PONT = window.Foulee || null;
 const duree = () => diapos[i].duree;
 
 /* Chapitres : chaque diapo connaît le sien. Le fil du bas suit l'avancement réel du récit
@@ -527,7 +567,7 @@ function boutonPause(){
 }
 /* Nombres et chronos qui défilent, chacun à partir de son propre délai. */
 function prepare(svg){
-  if(calme.matches) return [];
+  if(reduit()) return [];
   return [...svg.querySelectorAll('[data-c]')].map(el=>{
     const s=el.dataset.c, d=+el.dataset.d, l=+el.dataset.l, h=s.match(/\d+(?::\d\d)+/), m=h||s.match(/\d(?:[\d\u00a0]*\d)?/);
     if(!m) return null;
@@ -540,15 +580,30 @@ function prepare(svg){
     return {el,s,d,l,rend:k=>s.replace(m[0],f(Math.round(n*k)))};
   }).filter(Boolean);
 }
-function anime(t){
-  const s=(t-vuA)/1000;
+/* Compteurs et confettis sont des fonctions du temps `s` (secondes depuis le début de la diapo). */
+function anime(s){
   for(const c of compteurs){
-    if(c.fini) continue;
-    const p=Math.min(1,Math.max(0,(s-c.d-.1)/c.l));
-    c.el.textContent = p===1 ? c.s : c.rend(1-Math.pow(1-p,3));
-    c.fini = p===1;
+    const p=Math.min(1,Math.max(0,(s-c.d-.1)/c.l)), texte = p===1 ? c.s : c.rend(1-Math.pow(1-p,3));
+    if(c.el.textContent!==texte) c.el.textContent = texte;
   }
-  for(const e of evts) if(!e.fait && s>=e.t){ e.fait=true; e.fn(); }
+  confettis(s);
+}
+/* Titre de chapitre et couleurs de la diapo `k`. */
+function habille(k){
+  const d = diapos[k];
+  $('chap').textContent = d.dans ? `${d.dans[0]} · ${d.dans[1]}` : '';
+  $('haut').style.color = d.encre;
+  fil.style.color = d.fil || d.encre;
+}
+/* Les classes de transition [nouvelle, ancienne] vers la diapo `k`. */
+function entree(neuf,k,sens){
+  if(diapos[k].chap && sens>0){
+    const g=geo();
+    neuf.style.setProperty('--ix',`${(g.ox+(30+filP*300)*g.k).toFixed(0)}px`);
+    neuf.style.setProperty('--iy',`${(g.oy+605*g.k).toFixed(0)}px`);
+    return ['iris',null];
+  }
+  return sens>0 ? ['vientD','sortG'] : ['vientG','sortD'];
 }
 function montre(n,force){
   n = Math.max(0,Math.min(N-1,n));
@@ -561,30 +616,57 @@ function montre(n,force){
   const neuf = scene.lastElementChild;
   neuf.classList.add('anim');
   if(vieux && !premier && !calme.matches){
-    if(d.chap && sens>0){
-      const g=geo();
-      neuf.style.setProperty('--ix',`${(g.ox+(30+filP*300)*g.k).toFixed(0)}px`);
-      neuf.style.setProperty('--iy',`${(g.oy+605*g.k).toFixed(0)}px`);
-      neuf.classList.add('iris');
-    } else {
-      neuf.classList.add(sens>0?'vientD':'vientG');
-      vieux.classList.add(sens>0?'sortG':'sortD');
-    }
+    const [a,b] = entree(neuf,i,sens);
+    neuf.classList.add(a); if(b) vieux.classList.add(b);
     setTimeout(()=>{ vieux.remove(); neuf.classList.remove('iris','vientD','vientG'); },900);
   } else if(vieux) vieux.remove();
   vuA = performance.now();
   compteurs = prepare(neuf);
-  evts = calme.matches ? [] : (d.evts||[]).map(([t,fn])=>({t,fn}));
-  anime(vuA);
+  nettoie();
+  lance(i);
+  anime(0);
   barres.forEach((b,k)=>b.style.transform=`scaleX(${k<i?1:0})`);
   $('prec').disabled = i===0; $('suiv').disabled = i===N-1;
-  $('chap').textContent = d.dans ? `${d.dans[0]} · ${d.dans[1]}` : '';
-  $('haut').style.color = d.encre;
-  fil.style.color = d.fil || d.encre;
-  history.replaceState(null,'',`#${i+1}`);
+  habille(i);
+  try{ history.replaceState(null,'',`#${i+1}`); }catch(e){}
   boutonPause();
-  nettoie();
   if(premier || calme.matches){ placeFil(avancee()); pose(); }
+}
+
+/* ---------- Film : la même image pour le même instant, quel que soit le chemin pour y arriver ---------- */
+function va(ms){
+  if(film===null){
+    film = -1; enPause = true;
+    document.body.classList.add('export');
+    vue.hidden = true; menu.hidden = true; $('app').inert = false;
+    nettoie();
+  }
+  ms = Math.max(0,Math.min(TOTAL-1,ms));
+  let k = N-1; while(DEBUTS[k]>ms) k--;
+  const e = ms-DEBUTS[k];
+  if(k!==film){
+    film = i = k;
+    scene.innerHTML = (k ? diapos[k-1].svg() : '') + diapos[k].svg();
+    for(const el of scene.children) el.classList.add('anim');
+    compteurs = prepare(scene.lastElementChild);
+    habille(k);
+    lance(k);
+  }
+  const neuf = scene.lastElementChild, vieux = k ? scene.firstElementChild : null, passage = e<900;
+  if(vieux){
+    filP = DEBUTS[k]/TOTAL;
+    const [a,b] = entree(neuf,k,1);
+    neuf.classList.toggle(a,passage); if(b) vieux.classList.toggle(b,passage);
+    vieux.style.display = passage ? '' : 'none';
+  }
+  for(const a of document.getAnimations()){
+    a.pause();
+    const passe = /^(vient|sort|iris)/.test(a.animationName||'');
+    a.currentTime = !passe && vieux && vieux.contains(a.effect.target) ? diapos[k-1].duree+e : e;
+  }
+  anime(e/1000);
+  placeFil(ms/TOTAL);
+  elan = 1; foulee = .9+ms/1000*Math.PI*2*1.45; pose();
 }
 
 /* ---------- Le fil de l'année : un coureur qui va de janvier à décembre ---------- */
@@ -619,45 +701,47 @@ function pose(){
   membres[5].setAttribute('cx',n(sx+1.5)); membres[5].setAttribute('cy',n(sy-4.9));
 }
 
-/* ---------- Confettis ---------- */
-let grains=[], fete=0;
+/* ---------- Confettis : trajectoire calculée depuis l'instant de départ, hasard à graine fixe ---------- */
+let grains=[], depart=0, hasard=graine(1), dessines=false;
 const TEINTES = ['#c8f560','#ffc445','#ff8fb0','#fff'];
 function nettoie(){
-  grains = [];
-  toile.width = carte.clientWidth; toile.height = carte.clientHeight;
+  const r = devicePixelRatio||1;
+  toile.width = carte.clientWidth*r; toile.height = carte.clientHeight*r;
+  toile.getContext('2d').setTransform(r,0,0,r,0,0);
 }
-function souffle(){
-  if(fete) return;
-  const x = toile.getContext('2d');
-  let av = performance.now();
-  const pas = t => {
-    const dt = Math.min(.05,(t-av)/1000); av = t;
-    x.clearRect(0,0,toile.width,toile.height);
-    grains = grains.filter(q=>q.vie>0 && q.y<toile.height+20);
-    for(const q of grains){
-      q.vy += q.g*dt; q.x += q.vx*dt; q.y += q.vy*dt; q.a += q.r*dt; q.vie -= dt;
-      x.save(); x.globalAlpha = Math.min(1,q.vie*2)*.9; x.translate(q.x,q.y); x.rotate(q.a); x.fillStyle = q.c; x.fillRect(-4,-2,8,4); x.restore();
-    }
-    fete = grains.length ? requestAnimationFrame(pas) : 0;
-  };
-  fete = requestAnimationFrame(pas);
+function lance(k){
+  grains = []; hasard = graine(k*977+13); for(let n=0;n<8;n++) hasard();
+  if(reduit()) return;
+  for(const [t,fn] of diapos[k].evts||[]){ depart = t; fn(); }
+}
+function confettis(s){
+  if(!grains.length && !dessines) return;
+  const x = toile.getContext('2d'), l = carte.clientWidth, h = carte.clientHeight;
+  x.clearRect(0,0,l,h); dessines = false;
+  for(const q of grains){
+    const t = s-q.t0;
+    if(t<0 || t>=q.vie) continue;
+    const y = q.y+q.vy*t+q.g*t*t/2;
+    if(y>=h+20) continue;
+    dessines = true;
+    x.save(); x.globalAlpha = Math.min(1,(q.vie-t)*2)*.9; x.translate(q.x+q.vx*t,y); x.rotate(q.a+q.r*t); x.fillStyle = q.c; x.fillRect(-4,-2,8,4); x.restore();
+  }
 }
 /* Éclat depuis un point de la diapo (coordonnées du dessin, 360 × 640). */
 function eclat(vx,vy,n){
   const g = geo();
   for(let k=0;k<n;k++){
-    const a=Math.random()*Math.PI*2, v=(80+Math.random()*220)*g.k;
-    grains.push({x:g.ox+vx*g.k, y:g.oy+vy*g.k, vx:Math.cos(a)*v, vy:Math.sin(a)*v-140*g.k, g:520*g.k, a, r:(Math.random()-.5)*14, vie:1.2+Math.random()*.9, c:TEINTES[k%4]});
+    const a=hasard()*Math.PI*2, v=(80+hasard()*220)*g.k;
+    grains.push({t0:depart, x:g.ox+vx*g.k, y:g.oy+vy*g.k, vx:Math.cos(a)*v, vy:Math.sin(a)*v-140*g.k, g:520*g.k, a, r:(hasard()-.5)*14, vie:1.2+hasard()*.9, c:TEINTES[k%4]});
   }
-  souffle();
 }
 function pluie(){
-  const l=toile.width, h=toile.height;
-  for(let k=0;k<90;k++) grains.push({x:Math.random()*l, y:-20-Math.random()*h*.7, vx:(Math.random()-.5)*40, vy:120+Math.random()*120, g:25, a:Math.random()*6, r:(Math.random()-.5)*8, vie:4.5+Math.random()*2, c:TEINTES[k%4]});
-  souffle();
+  const l=carte.clientWidth, h=carte.clientHeight;
+  for(let k=0;k<90;k++) grains.push({t0:depart, x:hasard()*l, y:-20-hasard()*h*.7, vx:(hasard()-.5)*40, vy:120+hasard()*120, g:25, a:hasard()*6, r:(hasard()-.5)*8, vie:4.5+hasard()*2, c:TEINTES[k%4]});
 }
 
 function boucle(t){
+  if(film!==null) return;
   const dt = Math.min(100,t-avant); avant = t;
   const court = !enPause && !tenu && vue.hidden && ecoule<duree();
   if(court){
@@ -665,7 +749,7 @@ function boucle(t){
     barres[i].style.transform = `scaleX(${Math.min(1,ecoule/duree())})`;
     if(ecoule>=duree()){ if(i<N-1) montre(i+1); else boutonPause(); }
   }
-  anime(t);
+  anime((t-vuA)/1000);
   if(!calme.matches){
     const but = avancee();
     placeFil(Math.abs(but-filP)<.0005 ? but : filP+(but-filP)*Math.min(1,dt/160));
@@ -714,7 +798,11 @@ function dit(texte){
   clearTimeout(motFin); motFin = setTimeout(()=>$('mot').classList.remove('la'),2200);
 }
 function fige(){ enPause = true; boutonPause(); }
+const base64 = blob => new Promise((ok,non)=>{ const l = new FileReader(); l.onload = ()=>ok(String(l.result).split(',')[1]); l.onerror = non; l.readAsDataURL(blob); });
+/* Dans l'appli : Kotlin reçoit l'image et affiche son propre message. */
+async function confie(geste,k){ fige(); PONT[geste](k, await base64(await image(k))); }
 async function enregistre(k,mot='Image enregistrée'){
+  if(PONT) return confie('enregistrer',k);
   fige();
   const blob = await image(k), nom = nomImage(k), fichier = new File([blob],nom,{type:'image/png'});
   if(matchMedia('(pointer: coarse)').matches && navigator.canShare?.({files:[fichier]})){
@@ -726,6 +814,7 @@ async function enregistre(k,mot='Image enregistrée'){
 }
 /* Copie dans le presse-papiers ; si le navigateur refuse, l'image est enregistrée à la place. */
 async function copie(k){
+  if(PONT) return confie('copier',k);
   fige();
   try{
     if(!navigator.clipboard?.write || !window.ClipboardItem) throw new Error('presse-papiers absent');
@@ -742,6 +831,8 @@ function ouvreMenu(oui){
 $('png').onclick = ()=>ouvreMenu(menu.hidden);
 $('copier').onclick = ()=>{ ouvreMenu(false); copie(i); };
 $('garder').onclick = ()=>{ ouvreMenu(false); enregistre(i); };
+$('partager').hidden = !PONT;
+$('partager').onclick = ()=>{ ouvreMenu(false); confie('partager',i); };
 addEventListener('pointerdown',e=>{ if(!menu.hidden && !e.target.closest('#menu,#png')) ouvreMenu(false); },true);
 
 /* ---------- Vue d'ensemble ---------- */
@@ -760,10 +851,11 @@ function ouvre(){
     });
   }
   vue.hidden=false; $('app').inert=true;
+  PONT?.grille(true);
   minis().forEach((b,k)=>b.setAttribute('aria-current',k===i));
   minis()[i].focus();
 }
-function ferme(){ vue.hidden=true; $('app').inert=false; $('tout').focus(); }
+function ferme(){ vue.hidden=true; $('app').inert=false; $('tout').focus(); PONT?.grille(false); }
 $('tout').onclick = ouvre;
 $('ferme').onclick = ferme;
 
@@ -789,7 +881,19 @@ addEventListener('keydown',e=>{
 });
 addEventListener('resize',nettoie);
 
-montre((parseInt(location.hash.slice(1),10)||1)-1,true);
+/* Pilotage par l'appli. `ferme` dit s'il y avait un menu ou la grille à fermer. */
+window.rewind = {
+  duree: () => TOTAL,
+  va,
+  image,
+  ferme(){
+    if(!menu.hidden){ ouvreMenu(false); return true; }
+    if(!vue.hidden){ ferme(); return true; }
+    return false;
+  }
+};
+
+montre(D.depart ?? (parseInt(location.hash.slice(1),10)||1)-1,true);
 requestAnimationFrame(t=>{ avant=t; requestAnimationFrame(boucle); });
 </script>
 </body>

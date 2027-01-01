@@ -4,20 +4,17 @@ import fr.foulee.app.data.ActivityRow
 import fr.foulee.app.data.Db
 import fr.foulee.app.data.Sample
 import fr.foulee.app.domain.PersonalRecords
+import fr.foulee.app.domain.RewindJson
 import fr.foulee.app.domain.YearExtras
 import fr.foulee.app.domain.YearReview
 import fr.foulee.app.sync.Kudoer
 import fr.foulee.app.sync.Shoe
 import fr.foulee.app.sync.StravaActivity
 import fr.foulee.app.ui.AppState
-import fr.foulee.app.ui.WrappedArt
-import java.io.File
 import java.time.LocalDate
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,11 +22,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class YearReviewTest {
     private var next = 1L
     private fun run(date: String, km: Double, seconds: Double, type: String = "running", title: String? = null, climb: Double = 40.0) =
@@ -88,24 +83,6 @@ class YearReviewTest {
     )
 
     private fun fan(id: Int) = Kudoer("$id", listOf("Camille D.", "Sacha M.", "Noa B.", "Lou R.")[id], "https://exemple.invalid/$id.png")
-
-    /** An invented face, drawn: no real picture in the examples. */
-    private fun avatar(skin: Long, back: Long): android.graphics.Bitmap {
-        val image = android.graphics.Bitmap.createBitmap(200, 200, android.graphics.Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(image)
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        canvas.drawColor(back.toInt())
-        paint.color = skin.toInt()
-        canvas.drawCircle(100f, 90f, 52f, paint)
-        canvas.drawOval(30f, 145f, 170f, 290f, paint)
-        paint.color = 0xFF2A1A10.toInt()
-        canvas.drawCircle(80f, 82f, 7f, paint)
-        canvas.drawCircle(120f, 82f, 7f, paint)
-        paint.style = android.graphics.Paint.Style.STROKE
-        paint.strokeWidth = 7f
-        canvas.drawArc(75f, 85f, 125f, 120f, 20f, 140f, false, paint)
-        return image
-    }
 
     private fun gym(date: String, name: String) = ActivityRow(next++, "$date 18:00:00", "strength_training", null, 3300.0, null, null, null, null, name, null, calories = 280.0)
 
@@ -203,15 +180,22 @@ class YearReviewTest {
         assertEquals(listOf("3 min 30" to 6), YearExtras.efforts("6 × 3 min 30 (r : 1 min)"))
     }
 
+    private fun json(r: YearReview) = RewindJson.of(r, null, emptyList())
+
+    private fun JSONObject.none(vararg keys: String) = keys.forEach { assertFalse(it, has(it)) }
+
     @Test
-    fun sansDonneeLesDiaposSontMasquees() {
+    fun `without data the page is given nothing to show`() {
         val r = YearReview.of(listOf(run("2026-05-04", 8.0, 2400.0), run("2026-05-11", 8.0, 2400.0), run("2026-05-18", 8.0, 2400.0)), 2026, today)!!
-        val hidden = listOf("COMPARE", "CLIMB", "ZONES", "BESTS", "SESSIONS", "REPS", "STRENGTH", "MUSCLES", "KUDOS", "TOP_KUDOS", "FANS", "PARTNERS", "SHOES", "SHAPES", "LIFETIME")
-        assertTrue(WrappedArt.slides(r, 0).none { it.name in hidden })
+        val out = json(r)
+        out.none("avant", "zones", "fractio", "competitions", "repetition", "muscu", "muscles", "kudos", "topSortie", "fans", "partenaires", "chaussuresRecords", "total")
+        assertEquals(0, out.getJSONArray("temps").length())
+        assertEquals(0, out.getJSONArray("chaussures").length())
+        assertEquals(0, out.getJSONArray("traces").length())
         // A single giver: the total is told, not a podium
-        val one = YearReview.of(listOf(outing(run("2026-05-04", 8.0, 2400.0), listOf(fan(0))), run("2026-05-11", 8.0, 2400.0), run("2026-05-18", 8.0, 2400.0)), 2026, today)!!
-        assertTrue(WrappedArt.Slide.KUDOS in WrappedArt.slides(one, 0))
-        assertTrue(WrappedArt.Slide.FANS !in WrappedArt.slides(one, 0))
+        val one = json(YearReview.of(listOf(outing(run("2026-05-04", 8.0, 2400.0), listOf(fan(0))), run("2026-05-11", 8.0, 2400.0), run("2026-05-18", 8.0, 2400.0)), 2026, today)!!)
+        assertTrue(one.has("kudos"))
+        one.none("fans")
     }
 
     @Test
@@ -227,48 +211,49 @@ class YearReviewTest {
     private fun bare(date: String, time: String = "07:30:00", type: String = "running", km: Double? = 8.0, seconds: Double? = 2400.0, climb: Double? = null) =
         ActivityRow(next++, "$date $time".trim(), type, km?.times(1000), seconds, null, null, null, null, "Sortie", climb)
 
-    private fun slidesOf(list: List<ActivityRow>) = YearReview.of(list, 2026, today)!!.let { it to WrappedArt.slides(it, 0).map { s -> s.name } }
+    private fun reviewOf(list: List<ActivityRow>) = YearReview.of(list, 2026, today)!!
 
     @Test
     fun heureMasqueeOuVide() {
-        val (r, _) = slidesOf(listOf(bare("2026-05-04", "00:00:00"), bare("2026-05-11", "00:00:00"), bare("2026-05-18", "")))
+        val r = reviewOf(listOf(bare("2026-05-04", "00:00:00"), bare("2026-05-11", "00:00:00"), bare("2026-05-18", "")))
         assertNull(r.extras.slot)
         assertNull(r.favouriteMoment)
         assertTrue(r.momentCounts.isEmpty())
         // Only the known starts count in the share
-        val (mixed, _) = slidesOf(listOf(bare("2026-05-04", "00:00:00"), bare("2026-05-11", "18:00:00"), bare("2026-05-18", "18:10:00")))
+        val mixed = reviewOf(listOf(bare("2026-05-04", "00:00:00"), bare("2026-05-11", "18:00:00"), bare("2026-05-18", "18:10:00")))
         assertEquals(100, mixed.extras.slot!!.share)
     }
 
     @Test
     fun deniveleCaloriesCoeurTracesAbsents() {
-        val (r, slides) = slidesOf(listOf(bare("2025-01-06"), bare("2025-05-04"), bare("2026-05-04"), bare("2026-05-11", climb = 0.0), bare("2026-05-18")))
-        assertTrue(listOf("CLIMB", "ZONES", "BESTS", "SHAPES").none { it in slides })
+        val r = reviewOf(listOf(bare("2025-01-06"), bare("2025-05-04"), bare("2026-05-04"), bare("2026-05-11", climb = 0.0), bare("2026-05-18")))
+        val out = json(r)
+        out.none("zones")
+        assertEquals(0, out.getInt("dplus"))
+        assertEquals(0, out.getJSONArray("temps").length())
+        assertEquals(0, out.getJSONArray("traces").length())
         // No figure from the watch: estimated
         assertEquals(r.count, r.extras.calories!!.estimated)
         assertNull(r.highest)
         assertNull(r.fastest)
-        assertTrue(r.comparisons.none { it.first.startsWith("Dénivelé") })
-        assertTrue(WrappedArt.totalRows(r).none { it.second == "m de D+" })
-        assertTrue(WrappedArt.summaryFigures(r).none { it.second == "de dénivelé" })
+        assertFalse(out.getJSONObject("avant").has("dplus"))
     }
 
     @Test
     fun distanceEtDureeAbsentes() {
         val gyms = listOf("2025-01-06", "2025-02-03", "2026-05-04", "2026-05-11", "2026-05-18").map { bare(it, type = "strength_training", km = null) }
-        val (r, slides) = slidesOf(gyms)
-        assertTrue(listOf("TOTALS", "RECORDS", "LIFETIME").none { it in slides })
+        val r = reviewOf(gyms)
+        val out = json(r)
+        assertEquals(0, out.getInt("km"))
+        assertEquals(0, out.getJSONArray("records").length())
+        out.none("total")
         assertNull(r.longest)
         assertNull(r.biggestWeek)
-        assertTrue(r.comparisons.none { it.first.startsWith("Distance") })
-        assertTrue(WrappedArt.summaryFigures(r).none { it.second == "parcourus" })
-        val (timeless, without) = slidesOf(listOf("2026-05-04", "2026-05-11", "2026-05-18").map { bare(it, seconds = null) })
+        assertFalse(out.getJSONObject("avant").has("km"))
+        val timeless = reviewOf(listOf("2026-05-04", "2026-05-11", "2026-05-18").map { bare(it, seconds = null) })
         // The biggest month is told in kilometres: it stays without durations
-        assertTrue("MONTHS" in without)
-        assertTrue(WrappedArt.totalRows(timeless).none { it.second == "heures" })
-        assertTrue(WrappedArt.summaryFigures(timeless).none { it.second == "en mouvement" })
-        // Drawn without a crash, whatever is missing
-        listOf(r, timeless).forEach { year -> WrappedArt.slides(year, 0).forEach { WrappedArt.render(year, it, null, emptyList()) } }
+        assertTrue(timeless.monthDistance.any { it > 0 })
+        assertEquals(0, json(timeless).getInt("h"))
     }
 
     @Test
@@ -283,10 +268,14 @@ class YearReviewTest {
         state.showLocal()
         val snap = state.snapshot!!
         assertTrue(snap.activities.isEmpty())
-        val (r, slides) = slidesOf(snap.activities + snap.stravaOnly)
+        val r = reviewOf(snap.activities + snap.stravaOnly)
         assertEquals(3, r.count)
-        assertTrue(listOf("CLIMB", "ZONES", "BESTS", "SHAPES", "KUDOS", "SHOES").none { it in slides })
-        WrappedArt.slides(r, 0).forEach { WrappedArt.render(r, it, null, emptyList()) }
+        val out = json(r)
+        out.none("zones", "kudos")
+        assertEquals(0, out.getInt("dplus"))
+        assertEquals(0, out.getJSONArray("temps").length())
+        assertEquals(0, out.getJSONArray("chaussures").length())
+        assertEquals(0, out.getJSONArray("traces").length())
     }
 
     private fun bare(id: Long, date: String, type: String, km: Double?, seconds: Double?, calories: Double? = null, time: String = "07:30:00") =
@@ -328,58 +317,5 @@ class YearReviewTest {
         assertNull(YearExtras.fastest(curve(4000.0, 4.0), 5000.0))
         // A GPS jump is not a record
         assertNull(YearExtras.fastest(listOf(Sample(0.0, 0.0, null, null, null), Sample(1200.0, 30.0, null, null, null)), 1000.0))
-    }
-
-    /** Every slide is drawn; with WRAPPED_OUT=<folder> the images are written there to be looked at. */
-    @Test
-    fun lesDiaposSeDessinent() {
-        val list = ArrayList<ActivityRow>()
-        var day = LocalDate.of(2025, 1, 2)
-        var i = 0
-        while (day <= today) {
-            val interval = i % 4 == 1
-            val row = run(day.toString(), 6.0 + i % 9, (6.0 + i % 9) * 270, title = if (interval) "2 × (6 × 200 m) + 3 × 1000 m (r : 2 min 30)" else null, climb = 60.0 + i % 7 * 90)
-            val fans = (0..3).filter { i % (it + 2) != 0 }.map(::fan) + List(i % 17) { Kudoer("x$i-$it", "Autre P.") }
-            if (i == 40) list.add(written(day.toString(), 10.0, 2222.0, "10 km des remparts", "Nouveau RP 10 km 37'02", vives))
-            if (i == 90) list.add(written(day.toString(), 21.1, 5028.0, "Semi du canal RP", shoe = vives))
-            val mates = (0..2).filter { i % (it + 3) == 0 }.map(::fan)
-            list.add(outing(row, fans, listOf(300.0, 1500.0, 400.0, 250.0, 60.0), if (day.monthValue == 1) -3.0 else 14.0, mates, if (i % 4 == 0) vives else rondes))
-            if (i % 11 == 0) list.add(run(day.toString(), 30.0, 4200.0, type = "cycling"))
-            if (i % 3 == 0) list.add(gym(day.toString(), listOf("Pecs triceps", "Dos biceps", "Jambes", "Pecs épaules", "Abdos gainage")[i % 5]))
-            day = day.plusDays((2 + i % 3).toLong())
-            i++
-        }
-        val r = YearReview.of(list, 2026, today) { id -> curve(12_000.0, 3.9 + id % 5 * 0.1) }!!
-        val tracks = (1..40).map { k -> (0..60).map { 48.0 + 0.01 * sin(it * PI / 30) * (1 + 0.3 * sin(it * k * PI / 90)) to 2.0 + 0.015 * cos(it * PI / 30) * (1 + k % 3 * 0.2) } }
-        val out = System.getenv("WRAPPED_OUT")?.let { File(it).apply { mkdirs() } }
-        val slides = WrappedArt.slides(r, tracks.size)
-        assertEquals(WrappedArt.Slide.entries.size, slides.size)
-        // Huge figures, to look at the alignment (WRAPPED_BIG=<folder>)
-        System.getenv("WRAPPED_BIG")?.let { folder ->
-            val huge = (0..1500).map { run(today.minusDays(it % 700L).toString(), 160.0, 86_000.0, climb = 4800.0) }
-            val big = YearReview.of(huge, 2026, today)!!
-            File(folder).mkdirs()
-            WrappedArt.slides(big, 0).forEach { s ->
-                File(folder, "${s.name.lowercase()}.png").outputStream().use { WrappedArt.render(big, s, "Alexandre-Maximilien", emptyList()).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-            }
-        }
-        val colours = listOf(0xFF7A9E7EL, 0xFF5B7DB1L, 0xFFB56576L, 0xFF6D597AL)
-        val skins = listOf(0xFFF1C27DL, 0xFFE0AC69L, 0xFFFFDBACL, 0xFFC68642L)
-        val avatars = (0..3).associate { "https://exemple.invalid/$it.png" to avatar(skins[it], colours[it]) }
-        slides.forEachIndexed { n, s ->
-            val image = WrappedArt.render(r, s, "Alex", tracks, avatars, tracks[7])
-            assertNotNull(image)
-            assertTrue(image.width == WrappedArt.WIDTH && image.height == WrappedArt.HEIGHT)
-            if (out != null) File(out, "%02d-%s.png".format(n, s.name.lowercase())).outputStream().use { image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-        }
-    }
-
-    @Test
-    fun `a distance told as a way round the Earth and from Paris`() {
-        assertEquals(listOf("7\u00a0% du tour de la Terre", "plus loin que Paris → Moscou"), YearReview.distanceStory(2_925_000.0))
-        assertEquals(listOf("2 fois le tour de la Terre", "plus loin que Paris → Sydney"), YearReview.distanceStory(80_150_000.0))
-        assertEquals("99\u00a0% du tour de la Terre", YearReview.distanceStory(40_074_000.0).first())
-        assertEquals(listOf("1\u00a0% du tour de la Terre", "plus loin que Paris → Londres"), YearReview.distanceStory(500_000.0))
-        assertEquals(emptyList<String>(), YearReview.distanceStory(344_000.0))
     }
 }

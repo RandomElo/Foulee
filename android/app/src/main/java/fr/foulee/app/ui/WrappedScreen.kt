@@ -1,28 +1,23 @@
 package fr.foulee.app.ui
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import androidx.compose.foundation.Image
+import android.webkit.JavascriptInterface
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -30,33 +25,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import fr.foulee.app.domain.YearReview
-import fr.foulee.app.sync.Avatars
-import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-private const val SLIDE_MS = 7000f
+import org.json.JSONObject
 
 /** Writes the image in the cache and hands it to the share sheet of Android. */
 internal fun shareImage(context: Context, image: Bitmap, name: String) {
@@ -66,17 +57,35 @@ internal fun shareImage(context: Context, image: Bitmap, name: String) {
     context.startActivity(Intent.createChooser(send, "Partager"))
 }
 
-/** The year in review, full screen, as a story: tap right for the next slide, left for the one before, hold to pause. */
+/** What the page asks of the app: the slide [k] as a PNG to keep, and whether its grid is open. Called off the main thread. */
+private class Bridge(private val act: (String, Int, String?) -> Unit, private val grid: (Boolean) -> Unit) {
+    @JavascriptInterface
+    fun copier(k: Int, png: String?) = act("copier", k, png)
+
+    @JavascriptInterface
+    fun enregistrer(k: Int, png: String?) = act("enregistrer", k, png)
+
+    @JavascriptInterface
+    fun partager(k: Int, png: String?) = act("partager", k, png)
+
+    @JavascriptInterface
+    fun grille(ouverte: Boolean) = grid(ouverte)
+}
+
+/** The year in review, full screen: the animated page, and around it what only the app can do. */
 @Composable
 fun WrappedScreen(state: AppState, snap: Snapshot, onClose: () -> Unit) {
     val all = remember(snap) { snap.activities + snap.stravaOnly }
     val years = remember(snap) { YearReview.years(all) }
     var year by rememberSaveable { mutableIntStateOf(YearReview.defaultYear(years, java.time.LocalDate.now())) }
+    var slide by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var gallery by rememberSaveable { mutableStateOf(false) }
-    val video = remember { VideoExport(context.applicationContext, scope) }
-    // The screen stays on while the video is made, grid open or not
+    var grid by remember { mutableStateOf(false) }
+    val video = remember { VideoExport(scope) }
+    val withStorage = rememberStorage()
+    val template = remember { RewindPage.template(context) }
+    // The screen stays on while the video is made
     val view = LocalView.current
     val exporting = video.progress != null
     DisposableEffect(exporting) {
@@ -84,119 +93,114 @@ fun WrappedScreen(state: AppState, snap: Snapshot, onClose: () -> Unit) {
         onDispose { view.keepScreenOn = false }
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
-        if (year !in years) {
-            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Pas encore assez d'activités pour un bilan.", color = Color.White)
-                Button(onClick = onClose, Modifier.padding(top = 16.dp)) { Text("Retour") }
-            }
-            return@Box
-        }
-        // The figures (with the best efforts, read from the curves) and the shapes of the runs, computed off the main thread
-        val loaded by produceState<Triple<YearReview?, List<List<Pair<Double, Double>>>, List<Pair<Double, Double>>?>?>(null, snap, year) {
-            // A synchronisation brings new figures: the old ones stay up meanwhile, and the grid keeps its place
-            if (value?.first?.year != year) value = null
-            value = withContext(Dispatchers.IO) {
-                val review = YearReview.of(all, year, curves = state::storedSamples, weightKg = state.weightKg)
-                val shapes = snap.activities.filter { it.isRun && it.startLocal.startsWith("$year") }.sortedBy { it.startLocal }.mapNotNull { state.storedTrack(it.id)?.takeIf { t -> t.size > 1 } }
-                Triple(review, shapes, review?.extras?.kudos?.let { state.storedTrack(it.top.id) })
-            }
-        }
-        val review = loaded?.first
-        val shapes = loaded?.second
-        val topTrack = loaded?.third
-        if (review == null || shapes == null) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
-            return@Box
-        }
-        val slides = remember(review, shapes) { WrappedArt.slides(review, shapes.size) }
-        // Pictures of the three fans, from the cache of the app; the slide shows initials until they are there
-        val avatars by produceState(emptyMap<String, Bitmap>(), review) {
-            value = withContext(Dispatchers.IO) {
-                val folder = File(context.cacheDir, "avatars")
-                (review.extras.kudos?.fans.orEmpty() + review.extras.partners).mapNotNull { it.photo }.mapNotNull { url -> Avatars.load(folder, url)?.let { url to it } }.toMap()
+    // Over everything, the page being filmed included
+    if (video.progress != null) ExportScreen(video)
+
+    val currentYear by rememberUpdatedState(year)
+    var shown by remember { mutableStateOf(false) }
+    val web = remember {
+        runCatching { RewindPage.webView(context, onSlide = { slide = it }, onLoaded = { shown = true }) }
+            .onFailure { android.util.Log.w("Foulee", "WebView indisponible", it) }.getOrNull()
+    }
+    val picture by rememberUpdatedState { action: String, k: Int, png: String? ->
+        val image = RewindPage.slide(k, png)
+        val name = "foulee-$currentYear-${k + 1}"
+        fun run(done: String?, failure: String, what: (Bitmap) -> Unit) {
+            scope.launch {
+                val ok = image != null && withContext(Dispatchers.IO) { runCatching { what(image) }.isSuccess }
+                (if (ok) done else failure)?.let { toast(context, it) }
             }
         }
-        var index by rememberSaveable(year) { mutableIntStateOf(0) }
-        val at = index.coerceIn(0, slides.lastIndex)
-        var progress by remember { mutableFloatStateOf(0f) }
-        var held by remember { mutableStateOf(false) }
-        // Kept as long as the figures do not change: the grid and the video draw the same pictures as the story
-        val render = remember(review, shapes, avatars) { { slide: WrappedArt.Slide -> WrappedArt.render(review, slide, state.firstName, shapes, avatars, topTrack) } }
-        if (gallery) {
-            WrappedGallery(year, slides, at, render, video, onPick = {
-                index = it
-                held = false
-                gallery = false
-            }, onBack = { gallery = false })
-            return@Box
+        when (action) {
+            "copier" -> run("Image copiée", "Copie impossible") { copyImage(context, it, name) }
+            "partager" -> run(null, "Partage impossible") { shareImage(context, it, name) }
+            else -> withStorage { run("Enregistrée dans la galerie", "Enregistrement impossible") { saveImage(context, it, name) } }
         }
-        val image by produceState<Pair<Int, Bitmap>?>(null, review, at, shapes, avatars) {
-            value = null
-            value = at to withContext(Dispatchers.Default) { render(slides[at]) }
+    }
+    val lifecycle = (context as? ComponentActivity)?.lifecycle
+    DisposableEffect(web) {
+        web?.addJavascriptInterface(Bridge({ a, k, png -> web.post { picture(a, k, png) } }, { open -> web.post { grid = open } }), "Foulee")
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) web?.onPause() else if (event == Lifecycle.Event.ON_RESUME) web?.onResume()
         }
-        LaunchedEffect(at, year) {
-            progress = 0f
-            var last = withFrameMillis { it }
-            while (progress < 1f) {
-                val now = withFrameMillis { it }
-                if (!held) progress += (now - last) / SLIDE_MS
-                last = now
-            }
-            // The last slide stays
-            if (at < slides.lastIndex) index = at + 1
+        lifecycle?.addObserver(observer)
+        onDispose {
+            lifecycle?.removeObserver(observer)
+            web?.destroy()
         }
-        Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                slides.indices.forEach { i ->
-                    Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.28f))) {
-                        Box(Modifier.fillMaxWidth(if (i < at) 1f else if (i == at) progress.coerceIn(0f, 1f) else 0f).height(4.dp).background(Color.White))
-                    }
-                }
+    }
+
+    // Back cancels the video, closes the menu or the grid, then the review
+    BackHandler {
+        when {
+            video.progress != null -> video.cancel()
+            web == null -> onClose()
+            else -> web.evaluateJavascript("window.rewind ? window.rewind.ferme() : false") { if (it != "true") onClose() }
+        }
+    }
+
+    // What was read last time is shown at once; the figures are then read again, one reading at a time
+    // (a synchronisation brings many in a row), and the page is only loaded again when they differ
+    var loading by remember { mutableStateOf(Loading()) }
+    var loaded by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    val latest by rememberUpdatedState(snap)
+    LaunchedEffect(year) {
+        val cache = RewindCache(context)
+        loading = Loading()
+        shown = false
+        withContext(Dispatchers.IO) { cache.read(year) }?.let { loaded = year to it }
+        snapshotFlow { latest }.conflate().collect { s ->
+            val json = withContext(Dispatchers.IO) {
+                rewindContent(context, state, s, s.activities + s.stravaOnly, year) { loading = it }?.also { cache.write(year, it) }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Fermer", tint = Color.White) }
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    if (years.size > 1) {
-                        years.take(4).forEach { y -> Chip("$y", y == year) { year = y } }
-                    }
-                }
-                IconButton(onClick = { gallery = true }) { Icon(Icons.Filled.GridView, "Toutes les diapos", tint = Color.White) }
-            }
-            Box(
-                Modifier.weight(1f).fillMaxWidth().pointerInput(year, slides.size) {
-                    detectTapGestures(
-                        onPress = {
-                            val from = System.currentTimeMillis()
-                            held = true
-                            tryAwaitRelease()
-                            held = false
-                            // A long hold only pauses
-                            if (System.currentTimeMillis() - from < 300) {
-                                index = if (it.x < size.width / 3f) (index - 1).coerceAtLeast(0) else (index + 1).coerceAtMost(slides.lastIndex)
+            val current = loaded?.takeIf { it.first == year }?.second
+            if (json != null && (current == null || !sameStory(current, json))) loaded = year to json
+        }
+    }
+    val data = loaded?.takeIf { it.first == year }?.second
+
+    fun page(start: Int) = RewindPage.fill(template, JSONObject(checkNotNull(data)).put("depart", start).toString())
+    LaunchedEffect(data) {
+        if (data != null && web != null) {
+            grid = false
+            RewindPage.load(web, page(slide))
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Fermer", tint = Color.White) }
+            Row(Modifier.weight(1f).padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                if (years.size > 1) {
+                    years.take(4).forEach { y ->
+                        Chip("$y", y == year) {
+                            if (y != year) {
+                                year = y
+                                slide = 0
                             }
                         }
-                    )
-                },
-                contentAlignment = Alignment.Center
-            ) {
-                image?.let { (_, bitmap) -> Image(bitmap.asImageBitmap(), "Diapo ${at + 1} sur ${slides.size}", Modifier.fillMaxSize().padding(8.dp), contentScale = ContentScale.Fit) }
-            }
-            Button(
-                onClick = {
-                    val current = image ?: return@Button
-                    // Paused while the share sheet is up; the next touch starts again
-                    held = true
-                    scope.launch {
-                        withContext(Dispatchers.IO) { runCatching { shareImage(context, current.second, "foulee-$year-${current.first + 1}") } }
-                            .onFailure { android.widget.Toast.makeText(context, "Partage impossible", android.widget.Toast.LENGTH_SHORT).show() }
                     }
-                },
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)
-            ) {
-                Icon(Icons.Filled.Share, null, Modifier.padding(end = 8.dp))
-                Text("Partager cette image")
+                }
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            when {
+                year !in years -> Text("Pas encore assez d'activités pour un bilan.", color = Color.White)
+                web == null -> Text("Le bilan a besoin d'Android System WebView : active-le ou mets-le à jour.", Modifier.padding(24.dp), color = Color.White)
+                else -> {
+                    if (data != null) AndroidView(factory = { web }, Modifier.fillMaxSize())
+                    if (data == null || !shown) RewindLoader(year, loading)
+                }
+            }
+        }
+        val activity = context as? Activity
+        if (data != null && web != null && activity != null && (grid || video.progress != null || video.year == year && (video.result != null || video.failed))) {
+            VideoBar(video, year) {
+                withStorage {
+                    // The same page as on screen, so the same figures
+                    val html = page(0)
+                    video.start(year) { progress -> exportFilm(activity, "foulee-rewind-$year", html, { n, of -> video.slide = n to of }, progress) }
+                }
             }
         }
     }

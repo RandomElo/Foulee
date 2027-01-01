@@ -710,5 +710,6 @@ def construire(chemin, annee, nom="", fuseau="Europe/Paris", avancement=lambda f
     d["traces"] = [traces[int(i * pas)] for i in range(min(30, len(traces)))]
     d["profil"] = _profil(d, acts)
     # Not in a Strava export: the template hides the matching slides.
-    d.update(fractio=None, muscles=None, kudos=None, topSortie=None, fans=None, partenaires=None)
+    d.update(fractio=None, competitions=None, seanceFetiche=None, repetition=None, muscuSemaines=None, muscles=None,
+             kudos=None, topSortie=None, fans=None, partenaires=None, photos=None, chaussuresRecords=None)
     return d
