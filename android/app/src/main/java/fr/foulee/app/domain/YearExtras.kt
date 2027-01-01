@@ -36,8 +36,8 @@ class TimeSlot(val from: Int, val to: Int, val share: Int)
 /** Everything since the first activity, up to the end of the year told. */
 class Lifetime(val since: LocalDate, val count: Int, val distance: Double, val duration: Double)
 
-/** kcal of the [count] activities that carry a figure. */
-class Calories(val total: Double, val count: Int)
+/** kcal of [count] activities, [estimated] of which had no figure of their own (see [Energy]). */
+class Calories(val total: Double, val count: Int, val estimated: Int)
 
 /** The slides beyond the totals. Each value is null or empty without real data: its slide is then left out. */
 class YearExtras(
@@ -63,7 +63,7 @@ class YearExtras(
         private val DISTANCES = listOf("1 km" to 1000.0, "5 km" to 5000.0, "10 km" to 10_000.0, "Semi" to 21_097.5)
 
         /** [history]: every activity up to the end of [year]. */
-        fun of(history: List<ActivityRow>, year: Int, curves: (Long) -> List<Sample>?): YearExtras {
+        fun of(history: List<ActivityRow>, year: Int, curves: (Long) -> List<Sample>?, weightKg: Double = Energy.DEFAULT_WEIGHT_KG): YearExtras {
             val list = history.filter { YearReview.dateOf(it).year == year }
             val zones = (0..4).map { z -> list.sumOf { it.hrZones?.getOrNull(z) ?: 0.0 } }
             val since = history.minOfOrNull { YearReview.dateOf(it) }
@@ -75,12 +75,26 @@ class YearExtras(
                 lifetime = since?.takeIf { it.year < year }?.let {
                     Lifetime(it, history.size, history.sumOf { a -> a.distance ?: 0.0 }, history.sumOf { a -> a.duration ?: 0.0 })
                 },
-                calories = list.mapNotNull { it.calories?.takeIf { k -> k > 0 } }.takeIf { it.isNotEmpty() }?.let { Calories(it.sum(), it.size) },
+                calories = calories(list, weightKg),
                 strength = strength(list.filter { it.category == "strength" }),
-                slot = slot(list.mapNotNull { minuteOfDay(it.startLocal) }),
+                slot = slot(list.mapNotNull { YearReview.minuteOfDay(it.startLocal) }),
                 partners = podium(list.flatMap { a -> a.strava?.partners.orEmpty().distinctBy { it.id.ifEmpty { it.name } } }),
                 shoes = shoes(list, history)
             )
+        }
+
+        private fun calories(list: List<ActivityRow>, weightKg: Double): Calories? {
+            var total = 0.0
+            var count = 0
+            var estimated = 0
+            for (a in list) {
+                val recorded = Energy.recorded(a)
+                val kcal = recorded ?: Energy.estimate(a, weightKg) ?: continue
+                total += kcal
+                count++
+                if (recorded == null) estimated++
+            }
+            return if (count > 0) Calories(total, count, estimated) else null
         }
 
         /** Words Eloi writes in the titles and descriptions of his sessions, without accents. */
@@ -114,11 +128,6 @@ class YearExtras(
         private const val SLOT_SHARE = 40
         private const val SLOT_STEP = 30
         private val SLOT_WIDTHS = 60..240 step SLOT_STEP
-
-        private fun minuteOfDay(startLocal: String): Int? {
-            val hour = startLocal.drop(11).take(2).toIntOrNull() ?: return null
-            return hour * 60 + (startLocal.drop(14).take(2).toIntOrNull() ?: 0)
-        }
 
         /** The narrowest window (1 to 4 h, on the half hour) holding 40 % of the starts, else the best one of 4 h. */
         fun slot(starts: List<Int>): TimeSlot? {
@@ -159,8 +168,9 @@ class YearExtras(
             val pairs = worn.values.map { runs ->
                 // The latest run carries the latest name and total
                 val latest = shoeOf(runs.maxBy { it.startLocal })!!
-                ShoeUse(latest.name, runs.sumOf { it.distance ?: 0.0 } / 1000, latest.km, runs.size)
-            }.sortedByDescending { it.yearKm }
+                ShoeUse(latest.name, runs.sumOf { it.distance ?: 0.0 } / 1000, latest.km?.takeIf { it >= 1 }, runs.size)
+            }.filter { it.yearKm >= 1 }.sortedByDescending { it.yearKm }
+            if (pairs.isEmpty()) return null
             val records = PersonalRecords.find(history).mapNotNull { r -> shoeOf(r.activity)?.let { ShoeRecord(r.label, r.seconds, it.name) } }
             return Shoes(pairs, records)
         }

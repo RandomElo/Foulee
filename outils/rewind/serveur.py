@@ -16,7 +16,7 @@ import source_strava
 
 ICI = pathlib.Path(__file__).resolve().parent
 MAX_ENVOI = 3 * 2**30
-CSP_PAGE = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"
+CSP_PAGE = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; media-src 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 
 class Etat:
@@ -24,6 +24,21 @@ class Etat:
         self.temp = pathlib.Path(temp)
         self.jobs = {}
         self.verrou = threading.Lock()
+
+
+def resumes():
+    """Names of the recaps kept on disk, latest first."""
+    dossier = rewind.dossier_sorties()
+    return [p.name for p in sorted(dossier.glob("*.html"), key=lambda p: p.stat().st_mtime, reverse=True)]
+
+
+def oublier_envois(etat):
+    """Removes the uploaded archives, except the one being read."""
+    with etat.verrou:
+        for ident, job in list(etat.jobs.items()):
+            if job["etat"] != "calcul":
+                job["zip"].unlink(missing_ok=True)
+                del etat.jobs[ident]
 
 
 def generer(etat, job, annee, nom):
@@ -50,7 +65,7 @@ class Page(BaseHTTPRequestHandler):
     def envoyer(self, code, corps, type_="application/json; charset=utf-8", csp=None):
         if isinstance(corps, dict):
             corps = json.dumps(corps, ensure_ascii=False)
-        data = corps.encode("utf-8")
+        data = corps if isinstance(corps, bytes) else corps.encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", type_)
         self.send_header("Content-Length", str(len(data)))
@@ -62,7 +77,8 @@ class Page(BaseHTTPRequestHandler):
         if csp:
             self.send_header("Content-Security-Policy", csp)
         self.end_headers()
-        self.wfile.write(data)
+        if self.command != "HEAD":
+            self.wfile.write(data)
 
     def hote_local(self):
         port = self.server.server_address[1]
@@ -78,12 +94,20 @@ class Page(BaseHTTPRequestHandler):
         q = parse_qs(url.query)
         if url.path == "/":
             return self.envoyer(200, (ICI / "page.html").read_text(encoding="utf-8"), "text/html; charset=utf-8", CSP_PAGE)
+        if url.path == "/tuto.mp4":  # kept out of the repository: it is filmed from a real account
+            video = rewind.dossier_sorties() / "tuto-strava.mp4"
+            if video.is_file():
+                return self.envoyer(200, video.read_bytes(), "video/mp4")
+        if url.path == "/resumes":
+            return self.envoyer(200, {"resumes": resumes()})
         job = self.job(q)
         if job and url.path == "/etat":
             return self.envoyer(200, {k: job[k] for k in ("etat", "fait", "total", "message") if k in job})
         if job and url.path == "/resume" and job["etat"] == "pret":
             return self.envoyer(200, job["sortie"].read_text(encoding="utf-8"), "text/html; charset=utf-8")
         return self.envoyer(404, {"message": "introuvable"})
+
+    do_HEAD = do_GET
 
     def do_POST(self):
         self.close_connection = True
@@ -101,6 +125,13 @@ class Page(BaseHTTPRequestHandler):
         if url.path == "/quitter":
             self.envoyer(200, {})
             return threading.Thread(target=self.server.shutdown, daemon=True).start()
+        if url.path == "/supprimer":
+            nom = q.get("fichier", [""])[0]
+            if nom not in resumes():  # only a name listed by the folder itself: no path can be forged
+                return self.envoyer(404, {"message": "introuvable"})
+            (rewind.dossier_sorties() / nom).unlink(missing_ok=True)
+            oublier_envois(etat)
+            return self.envoyer(200, {})
         job = self.job(q)
         if job and url.path == "/generer":
             try:

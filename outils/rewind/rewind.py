@@ -2,7 +2,7 @@
 """Wrapped of another person from their Strava export.
 
     python3 rewind.py serveur                      local page (127.0.0.1)
-    python3 rewind.py export.zip [--annee 2026]    same thing from the terminal
+    python3 rewind.py export.zip|activities.csv [--annee 2026]    same thing from the terminal
 """
 import argparse
 import os
@@ -46,9 +46,9 @@ def ecrire(chemin, html):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description="Wrapped à partir d'un export Strava (.zip), sans réseau.")
-    p.add_argument("archive", help="export .zip, ou « serveur » pour la page locale")
-    p.add_argument("--annee", type=int, help="par défaut la plus récente de l'export")
+    p = argparse.ArgumentParser(description="Wrapped à partir d'un export Strava (.zip ou activities.csv), sans réseau.")
+    p.add_argument("archive", help="export .zip ou activities.csv, ou « serveur » pour la page locale")
+    p.add_argument("--annee", type=int, help="par défaut l'année en cours, ou la précédente en janvier")
     p.add_argument("--nom", default="", help="prénom affiché (sinon celui de l'export)")
     p.add_argument("--fuseau", default="Europe/Paris")
     p.add_argument("--sortie", type=pathlib.Path, help="fichier HTML à écrire")
@@ -60,7 +60,7 @@ def main(argv=None):
         serveur.lancer(a.port, a.ouvrir)
         return 0
     try:
-        annee = a.annee or source_strava.apercu(a.archive, a.fuseau)["annees"][0][0]
+        annee = a.annee or source_strava.apercu(a.archive, a.fuseau)["defaut"]
         donnees = source_strava.construire(a.archive, annee, a.nom, a.fuseau,
                                            lambda n, t: print(f"\r{n}/{t} fichiers GPS", end="", file=sys.stderr))
     except (source_strava.ArchiveInvalide, KeyError) as e:

@@ -27,8 +27,18 @@ import fr.foulee.app.ui.WrappedArt.whole
 private const val FULL = WIDTH - 2 * MARGIN
 private const val EIFFEL = 330.0
 
-/** One butter croissant of 55 g (about 420 kcal per 100 g, Ciqual table). */
-private const val CROISSANT_KCAL = 230.0
+/** Junk food and its rough energy for one of each (kcal): four of them are drawn at random to picture the total. */
+private val foods = listOf(
+    Triple("Big Mac", "Big Mac", 500), Triple("portion de frites", "portions de frites", 330), Triple("kebab", "kebabs", 900),
+    Triple("pizza entière", "pizzas entières", 850), Triple("tacos", "tacos", 1100), Triple("boîte de 6 nuggets", "boîtes de 6 nuggets", 260),
+    Triple("hot-dog", "hot-dogs", 300), Triple("pain au chocolat", "pains au chocolat", 270), Triple("croissant", "croissants", 230),
+    Triple("donut", "donuts", 250), Triple("cookie", "cookies", 220), Triple("crêpe au Nutella", "crêpes au Nutella", 300),
+    Triple("pot de glace", "pots de glace", 1100), Triple("tablette de chocolat", "tablettes de chocolat", 540),
+    Triple("paquet de chips", "paquets de chips", 800), Triple("pot de Nutella", "pots de Nutella", 2150), Triple("canette de soda", "canettes de soda", 140)
+)
+
+/** Drawn once per launch, so a slide stays the same between what is shown and what is shared. */
+private val foodSeed = kotlin.random.Random.nextInt()
 private val zoneNames = listOf("Très facile", "Endurance", "Tempo", "Seuil", "Maximum")
 
 /** Violet, green, yellow, orange, red: from the easiest to the hardest. */
@@ -36,12 +46,7 @@ private val zoneColours = listOf(c(0xFFB18CFF), c(0xFF5BE37D), c(0xFFFFE45C), c(
 
 internal fun Draw.compare(r: YearReview) {
     title("Face à ${r.year - 1}")
-    val rows = listOfNotNull(
-        r.previousDistance?.let { Triple("Distance (km)", r.distance / 1000, it / 1000) },
-        r.previousDuration?.let { Triple("Temps (h)", r.duration / 3600, it / 3600) },
-        r.previousDays?.let { Triple("Jours actifs", r.activeDays.toDouble(), it.toDouble()) },
-        r.previousElevation?.let { Triple("Dénivelé (m)", r.elevation, it) }
-    )
+    val rows = r.comparisons
     val size = common(rows.flatMap { listOf(whole(it.second), whole(it.third)) }, 46f, 150f)
     rows.forEachIndexed { i, (label, now, before) ->
         val y = 440f + i * 320f
@@ -91,8 +96,15 @@ internal fun Draw.calories(r: YearReview) {
     canvas.drawPath(path, fill(t.accent))
     text(whole(calories.total), WIDTH / 2f, 1360f, 260f, centre = true)
     text("kilocalories", WIDTH / 2f, 1480f, 90f, t.accent, centre = true)
-    text("soit ${whole(calories.total / CROISSANT_KCAL)} croissants", WIDTH / 2f, 1640f, 70f, centre = true)
-    text("sur ${plural(calories.count, "activité")}", WIDTH / 2f, 1740f, 44f, alpha(t.ink, 190), regular, centre = true)
+    text("soit, au choix", WIDTH / 2f, 1575f, 44f, alpha(t.ink, 190), regular, centre = true)
+    foods.shuffled(kotlin.random.Random(foodSeed + r.year)).take(4).forEachIndexed { i, (one, many, kcal) ->
+        val n = Math.round(calories.total / kcal)
+        val x = WIDTH / 2f + if (i % 2 == 0) -250f else 250f
+        val y = 1660f + (i / 2) * 85f
+        text("${whole(n.toDouble())} ${if (n > 1) many else one}", x, y, 46f, face = bold, width = 470f, centre = true)
+    }
+    val estimated = if (calories.estimated > 0) ", dont ${plural(calories.estimated, "estimée")}" else ""
+    text("sur ${plural(calories.count, "activité")}$estimated", WIDTH / 2f, 1850f, 40f, alpha(t.ink, 190), regular, centre = true)
 }
 
 internal fun Draw.zones(r: YearReview) {
@@ -152,7 +164,7 @@ internal fun Draw.strength(r: YearReview) {
     text(if (gym.sessions > 1) "séances de muscu" else "séance de muscu", MARGIN, 810f, 80f)
     val average = Math.round(gym.duration / gym.sessions / 60)
     val time = if (gym.duration >= 3600) "${hours(gym.duration)} h au total · " else ""
-    text("$time$average min en moyenne", MARGIN, 920f, 48f, face = regular)
+    if (average > 0) text("$time$average min en moyenne", MARGIN, 920f, 48f, face = regular)
     text("au moins une séance ${plural(gym.weeks, "semaine")} dans l'année", MARGIN, 990f, 48f, face = regular)
     val max = gym.months.max().coerceAtLeast(1)
     val step = FULL / 12
@@ -311,5 +323,5 @@ internal fun Draw.lifetime(r: YearReview) {
     text("depuis ${monthNames[life.since.monthValue - 1]} ${life.since.year}", MARGIN, 450f, 56f, t.accent, bold)
     text(whole(life.distance / 1000), WIDTH / 2f, 900f, 330f, centre = true)
     text("kilomètres", WIDTH / 2f, 1020f, 90f, t.accent, centre = true)
-    table(listOf(hours(life.duration) to "heures", whole(life.count.toDouble()) to "activités"), 1280f, 190f)
+    table(listOfNotNull((hours(life.duration) to "heures").takeIf { it.first != "0" }, whole(life.count.toDouble()) to "activités"), 1280f, 190f)
 }

@@ -21,13 +21,14 @@ class YearReview(
     val sports: List<SportTotal>,
     /** Seconds of sport per day */
     val perDay: Map<LocalDate, Double>,
-    val monthDistance: List<Double>, // 12, m
-    val monthDuration: List<Double>, // 12, s
-    val bestMonth: Int, // 0..11, by duration
+    val monthDistance: List<Double>, // 12, m, running only
+    val monthDuration: List<Double>, // 12, s, running only
+    val bestMonth: Int, // 0..11, by running distance
     val longestStreakWeeks: Int,
     val favouriteDay: DayOfWeek?,
     val dayCounts: List<Int>, // Monday first
-    val favouriteMoment: String,
+    /** Null when no start time is known */
+    val favouriteMoment: String?,
     val momentCounts: List<Pair<String, Int>>,
     val longest: ActivityRow?,
     val highest: ActivityRow?,
@@ -45,13 +46,58 @@ class YearReview(
     val previousElevation: Double?,
     val extras: YearExtras
 ) {
+    /** The rows of "face à l'année d'avant": only what is known, and not zero, on both sides. */
+    val comparisons: List<Triple<String, Double, Double>>
+        get() = listOfNotNull(
+            previousDistance?.let { Triple("Distance (km)", distance / 1000, it / 1000) },
+            previousDuration?.let { Triple("Temps (h)", duration / 3600, it / 3600) },
+            previousDays?.let { Triple("Jours actifs", activeDays.toDouble(), it.toDouble()) },
+            previousElevation?.let { Triple("Dénivelé (m)", elevation, it) }
+        ).filter { Math.round(it.second) > 0 && Math.round(it.third) > 0 }
+
     companion object {
         /** A year is worth a story from this many activities on. */
         const val MIN_ACTIVITIES = 3
 
         fun dateOf(a: ActivityRow): LocalDate = LocalDate.parse(a.startLocal.take(10))
 
+        /** Local start as seconds, to compare two outings. */
+        fun secondsOf(startLocal: String): Long? = runCatching { java.time.LocalDateTime.parse(startLocal.take(19).replace(' ', 'T')).toEpochSecond(java.time.ZoneOffset.UTC) }.getOrNull()
+
+        private const val EARTH_KM = 40075.0
+
+        /** Straight line from Paris, from the nearest to the farthest. */
+        private val FROM_PARIS = listOf(
+            "Londres" to 344, "Madrid" to 1054, "Rome" to 1106, "Stockholm" to 1545, "Athènes" to 2097, "Moscou" to 2487,
+            "Le Caire" to 3210, "Dubaï" to 5245, "New York" to 5840, "Tokyo" to 9720, "Sydney" to 16960
+        )
+
+        /** What a distance amounts to: a share of the way round the Earth, and the farthest city of the list it goes beyond. */
+        fun distanceStory(meters: Double): List<String> {
+            val km = meters / 1000
+            val percent = (km * 100 / EARTH_KM).toInt()
+            val earth = when {
+                km >= EARTH_KM -> "${(km / EARTH_KM).toInt()} fois le tour de la Terre"
+                percent > 0 -> "$percent\u00a0% du tour de la Terre"
+                else -> null
+            }
+            val beyond = FROM_PARIS.lastOrNull { km > it.second }?.let { "plus loin que Paris → ${it.first}" }
+            return listOfNotNull(earth, beyond)
+        }
+
         fun years(activities: List<ActivityRow>): List<Int> = activities.groupingBy { dateOf(it).year }.eachCount().filter { it.value >= MIN_ACTIVITIES }.keys.sortedDescending()
+
+        /** In January the story is the one of the year that just ended; without enough of it, the latest before, else the latest there is. */
+        fun defaultYear(years: List<Int>, today: LocalDate): Int {
+            val wanted = if (today.monthValue == 1) today.year - 1 else today.year
+            return years.firstOrNull { it <= wanted } ?: years.firstOrNull() ?: wanted
+        }
+
+        /** Minutes since midnight of a start, null when the time is missing or hidden: an athlete who masks it gets "00:00". */
+        fun minuteOfDay(startLocal: String): Int? {
+            val hour = startLocal.drop(11).take(2).toIntOrNull() ?: return null
+            return (hour * 60 + (startLocal.drop(14).take(2).toIntOrNull() ?: 0)).takeIf { it > 0 }
+        }
 
         private fun mondayOf(d: LocalDate) = d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
@@ -87,8 +133,8 @@ class YearReview(
         }
 
         /** [curves]: the stored curves of an activity, read one at a time (best efforts). */
-        fun of(activities: List<ActivityRow>, year: Int, today: LocalDate = LocalDate.now(), curves: (Long) -> List<Sample>? = { null }): YearReview? {
-            val dated = activities.map { it to dateOf(it) }.filter { it.second <= today }
+        fun of(activities: List<ActivityRow>, year: Int, today: LocalDate = LocalDate.now(), weightKg: Double = Energy.DEFAULT_WEIGHT_KG, curves: (Long) -> List<Sample>? = { null }): YearReview? {
+            val dated = Energy.withoutDuplicates(activities).map { it to dateOf(it) }.filter { it.second <= today }
             val inYear = dated.filter { it.second.year == year }
             if (inYear.size < MIN_ACTIVITIES) return null
             val list = inYear.map { it.first }
@@ -98,12 +144,13 @@ class YearReview(
                 SportTotal(label, items.map { it.second }.distinct().size, items.size, items.sumOf { it.first.distance ?: 0.0 }, items.sumOf { it.first.duration ?: 0.0 })
             }.sortedWith(compareByDescending<SportTotal> { it.days }.thenByDescending { it.duration })
 
-            val months = inYear.groupBy { it.second.monthValue - 1 }
+            // The biggest month is a matter of running: a month full of strength sessions does not count for it
+            val months = runs.groupBy { it.second.monthValue - 1 }
             val monthDistance = (0..11).map { m -> months[m]?.sumOf { it.first.distance ?: 0.0 } ?: 0.0 }
             val monthDuration = (0..11).map { m -> months[m]?.sumOf { it.first.duration ?: 0.0 } ?: 0.0 }
 
             val dayCounts = DayOfWeek.entries.map { d -> inYear.count { it.second.dayOfWeek == d } }
-            val moments = list.mapNotNull { it.startLocal.drop(11).take(2).toIntOrNull()?.let(::momentOf) }.groupingBy { it }.eachCount()
+            val moments = list.mapNotNull { minuteOfDay(it.startLocal)?.let { m -> momentOf(m / 60) } }.groupingBy { it }.eachCount()
             val momentCounts = listOf("Matin", "Midi", "Après-midi", "Soir", "Nuit").map { it to (moments[it] ?: 0) }.filter { it.second > 0 }
 
             val sessions = list.mapNotNull { it.intervalTitle }
@@ -131,26 +178,26 @@ class YearReview(
                 perDay = inYear.groupBy { it.second }.mapValues { d -> d.value.sumOf { it.first.duration ?: 0.0 } },
                 monthDistance = monthDistance,
                 monthDuration = monthDuration,
-                bestMonth = monthDuration.indices.maxBy { monthDuration[it] },
+                bestMonth = monthDistance.indices.maxBy { monthDistance[it] },
                 longestStreakWeeks = streak,
                 favouriteDay = DayOfWeek.entries.maxBy { dayCounts[it.value - 1] },
                 dayCounts = dayCounts,
-                favouriteMoment = momentCounts.maxByOrNull { it.second }?.first ?: "Matin",
+                favouriteMoment = momentCounts.maxByOrNull { it.second }?.first,
                 momentCounts = momentCounts,
-                longest = runs.map { it.first }.maxByOrNull { it.distance ?: 0.0 },
+                longest = runs.map { it.first }.filter { (it.distance ?: 0.0) > 0 }.maxByOrNull { it.distance ?: 0.0 },
                 highest = list.filter { (it.elevation ?: 0.0) > 0 }.maxByOrNull { it.elevation ?: 0.0 },
                 // Treadmill and too short runs would not be a fair best
-                fastest = runs.map { it.first }.filter { (it.distance ?: 0.0) >= 4900 && !it.type.contains("treadmill") }.maxByOrNull { it.averageSpeed ?: 0.0 }?.takeIf { it.averageSpeed != null },
-                biggestWeek = weeks.maxByOrNull { it.value }?.toPair(),
+                fastest = runs.map { it.first }.filter { (it.distance ?: 0.0) >= 4900 && !it.type.contains("treadmill") }.maxByOrNull { it.averageSpeed ?: 0.0 }?.takeIf { (it.averageSpeed ?: 0.0) > 0 },
+                biggestWeek = weeks.maxByOrNull { it.value }?.takeIf { it.value > 0 }?.toPair(),
                 intervals = intervals,
                 competitions = list.count { it.category == "competition" },
                 favouriteSession = favouriteSession,
                 persona = persona(list.size, runs.size, intervals, runs.sumOf { it.first.distance ?: 0.0 }, runs.sumOf { it.first.elevation ?: 0.0 }, streak, moments),
-                previousDistance = before.takeIf { it.isNotEmpty() }?.sumOf { it.first.distance ?: 0.0 },
-                previousDuration = before.takeIf { it.isNotEmpty() }?.sumOf { it.first.duration ?: 0.0 },
+                previousDistance = before.sumOf { it.first.distance ?: 0.0 }.takeIf { it > 0 },
+                previousDuration = before.sumOf { it.first.duration ?: 0.0 }.takeIf { it > 0 },
                 previousDays = before.takeIf { it.isNotEmpty() }?.map { it.second }?.distinct()?.size,
-                previousElevation = before.takeIf { it.isNotEmpty() }?.sumOf { it.first.elevation ?: 0.0 },
-                extras = YearExtras.of(dated.filter { it.second.year <= year }.map { it.first }, year, curves)
+                previousElevation = before.sumOf { it.first.elevation ?: 0.0 }.takeIf { it > 0 },
+                extras = YearExtras.of(dated.filter { it.second.year <= year }.map { it.first }, year, curves, weightKg)
             )
         }
 

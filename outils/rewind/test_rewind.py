@@ -89,7 +89,7 @@ class Base(unittest.TestCase):
 class Lecture(Base):
     def test_resume_complet(self):
         archive(self.zip)
-        self.assertEqual(S.apercu(self.zip), {"nom": "Camille", "annees": [(2026, 31), (2025, 1)]})
+        self.assertEqual(S.apercu(self.zip), {"nom": "Camille", "annees": [(2026, 31), (2025, 1)], "defaut": 2026})
         d = S.construire(self.zip, 2026)
         self.assertEqual((d["activites"], d["km"], d["avant"]["km"], d["kcalSur"]), (31, 180, 10, 31))
         self.assertEqual(d["total"]["depuis"], 2025)
@@ -101,6 +101,15 @@ class Lecture(Base):
         self.assertIsNone(d["kudos"])
         self.assertEqual(d["serie"], 30)
         self.assertNotIn('"lat"', json.dumps(d))
+
+    def test_plus_gros_mois_sur_la_course_seule(self):
+        def seance(i, date, sport, metres):
+            return [i, date, "Séance", sport, 3600, f"{metres / 1000:.2f}", "", "", 3600, str(metres), 0, 200]
+
+        archive(self.zip, [seance(1, "Jan 5, 2026, 8:00:00 AM", "Run", 10000), seance(2, "Jan 6, 2026, 8:00:00 AM", "Ride", 40000),
+                           seance(3, "Jan 7, 2026, 8:00:00 AM", "Weight Training", 0), seance(4, "Nov 2, 2026, 8:00:00 AM", "Run", 12000)])
+        d = S.construire(self.zip, 2026)
+        self.assertEqual((d["mois"][0], d["mois"][10], d["moisH"][0]), (10, 12, 1))
 
     def test_fit_et_gpx_concordent(self):
         pts = list(points(dt.datetime(2026, 1, 1, 8), 6))
@@ -140,6 +149,58 @@ class Lecture(Base):
             self.assertEqual(S.lire_date(t), dt.datetime(2026, 1, 5, 19, 12, 33, tzinfo=dt.timezone.utc), t)
 
 
+class Masque(Base):
+    """A missing or hidden figure leaves its slide out: never a zero, never a made-up hour."""
+
+    def lignes(self, date="Mar {j}, 2026", heure="", km="5.00", secondes=1800, dplus="", kcal=""):
+        return [[j, date.format(j=j) + heure, f"Sortie {j}", "Run", secondes, km, "", "", secondes, "", dplus, kcal] for j in (2, 9, 16)]
+
+    def test_annee_par_defaut(self):
+        jour = dt.date(2027, 1, 1)
+        self.assertEqual(S.annee_par_defaut([(2027, 5), (2026, 80)], jour), 2026)
+        self.assertEqual(S.annee_par_defaut([(2027, 5)], jour), 2027)
+        self.assertEqual(S.annee_par_defaut([(2027, 5), (2026, 1), (2025, 9)], jour), 2025)
+        self.assertEqual(S.annee_par_defaut([(2027, 5), (2026, 80)], dt.date(2027, 2, 1)), 2027)
+
+    def test_csv_seul(self):
+        archive(self.zip)
+        seul = pathlib.Path(self.tmp.name) / "activities.csv"
+        seul.write_bytes(zipfile.ZipFile(self.zip).read("activities.csv"))
+        self.assertEqual(S.apercu(seul)["annees"], [(2026, 31), (2025, 1)])
+        d = S.construire(seul, 2026)
+        self.assertEqual((d["nom"], d["activites"], d["km"], d["temps"], d["zones"], d["traces"]), ("Toi", 31, 180, [], None, []))
+        self.assertIn("Toi", rendu.rendre(d))
+
+    def test_total_arrete_a_l_annee(self):
+        archive(self.zip)
+        self.assertEqual(S.construire(self.zip, 2025)["total"]["act"], 1)
+
+    def test_heure_masquee_ou_absente(self):
+        for heure in ("", ", 12:00:00 AM"):
+            archive(self.zip, self.lignes(heure=heure))
+            d = S.construire(self.zip, 2026)
+            self.assertEqual((d["activites"], d["creneau"], d["creneauPct"]), (3, None, None), heure)
+            self.assertEqual(d["joursActifs"], ["03-02", "03-09", "03-16"])
+            self.assertNotIn(d["profil"][0], ("Lève-tôt", "Oiseau de nuit"))
+        self.assertEqual(S.lire_date("2026-03-02").hour, 0)
+        self.assertEqual(S.lire_date("2 mars 2026").day, 2)
+
+    def test_chiffres_absents(self):
+        archive(self.zip, self.lignes(heure=", 8:00:00 AM", km="", secondes=""))
+        d = S.construire(self.zip, 2026)
+        self.assertEqual((d["km"], d["h"], d["dplus"], d["kcal"], d["zones"]), (0, 0, 0, 0, None))
+        self.assertEqual((d["records"], d["temps"], d["traces"], d["chaussures"], d["muscu"]), ([], [], [], [], None))
+        self.assertEqual(d["sports"][0][2], "")
+
+    def test_envoi_du_csv_seul(self):
+        self.assertTrue(S._est_csv(self.ecrit(b"Activity Date,Activity Type\n")))
+        self.assertFalse(S._est_csv(self.ecrit(b"pas un zip")))
+
+    def ecrit(self, data):
+        self.zip.write_bytes(data)
+        return self.zip
+
+
 class Hostile(Base):
     def test_pas_un_export(self):
         self.zip.write_bytes(b"pas un zip")
@@ -169,6 +230,20 @@ class Hostile(Base):
         self.assertNotIn("<b>x", html)
         self.assertEqual(html.count("</script>"), 2)
         self.assertNotIn("__DONNEES__", html)
+
+
+class Calories(Base):
+    def test_toutes_les_activites_comptent(self):
+        lignes = [[1, "Mar 2, 2026", "Lu", "Run", 3000, "10.00", "", "", 3000, "10000", "", "650"],
+                  [2, "Mar 9, 2026", "Estimé", "Run", 3000, "10.00", "", "", 3000, "10000", "", ""],
+                  [3, "Mar 16, 2026", "Salle", "Weight Training", 3600, "0", "", "", 3600, "", "", ""],
+                  [4, "Mar 23, 2026", "Rien", "Workout", 0, "0", "", "", 0, "", "", ""]]
+        archive(self.zip, lignes)
+        d = S.construire(self.zip, 2026)
+        # 650 read, 10 km x 70 kg, MET 5 x 70 kg x 1 h; nothing to start from for the last one
+        self.assertEqual((d["kcal"], d["kcalSur"], d["kcalEstimees"]), (1700, 3, 2))
+        archive(self.zip, lignes, {"profile.csv": "First Name,Weight\nCamille,60\n"})
+        self.assertEqual(S.construire(self.zip, 2026)["kcal"], 1550)
 
 
 class Serveur(Base):
@@ -212,6 +287,12 @@ class Serveur(Base):
             threading.Event().wait(0.1)
         self.assertEqual(etat["etat"], "pret", etat)
         self.assertIn(b"Camille", self.appel("GET", f"/resume?id={ident}")[1])
+        noms = json.loads(self.appel("GET", "/resumes")[1])["resumes"]
+        self.assertEqual(len(noms), 1)
+        self.assertEqual(self.appel("POST", "/supprimer?fichier=..%2Fexport.zip", **h)[0].status, 404)
+        self.assertEqual(self.appel("POST", f"/supprimer?fichier={noms[0]}", **h)[0].status, 200)
+        self.assertEqual(json.loads(self.appel("GET", "/resumes")[1])["resumes"], [])
+        self.assertEqual(list(pathlib.Path(self.tmp.name).glob(f"{ident}.zip")), [])
 
 
 if __name__ == "__main__":

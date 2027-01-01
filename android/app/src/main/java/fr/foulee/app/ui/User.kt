@@ -297,7 +297,7 @@ private fun StravaCard(state: AppState, onOpen: (ActivityRow) -> Unit) {
         )
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button({
-                state.strava.saveStrava(url, key)
+                state.strava.connectStrava(url, key)
                 key = ""
             }, Modifier.weight(1f)) { Text("Enregistrer") }
             if (state.strava.stravaUrl.isNotBlank()) OutlinedButton({ state.strava.testStrava(url, key) }, Modifier.weight(1f), enabled = !state.strava.stravaBusy && url.isNotBlank()) { Text("Tester") }

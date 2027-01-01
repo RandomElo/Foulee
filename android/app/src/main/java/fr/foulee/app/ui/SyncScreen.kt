@@ -198,12 +198,38 @@ private fun LoginScreen(state: AppState) {
                 }, Modifier.fillMaxWidth().padding(top = 12.dp), enabled = !state.busy && email.isNotBlank() && password.isNotEmpty()) { Text("Se connecter") }
             }
         }
+        StravaReviewCard(state)
         if (state.busy) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 Muted(state.message, Modifier.padding(start = 12.dp), size = 14)
             }
         } else if (state.message.isNotEmpty()) Muted(state.message, size = 14)
+    }
+}
+
+/** Without a Garmin account: the year in review from the outings of the home Strava server. */
+@Composable
+private fun StravaReviewCard(state: AppState) {
+    var url by rememberSaveable { mutableStateOf(state.strava.stravaUrl) }
+    // Not rememberSaveable: the key must never be written into the saved instance state
+    var key by remember { mutableStateOf("") }
+    Card(title = "Bilan sans Garmin") {
+        Muted("Avec le serveur Strava de la maison.", Modifier.padding(bottom = 12.dp), size = 14)
+        OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("Adresse du serveur") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+        OutlinedTextField(
+            key,
+            { key = it },
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            label = { Text(if (state.strava.hasStravaKey) "Clé (déjà enregistrée)" else "Clé") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+        )
+        Button({
+            state.stravaReview(url, key)
+            key = ""
+        }, Modifier.fillMaxWidth().padding(top = 12.dp), enabled = !state.busy && url.isNotBlank() && (key.isNotBlank() || state.strava.hasStravaKey)) { Text("Voir mon bilan") }
     }
 }
 

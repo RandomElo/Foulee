@@ -54,6 +54,36 @@ object WrappedArt {
         SUMMARY
     }
 
+    /** The short name under a slide in the grid. */
+    fun label(slide: Slide) = when (slide) {
+        Slide.COVER -> "Couverture"
+        Slide.TOTALS -> "Kilomètres"
+        Slide.COMPARE -> "Comparaisons"
+        Slide.CLIMB -> "Dénivelé"
+        Slide.CALORIES -> "Calories"
+        Slide.DAYS -> "Jours actifs"
+        Slide.MONTHS -> "Meilleur mois"
+        Slide.SPORTS -> "Sports"
+        Slide.STREAK -> "Série"
+        Slide.RHYTHM -> "Rythme"
+        Slide.ZONES -> "Zones"
+        Slide.RECORDS -> "Records"
+        Slide.BESTS -> "Meilleurs temps"
+        Slide.SESSIONS -> "Intensité"
+        Slide.REPS -> "Répétitions"
+        Slide.STRENGTH -> "Musculation"
+        Slide.MUSCLES -> "Muscles"
+        Slide.KUDOS -> "Kudos"
+        Slide.TOP_KUDOS -> "Top kudos"
+        Slide.FANS -> "Supporters"
+        Slide.PARTNERS -> "Partenaires"
+        Slide.SHOES -> "Chaussures"
+        Slide.SHAPES -> "Tracés"
+        Slide.LIFETIME -> "Depuis le début"
+        Slide.PERSONA -> "Profil"
+        Slide.SUMMARY -> "Résumé"
+    }
+
     /** [top] and [bottom] of the background, [ink] the text, [accent] the highlights. */
     internal class Theme(val top: Int, val bottom: Int, val ink: Int, val accent: Int)
 
@@ -81,10 +111,12 @@ object WrappedArt {
     /** The slides that have something to say for this year. */
     fun slides(r: YearReview, traces: Int): List<Slide> = Slide.entries.filter {
         when (it) {
-            Slide.RECORDS -> r.longest != null
+            Slide.TOTALS -> whole(r.distance / 1000) != "0"
+            Slide.MONTHS -> r.monthDistance.any { d -> whole(d / 1000) != "0" }
+            Slide.RECORDS -> r.longest != null || r.fastest != null || r.biggestWeek != null || r.highest != null
             Slide.SESSIONS -> r.intervals + r.competitions > 0
             Slide.SHAPES -> traces >= 4
-            Slide.COMPARE -> r.previousDistance != null
+            Slide.COMPARE -> r.comparisons.isNotEmpty()
             Slide.CLIMB -> r.elevation >= MIN_CLIMB
             Slide.CALORIES -> r.extras.calories != null
             Slide.ZONES -> r.extras.zones != null
@@ -96,7 +128,7 @@ object WrappedArt {
             Slide.FANS -> r.extras.kudos?.fans?.isNotEmpty() == true
             Slide.PARTNERS -> r.extras.partners.isNotEmpty()
             Slide.SHOES -> r.extras.shoes != null
-            Slide.LIFETIME -> r.extras.lifetime != null
+            Slide.LIFETIME -> r.extras.lifetime.let { l -> l != null && whole(l.distance / 1000) != "0" }
             else -> true
         }
     }
@@ -146,6 +178,19 @@ object WrappedArt {
         if (slide == Slide.SUMMARY) d.signature()
         return bitmap
     }
+
+    /** The figures under the distance; a missing one is left out rather than shown as zero. */
+    internal fun totalRows(r: YearReview) = listOf(hours(r.duration) to "heures", whole(r.elevation) to "m de D+", whole(r.count.toDouble()) to "activités").filter { it.first != "0" }
+
+    /** The figures of the last slide, the unknown ones left out. */
+    internal fun summaryFigures(r: YearReview) = listOf(
+        Triple(whole(r.distance / 1000), " km", "parcourus"),
+        Triple(hours(r.duration), " h", "en mouvement"),
+        Triple("${r.activeDays}", "", "jours actifs"),
+        Triple(whole(r.elevation), " m", "de dénivelé"),
+        Triple("${r.longestStreakWeeks}", " sem.", "d'affilée"),
+        Triple("${r.count}", "", "activités")
+    ).filter { it.first != "0" }.map { (value, unit, label) -> value + unit to label }
 
     internal fun whole(v: Double) = String.format(java.util.Locale.FRANCE, "%,d", v.roundToInt())
     internal fun hours(seconds: Double) = whole(seconds / 3600)
@@ -294,10 +339,11 @@ object WrappedArt {
 
         fun totals(r: YearReview) {
             title("Tu as avalé les kilomètres")
-            text(whole(r.distance / 1000), WIDTH / 2f, 910f, 400f, centre = true)
-            text("kilomètres", WIDTH / 2f, 1030f, 90f, t.accent, centre = true)
-            versus(r.distance, r.previousDistance, r.year, 1150f)
-            table(listOf(hours(r.duration) to "heures", whole(r.elevation) to "m de D+", whole(r.count.toDouble()) to "activités"), 1360f, 170f)
+            text(whole(r.distance / 1000), WIDTH / 2f, 800f, 400f, centre = true)
+            text("kilomètres", WIDTH / 2f, 920f, 90f, t.accent, centre = true)
+            YearReview.distanceStory(r.distance).forEachIndexed { i, line -> text(line, WIDTH / 2f, 1015f + i * 66f, 50f, face = bold, centre = true) }
+            versus(r.distance, r.previousDistance, r.year, 1200f)
+            table(totalRows(r), 1385f, 160f)
         }
 
         fun days(r: YearReview) {
@@ -306,7 +352,7 @@ object WrappedArt {
             versus(r.activeDays.toDouble(), r.previousDays?.toDouble(), r.year, 800f)
             // A dot per day, one row per month
             val step = (WIDTH - 2 * MARGIN - 50f) / 31
-            val max = r.perDay.values.maxOrNull() ?: 1.0
+            val max = r.perDay.values.maxOrNull()?.takeIf { it > 0 } ?: 1.0
             for (m in 1..12) {
                 val y = 910f + (m - 1) * 66f
                 text(months[m - 1], MARGIN, y + 12f, 34f, alpha(t.ink, 190), bold)
@@ -325,12 +371,13 @@ object WrappedArt {
 
         fun months(r: YearReview) {
             title("Ton plus gros mois : ${monthNames[r.bestMonth]}")
-            text("${hours(r.monthDuration[r.bestMonth])} h", MARGIN, 700f, 220f, t.accent)
-            text("${whole(r.monthDistance[r.bestMonth] / 1000)} km", MARGIN, 800f, 70f, face = bold)
-            val max = r.monthDuration.max().coerceAtLeast(1.0)
+            text("${whole(r.monthDistance[r.bestMonth] / 1000)} km", MARGIN, 700f, 220f, t.accent)
+            val time = hours(r.monthDuration[r.bestMonth])
+            text(if (time == "0") "de course à pied" else "de course à pied · $time h", MARGIN, 800f, 60f, face = bold)
+            val max = r.monthDistance.max().coerceAtLeast(1.0)
             val step = (WIDTH - 2 * MARGIN) / 12
             for (m in 0..11) {
-                val h = (r.monthDuration[m] / max).toFloat() * 700f
+                val h = (r.monthDistance[m] / max).toFloat() * 700f
                 val x = MARGIN + m * step
                 val top = 1620f - h.coerceAtLeast(10f)
                 canvas.drawRoundRect(RectF(x + 8f, top, x + step - 8f, 1620f), 24f, 24f, fill(if (m == r.bestMonth) t.accent else alpha(t.ink, 55)))
@@ -345,8 +392,8 @@ object WrappedArt {
             r.sports.take(5).forEachIndexed { i, s ->
                 text("${i + 1}", MARGIN, y + 70f, 100f, t.accent)
                 text(s.label, MARGIN + 120f, y + 30f, 66f, width = WIDTH - 2 * MARGIN - 120f)
-                val amount = if (s.distance >= 1000) "${whole(s.distance / 1000)} km" else "${hours(s.duration)} h"
-                text("${plural(s.days, "jour")} · $amount", MARGIN + 120f, y + 100f, 44f, alpha(t.ink, 220), regular)
+                val amount = if (s.distance >= 1000) " · ${whole(s.distance / 1000)} km" else hours(s.duration).takeIf { it != "0" }?.let { " · $it h" } ?: ""
+                text("${plural(s.days, "jour")}$amount", MARGIN + 120f, y + 100f, 44f, alpha(t.ink, 220), regular)
                 canvas.drawRoundRect(RectF(MARGIN + 120f, y + 135f, WIDTH - MARGIN, y + 157f), 11f, 11f, fill(alpha(t.ink, 40)))
                 canvas.drawRoundRect(RectF(MARGIN + 120f, y + 135f, MARGIN + 120f + (WIDTH - 2 * MARGIN - 120f) * (s.days / max), y + 157f), 11f, 11f, fill(t.accent))
                 y += 240f
@@ -405,8 +452,10 @@ object WrappedArt {
 
         fun sessions(r: YearReview) {
             title("Côté intensité")
-            text("${r.intervals}", MARGIN, 700f, 340f, t.accent)
-            text(if (r.intervals > 1) "fractionnés" else "fractionné", MARGIN, 810f, 90f)
+            if (r.intervals > 0) {
+                text("${r.intervals}", MARGIN, 700f, 340f, t.accent)
+                text(if (r.intervals > 1) "fractionnés" else "fractionné", MARGIN, 810f, 90f)
+            }
             if (r.competitions > 0) {
                 text("${r.competitions}", MARGIN, 1160f, 240f, t.accent)
                 text(if (r.competitions > 1) "compétitions" else "compétition", MARGIN, 1260f, 80f)
@@ -476,14 +525,7 @@ object WrappedArt {
             val of = if (name != null && name.first().lowercaseChar() in "aàâeéèêiîoôuy") "d'" else "de "
             text(if (name != null) "L'année $of$name" else "Mon année", MARGIN, 300f, 90f)
             text(r.persona.name, MARGIN, 390f, 56f, t.accent, bold)
-            val figures = listOf(
-                "${whole(r.distance / 1000)} km" to "parcourus",
-                "${hours(r.duration)} h" to "en mouvement",
-                "${r.activeDays}" to "jours actifs",
-                "${whole(r.elevation)} m" to "de dénivelé",
-                "${r.longestStreakWeeks} sem." to "d'affilée",
-                "${r.count}" to "activités"
-            )
+            val figures = summaryFigures(r)
             val column = (WIDTH - 2 * MARGIN) / 2
             val size = common(figures.map { it.first }, 120f, column - 50f)
             figures.forEachIndexed { i, (v, label) ->
@@ -492,7 +534,8 @@ object WrappedArt {
                 text(v, x, y, size, width = column - 50f)
                 text(label, x, y + 66f, 42f, alpha(t.ink, 200), regular, width = column - 50f)
             }
-            r.longest?.let { text("Plus longue sortie : ${Fmt.km(it.distance)}", MARGIN, 1360f, 48f, face = bold) }
+            YearReview.distanceStory(r.distance).forEachIndexed { i, line -> text(line, MARGIN, 1290f + i * 70f, 52f, t.accent, bold) }
+            r.longest?.let { text("Plus longue sortie : ${Fmt.km(it.distance)}", MARGIN, 1480f, 48f, face = bold) }
         }
     }
 }

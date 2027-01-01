@@ -120,6 +120,10 @@ class Settings(private val context: Context) {
     var titlesVersion: Int get() = prefs.getInt("titlesVersion", 0)
         set(v) = prefs.edit().putInt("titlesVersion", v).apply()
 
+    /** Body weight of the Garmin profile, used to estimate the calories Garmin does not give. Null until a full sync read one. */
+    var weightKg: Double? get() = prefs.getFloat("weightKg", 0f).takeIf { it > 0 }?.toDouble()
+        set(v) = prefs.edit().putFloat("weightKg", v?.toFloat() ?: 0f).apply()
+
     /** Number of activities on Garmin, known after a sync (for the completeness gauge) */
     var garminTotal: Int get() = prefs.getInt("garminTotal", 0)
         set(v) = prefs.edit().putInt("garminTotal", v).apply()

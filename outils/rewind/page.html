@@ -22,13 +22,39 @@ button,a.gros{height:48px;border:0;border-radius:12px;background:#c8f560;color:#
 progress{width:100%;height:10px;accent-color:#c8f560}
 #message{min-height:20px;margin:0;font-size:14px}
 #message.erreur{color:#ff8fb0}
+ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:10px;font-size:14px;line-height:1.4}
+#copie,#tuto a{width:100%;height:40px;margin:8px 0 6px}
+video{display:block;max-width:100%;max-height:300px;margin:8px auto 0;border-radius:10px}
+summary{cursor:pointer;font-size:13px;color:#fffb}
+pre{margin:8px 0 0;padding:12px;border-radius:10px;background:#ffffff14;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.45 inherit;font-family:inherit;user-select:all}
+ul{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px;font-size:14px}
+li{min-width:0}
+ul li{display:flex;align-items:center;justify-content:space-between;gap:8px}
+ul button{height:32px;padding:0 12px;background:#ffffff1a;color:#fff;font-weight:500;font-size:13px}
+.note{margin:0;font-size:13px;color:#fff9}
 #quitter{height:auto;background:none;color:#fff9;font-weight:500;font-size:13px;align-self:center}
 </style>
 </head>
 <body>
 <main>
   <h1>Foulée <span>Rewind</span></h1>
-  <label id="depot"><span id="libelle">Dépose l'export Strava (.zip)</span><input id="fichier" type="file" accept=".zip"></label>
+  <ol>
+    <li>Envoie la vidéo et le message à la personne.
+      <div id="tuto" hidden><video id="video" controls muted preload="metadata"></video><a class="gros" href="/tuto.mp4" download="tuto-strava.mp4">Enregistrer la vidéo</a></div>
+      <button id="copie" type="button">Copier le message</button>
+      <details><summary>Voir le message</summary><pre id="texte">Salut ! Je peux te faire le « rewind » de ton année sportive. Il me faut juste ton export Strava :
+
+1. Dans l'appli Strava : onglet « Vous », puis la roue en haut à droite.
+2. Tout en bas, « Supprimer le compte » (ça ne supprime rien), reste dans le navigateur et connecte-toi.
+   Sur ordinateur : https://www.strava.com/athlete/delete_your_account
+3. Dans « Demande de téléchargement », clique sur « Demander une archive ». Ne touche surtout pas à la « Demande de suppression » juste en dessous.
+4. Strava t'envoie un mail avec un lien (parfois après quelques heures). Télécharge le zip et envoie-le-moi tel quel, sans le décompresser.
+
+Le zip contient tes données personnelles, y compris les tracés GPS de tes sorties. Je ne m'en sers que pour faire ton rewind sur mon PC, et je le supprime ensuite si tu me le demandes.</pre></details></li>
+    <li>Dépose le zip reçu ci-dessous, puis « Générer ».</li>
+    <li>« Ouvrir le résumé », bouton des quatre carrés, puis « Enregistrer » sous chaque diapo.</li>
+  </ol>
+  <label id="depot"><span id="libelle">Dépose l'export Strava (.zip) ou activities.csv</span><input id="fichier" type="file" accept=".zip,.csv"></label>
   <form id="choix" hidden>
     <label class="champ">Prénom<input type="text" id="nom" maxlength="20"></label><br>
     <label class="champ">Année<select id="annee"></select></label><br>
@@ -37,6 +63,8 @@ progress{width:100%;height:10px;accent-color:#c8f560}
   <progress id="barre" hidden></progress>
   <p id="message" role="status"></p>
   <a class="gros" id="ouvrir" hidden target="_blank">Ouvrir le résumé</a>
+  <details id="gardes" hidden><summary>Résumés enregistrés</summary><ul id="liste"></ul></details>
+  <p class="note">Pour rouvrir l'outil : « Foulée Rewind » dans BarreRecherche. Le zip reçu est effacé de l'outil à son arrêt ; pense à le supprimer aussi de tes téléchargements.</p>
   <button id="quitter" type="button">Arrêter l'outil</button>
 </main>
 <script>
@@ -64,6 +92,7 @@ function envoie(fichier) {
     ident = r.id;
     $('nom').value = r.nom;
     $('annee').replaceChildren(...r.annees.map(([a, n]) => new Option(`${a} (${n} activités)`, a)));
+    $('annee').value = r.defaut;
     $('choix').hidden = false;
     dit('');
   };
@@ -90,6 +119,7 @@ async function suit() {
   $('ouvrir').href = `/resume?id=${encodeURIComponent(ident)}`;
   $('ouvrir').hidden = false;
   dit('Résumé prêt, enregistré dans ~/.local/share/foulee-rewind');
+  liste();
 }
 $('choix').onsubmit = async e => {
   e.preventDefault();
@@ -102,6 +132,35 @@ $('choix').onsubmit = async e => {
   } catch { $('barre').hidden = true; $('choix').hidden = false; return dit('Génération refusée', true); }
   suit();
 };
+$('copie').onclick = async () => {
+  try { await navigator.clipboard.writeText($('texte').textContent); $('copie').textContent = 'Message copié'; }
+  catch {
+    // Clipboard refused: select the text and copy it the old way, else leave it selected
+    $('texte').closest('details').open = true; getSelection().selectAllChildren($('texte'));
+    $('copie').textContent = document.execCommand('copy') ? 'Message copié' : 'Sélectionné : fais Ctrl+C';
+  }
+  setTimeout(() => { $('copie').textContent = 'Copier le message'; }, 2500);
+};
+fetch('/tuto.mp4', { method: 'HEAD' }).then(r => { if (r.ok) { $('video').src = '/tuto.mp4'; $('tuto').hidden = false; } }).catch(() => {});
+async function liste() {
+  const r = await fetch('/resumes').then(x => x.json()).catch(() => null);
+  if (!r) return;
+  $('gardes').hidden = !r.resumes.length;
+  $('liste').replaceChildren(...r.resumes.map(nom => {
+    const li = document.createElement('li'), titre = document.createElement('span'), b = document.createElement('button');
+    titre.textContent = nom.replace(/\.html$/, '');
+    b.type = 'button'; b.textContent = 'Supprimer';
+    b.onclick = async () => {
+      if (!confirm(`Supprimer définitivement « ${titre.textContent} » et le zip déposé ?`)) return;
+      await fetch(`/supprimer?fichier=${encodeURIComponent(nom)}`, { method: 'POST', headers: { 'X-Rewind': '1' } }).catch(() => {});
+      $('ouvrir').hidden = $('choix').hidden = true; $('libelle').textContent = "Dépose l'export Strava (.zip) ou activities.csv"; dit('');
+      liste();
+    };
+    li.append(titre, b);
+    return li;
+  }));
+}
+liste();
 $('quitter').onclick = async () => {
   await fetch('/quitter', { method: 'POST', headers: { 'X-Rewind': '1' } }).catch(() => {});
   document.querySelector('main').textContent = 'Outil arrêté, tu peux fermer l\'onglet.';

@@ -1,6 +1,7 @@
 package fr.foulee.app
 
 import fr.foulee.app.data.ActivityRow
+import fr.foulee.app.data.Db
 import fr.foulee.app.data.Sample
 import fr.foulee.app.domain.PersonalRecords
 import fr.foulee.app.domain.YearExtras
@@ -8,6 +9,7 @@ import fr.foulee.app.domain.YearReview
 import fr.foulee.app.sync.Kudoer
 import fr.foulee.app.sync.Shoe
 import fr.foulee.app.sync.StravaActivity
+import fr.foulee.app.ui.AppState
 import fr.foulee.app.ui.WrappedArt
 import java.io.File
 import java.time.LocalDate
@@ -21,6 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -56,7 +59,18 @@ class YearReviewTest {
         assertEquals(10_000.0, r.longest!!.distance!!, 0.1)
         assertEquals("5 × 1000 m" to 2, r.favouriteSession)
         assertEquals(25_000.0, r.previousDistance!!, 0.1)
-        assertEquals("Matin", r.favouriteMoment)
+        assertEquals("Matin", r.favouriteMoment!!)
+    }
+
+    @Test
+    fun `the biggest month is the one with the most kilometres run`() {
+        val list = listOf(run("2026-01-05", 10.0, 3000.0), run("2026-01-06", 40.0, 7200.0, type = "cycling"), run("2026-11-02", 12.0, 3600.0)) +
+            (10..20).map { gym("2026-01-$it", "Pecs") }
+        val r = YearReview.of(list, 2026, today)!!
+        assertEquals(10, r.bestMonth)
+        assertEquals(12_000.0, r.monthDistance[10], 0.1)
+        assertEquals(10_000.0, r.monthDistance[0], 0.1)
+        assertEquals(3000.0, r.monthDuration[0], 0.1)
     }
 
     @Test
@@ -192,12 +206,120 @@ class YearReviewTest {
     @Test
     fun sansDonneeLesDiaposSontMasquees() {
         val r = YearReview.of(listOf(run("2026-05-04", 8.0, 2400.0), run("2026-05-11", 8.0, 2400.0), run("2026-05-18", 8.0, 2400.0)), 2026, today)!!
-        val hidden = listOf("COMPARE", "CLIMB", "CALORIES", "ZONES", "BESTS", "SESSIONS", "REPS", "STRENGTH", "MUSCLES", "KUDOS", "TOP_KUDOS", "FANS", "PARTNERS", "SHOES", "SHAPES", "LIFETIME")
+        val hidden = listOf("COMPARE", "CLIMB", "ZONES", "BESTS", "SESSIONS", "REPS", "STRENGTH", "MUSCLES", "KUDOS", "TOP_KUDOS", "FANS", "PARTNERS", "SHOES", "SHAPES", "LIFETIME")
         assertTrue(WrappedArt.slides(r, 0).none { it.name in hidden })
         // A single giver: the total is told, not a podium
         val one = YearReview.of(listOf(outing(run("2026-05-04", 8.0, 2400.0), listOf(fan(0))), run("2026-05-11", 8.0, 2400.0), run("2026-05-18", 8.0, 2400.0)), 2026, today)!!
         assertTrue(WrappedArt.Slide.KUDOS in WrappedArt.slides(one, 0))
         assertTrue(WrappedArt.Slide.FANS !in WrappedArt.slides(one, 0))
+    }
+
+    @Test
+    fun anneeParDefaut() {
+        val january = LocalDate.of(2027, 1, 1)
+        assertEquals(2026, YearReview.defaultYear(listOf(2027, 2026, 2025), january))
+        assertEquals(2025, YearReview.defaultYear(listOf(2025), january))
+        assertEquals(2027, YearReview.defaultYear(listOf(2027), january))
+        assertEquals(2027, YearReview.defaultYear(listOf(2027, 2026), LocalDate.of(2027, 2, 1)))
+        assertEquals(2026, YearReview.defaultYear(emptyList(), january))
+    }
+
+    private fun bare(date: String, time: String = "07:30:00", type: String = "running", km: Double? = 8.0, seconds: Double? = 2400.0, climb: Double? = null) =
+        ActivityRow(next++, "$date $time".trim(), type, km?.times(1000), seconds, null, null, null, null, "Sortie", climb)
+
+    private fun slidesOf(list: List<ActivityRow>) = YearReview.of(list, 2026, today)!!.let { it to WrappedArt.slides(it, 0).map { s -> s.name } }
+
+    @Test
+    fun heureMasqueeOuVide() {
+        val (r, _) = slidesOf(listOf(bare("2026-05-04", "00:00:00"), bare("2026-05-11", "00:00:00"), bare("2026-05-18", "")))
+        assertNull(r.extras.slot)
+        assertNull(r.favouriteMoment)
+        assertTrue(r.momentCounts.isEmpty())
+        // Only the known starts count in the share
+        val (mixed, _) = slidesOf(listOf(bare("2026-05-04", "00:00:00"), bare("2026-05-11", "18:00:00"), bare("2026-05-18", "18:10:00")))
+        assertEquals(100, mixed.extras.slot!!.share)
+    }
+
+    @Test
+    fun deniveleCaloriesCoeurTracesAbsents() {
+        val (r, slides) = slidesOf(listOf(bare("2025-01-06"), bare("2025-05-04"), bare("2026-05-04"), bare("2026-05-11", climb = 0.0), bare("2026-05-18")))
+        assertTrue(listOf("CLIMB", "ZONES", "BESTS", "SHAPES").none { it in slides })
+        // No figure from the watch: estimated
+        assertEquals(r.count, r.extras.calories!!.estimated)
+        assertNull(r.highest)
+        assertNull(r.fastest)
+        assertTrue(r.comparisons.none { it.first.startsWith("Dénivelé") })
+        assertTrue(WrappedArt.totalRows(r).none { it.second == "m de D+" })
+        assertTrue(WrappedArt.summaryFigures(r).none { it.second == "de dénivelé" })
+    }
+
+    @Test
+    fun distanceEtDureeAbsentes() {
+        val gyms = listOf("2025-01-06", "2025-02-03", "2026-05-04", "2026-05-11", "2026-05-18").map { bare(it, type = "strength_training", km = null) }
+        val (r, slides) = slidesOf(gyms)
+        assertTrue(listOf("TOTALS", "RECORDS", "LIFETIME").none { it in slides })
+        assertNull(r.longest)
+        assertNull(r.biggestWeek)
+        assertTrue(r.comparisons.none { it.first.startsWith("Distance") })
+        assertTrue(WrappedArt.summaryFigures(r).none { it.second == "parcourus" })
+        val (timeless, without) = slidesOf(listOf("2026-05-04", "2026-05-11", "2026-05-18").map { bare(it, seconds = null) })
+        // The biggest month is told in kilometres: it stays without durations
+        assertTrue("MONTHS" in without)
+        assertTrue(WrappedArt.totalRows(timeless).none { it.second == "heures" })
+        assertTrue(WrappedArt.summaryFigures(timeless).none { it.second == "en mouvement" })
+        // Drawn without a crash, whatever is missing
+        listOf(r, timeless).forEach { year -> WrappedArt.slides(year, 0).forEach { WrappedArt.render(year, it, null, emptyList()) } }
+    }
+
+    @Test
+    fun sansCompteGarminLeBilanVientDuServeurStrava() {
+        val context = RuntimeEnvironment.getApplication()
+        val outings = listOf("2026-03-02", "2026-03-09", "2026-03-16").mapIndexed { i, day ->
+            StravaActivity("${100 + i}", "Run", "Sortie", "", emptyList(), "$day 00:00:00", 3000.0, 3000.0, 10_000.0, null, null)
+        }
+        Db(context).upsertStrava(outings)
+        val state = AppState(context)
+        assertTrue(!state.loggedIn)
+        state.showLocal()
+        val snap = state.snapshot!!
+        assertTrue(snap.activities.isEmpty())
+        val (r, slides) = slidesOf(snap.activities + snap.stravaOnly)
+        assertEquals(3, r.count)
+        assertTrue(listOf("CLIMB", "ZONES", "BESTS", "SHAPES", "KUDOS", "SHOES").none { it in slides })
+        WrappedArt.slides(r, 0).forEach { WrappedArt.render(r, it, null, emptyList()) }
+    }
+
+    private fun bare(id: Long, date: String, type: String, km: Double?, seconds: Double?, calories: Double? = null, time: String = "07:30:00") =
+        ActivityRow(id, "$date $time", type, km?.let { it * 1000 }, seconds, null, null, null, null, "Sortie", null, calories = calories)
+
+    @Test
+    fun toutesLesActivitesComptentDansLesCalories() {
+        val list = listOf(
+            bare(1, "2026-03-02", "running", 10.0, 3000.0, calories = 650.0),
+            bare(2, "2026-03-09", "running", 10.0, 3000.0),
+            bare(3, "2026-03-16", "strength_training", null, 3600.0),
+            bare(-4, "2026-03-23", "cycling", 30.0, 3600.0),
+            bare(5, "2026-03-30", "other", null, null)
+        )
+        val calories = YearReview.of(list, 2026, today, weightKg = 60.0)!!.extras.calories!!
+        // 650 read, then 10 km x 60 kg, then MET 5 and 7.5 for one hour of 60 kg; nothing to start from for the last one
+        assertEquals(650.0 + 600.0 + 300.0 + 450.0, calories.total, 0.1)
+        assertEquals(4, calories.count)
+        assertEquals(3, calories.estimated)
+    }
+
+    @Test
+    fun uneSeanceVueParLesDeuxSourcesNeComptePasDeuxFois() {
+        val list = listOf(
+            bare(1, "2026-03-02", "running", 10.0, 3000.0),
+            bare(-2, "2026-03-02", "running", 10.0, 2900.0, time = "07:35:00"),
+            bare(-3, "2026-03-02", "strength_training", null, 3600.0, time = "18:00:00"),
+            bare(4, "2026-03-09", "running", 10.0, 3000.0)
+        )
+        val r = YearReview.of(list, 2026, today)!!
+        assertEquals(3, r.count)
+        assertEquals(20_000.0, r.distance, 0.1)
+        assertEquals(1, r.extras.strength!!.sessions)
     }
 
     @Test
@@ -250,5 +372,14 @@ class YearReviewTest {
             assertTrue(image.width == WrappedArt.WIDTH && image.height == WrappedArt.HEIGHT)
             if (out != null) File(out, "%02d-%s.png".format(n, s.name.lowercase())).outputStream().use { image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         }
+    }
+
+    @Test
+    fun `a distance told as a way round the Earth and from Paris`() {
+        assertEquals(listOf("7\u00a0% du tour de la Terre", "plus loin que Paris → Moscou"), YearReview.distanceStory(2_925_000.0))
+        assertEquals(listOf("2 fois le tour de la Terre", "plus loin que Paris → Sydney"), YearReview.distanceStory(80_150_000.0))
+        assertEquals("99\u00a0% du tour de la Terre", YearReview.distanceStory(40_074_000.0).first())
+        assertEquals(listOf("1\u00a0% du tour de la Terre", "plus loin que Paris → Londres"), YearReview.distanceStory(500_000.0))
+        assertEquals(emptyList<String>(), YearReview.distanceStory(344_000.0))
     }
 }

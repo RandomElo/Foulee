@@ -111,6 +111,10 @@ object StravaSync {
 
     fun post(base: String, key: String, path: String, body: String, readTimeoutMs: Int = 30_000) = request("POST", base, key, path, body, readTimeoutMs)
 
+    /** True only when the certificate itself is rejected; a TLS connection cut while reading is also an SSLException. */
+    internal fun isCertificateRefusal(e: Throwable): Boolean =
+        e is javax.net.ssl.SSLPeerUnverifiedException || generateSequence(e) { it.cause }.take(8).any { it is java.security.cert.CertificateException || it is java.security.cert.CertPathValidatorException }
+
     /** One call to the server; one attempt only, a failure is reported and the next sync tries again. */
     private fun request(method: String, base: String, key: String, path: String, body: String?, readTimeoutMs: Int = 30_000): JSONObject {
         val headers = mutableMapOf("Authorization" to "Bearer $key", "Accept" to "application/json")
@@ -140,7 +144,7 @@ object StravaSync {
                 when (e) {
                     is java.net.UnknownHostException -> "Le téléphone ne trouve pas « $host » : son DNS ne le connaît pas. Vérifie le DNS du Wi-Fi (un seul serveur, celui d'AdGuard) et le DNS privé d'Android."
                     is java.net.SocketTimeoutException -> "« $host » ne répond pas (délai dépassé). Le téléphone est-il sur le Wi-Fi de la maison ou en VPN ?"
-                    is javax.net.ssl.SSLException -> "Certificat de « $host » refusé : installe sur le téléphone le certificat racine de Caddy (Réglages, Sécurité, Installer un certificat CA)."
+                    is javax.net.ssl.SSLException -> if (!isCertificateRefusal(e)) "Connexion à « $host » coupée (${e.message ?: e.javaClass.simpleName})." else "Certificat de « $host » refusé : installe sur le téléphone le certificat racine de Caddy (Réglages, Sécurité, Installer un certificat CA)."
                     is java.net.ConnectException -> "Connexion refusée par « $host » : le serveur est éteint ou le port est bloqué."
                     else -> "Serveur Strava injoignable (${e.message ?: e.javaClass.simpleName})."
                 }

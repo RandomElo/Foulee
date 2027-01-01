@@ -68,6 +68,25 @@ class StravaState(
         stravaMessage = if (address == null) "Serveur Strava retiré." else "Enregistré."
     }
 
+    /** "Enregistrer": keeps the server, then reads every outing at once, so the year in review has them without anything else to do. */
+    fun connectStrava(url: String, key: String) {
+        saveStrava(url, key)
+        if (!stravaConfigured || stravaBusy) return
+        stravaBusy = true
+        stravaMessage = "Enregistré. Lecture des sorties…"
+        settings.stravaCursor = null
+        io {
+            stravaMessage = try {
+                val result = StravaSync.run(settings, db)
+                result.warning ?: "Enregistré, ${result.count} sorties lues."
+            } catch (e: Exception) {
+                "Enregistré, mais la lecture a échoué : ${e.message ?: e.javaClass.simpleName}"
+            }
+            stravaBusy = false
+            reload()
+        }
+    }
+
     /** The Strava server is set up (address and key): everything that talks to it only shows then. */
     val stravaConfigured get() = stravaUrl.isNotBlank() && hasStravaKey
 

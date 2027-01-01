@@ -1,8 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug builds only: the emulator reaches the computer at 10.0.2.2, which lets a fake Strava server stand in for strava.home. -->
+<!-- Debug builds are the ones installed on the phone: same rule as main for strava.home (the Caddy root certificate installed by the owner is
+     trusted for that name only). Cleartext stays allowed for the emulator's computer at 10.0.2.2, where a fake Strava server can run. -->
 <network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">strava.home</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </domain-config>
     <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="true">strava.home</domain>
         <domain includeSubdomains="false">10.0.2.2</domain>
     </domain-config>
 </network-security-config>

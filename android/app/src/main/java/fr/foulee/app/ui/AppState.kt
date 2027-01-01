@@ -13,6 +13,7 @@ import fr.foulee.app.data.Db
 import fr.foulee.app.data.FitnessRow
 import fr.foulee.app.data.RunRecord
 import fr.foulee.app.data.Settings
+import fr.foulee.app.domain.Energy
 import fr.foulee.app.domain.Analysis
 import fr.foulee.app.domain.Insights
 import fr.foulee.app.domain.Intervals
@@ -22,6 +23,7 @@ import fr.foulee.app.domain.SessionHistory
 import fr.foulee.app.domain.UserRefs
 import fr.foulee.app.sync.GarminAuth
 import fr.foulee.app.sync.RunChecker
+import fr.foulee.app.sync.StravaSync
 import fr.foulee.app.sync.Sync
 import fr.foulee.app.sync.SyncEngine
 import java.time.LocalDate
@@ -50,7 +52,6 @@ class Snapshot(
     val stravaOnly: List<ActivityRow> = emptyList()
 )
 
-private const val DATA_VERSION = 7
 
 /** Raise it when the interval detection changes: the titles stored in the base are rebuilt from the stored laps. */
 private const val TITLES_VERSION = 30
@@ -112,6 +113,9 @@ class AppState(private val context: Context) : ViewModel() {
     }
     var snapshot by mutableStateOf<Snapshot?>(null)
 
+    /** Set once the outings of the Strava server are on the phone: the year in review opens. */
+    var reviewReady by mutableStateOf(false)
+
     /** Login, reset and other actions that are not a sync (a sync is in [SyncEngine.current]) */
     var busy by mutableStateOf(false)
     var message by mutableStateOf("")
@@ -138,6 +142,8 @@ class AppState(private val context: Context) : ViewModel() {
     fun logs(limit: Int, onlyProblems: Boolean) = db.logs(limit, onlyProblems)
     fun stravaSent() = db.stravaSent()
     fun refs() = Insights.refs(db)
+    val weightKg get() = settings.weightKg ?: Energy.DEFAULT_WEIGHT_KG
+
     fun detections(limit: Int) = db.detections(limit)
     fun checks(limit: Int) = db.checks(limit)
     fun checkCountSince(since: Long) = db.checkCountSince(since)
@@ -148,7 +154,7 @@ class AppState(private val context: Context) : ViewModel() {
         if (!loggedIn) return
         reload()
         // New columns (zones, laps, kinds…): fetch the lists again once after an update
-        sync(if (settings.initialized && !db.isEmpty() && settings.dataVersion >= DATA_VERSION) "today" else "full")
+        sync(if (settings.initialized && !db.isEmpty() && settings.dataVersion >= SyncEngine.DATA_VERSION) "today" else "full")
     }
 
     private val reloadSeq = java.util.concurrent.atomic.AtomicInteger()
@@ -256,7 +262,6 @@ class AppState(private val context: Context) : ViewModel() {
             }
             // The runs already on Garmin at the first sync do not notify
             if (status != null && status != "error" && !settings.initialized) RunChecker.markAllSeen(context)
-            if (status != null && status != "error") settings.dataVersion = DATA_VERSION
             if (settings.firstName == null) runCatching { auth.refreshProfile() }
             firstName = settings.firstName
             photo = settings.photoUrl
@@ -322,6 +327,21 @@ class AppState(private val context: Context) : ViewModel() {
         photo = null
         message = ""
     }
+
+    /** The year in review without a Garmin account: the outings come from the home Strava server. */
+    fun stravaReview(url: String, key: String) {
+        strava.saveStrava(url, key)
+        action("Lecture des sorties Strava…") {
+            // Server out of reach: the outings already on the phone still make a story
+            val result = runCatching { StravaSync.run(settings, db) }.onFailure { if (db.stravaCount() == 0) throw it }
+            showLocal()
+            message = result.getOrNull()?.warning.orEmpty()
+            reviewReady = true
+        }
+    }
+
+    /** Builds the screens from what the phone holds. */
+    fun showLocal() = publish(reloadSeq.incrementAndGet())
 
     private fun action(label: String, block: () -> Unit) {
         if (busy) return

@@ -146,6 +146,9 @@ const MOIS = ['janvier','février','mars','avril','mai','juin','juillet','août'
 function largeur(s,taille,graisse){ mesure.font = `${graisse} ${taille}px ${POLICE}`; return mesure.measureText(s).width; }
 /* Texte : la taille se réduit d'elle-même pour ne jamais dépasser `max`.
    `count` : le nombre (ou le chrono) défile, pendant `count` secondes si c'est un nombre. */
+/* Four junk foods drawn at random to picture the calories. Rough energy for one of each. */
+const ALIMENTS=[['Big Mac','Big Mac',500],['portion de frites','portions de frites',330],['kebab','kebabs',900],['pizza entière','pizzas entières',850],['tacos','tacos',1100],['boîte de 6 nuggets','boîtes de 6 nuggets',260],['hot-dog','hot-dogs',300],['pain au chocolat','pains au chocolat',270],['croissant','croissants',230],['donut','donuts',250],['cookie','cookies',220],['crêpe au Nutella','crêpes au Nutella',300],['pot de glace','pots de glace',1100],['tablette de chocolat','tablettes de chocolat',540],['paquet de chips','paquets de chips',800],['pot de Nutella','pots de Nutella',2150],['canette de soda','canettes de soda',140]]
+  .map(a=>[Math.random(),a]).sort((x,y)=>x[0]-y[0]).slice(0,4).map(x=>x[1]);
 function T(x,y,s,taille,o={}){
   const {c='#fff',w=800,a='start',max=a==='middle'?312:336-x,d,count,cls='up',op} = o;
   s = String(s);
@@ -262,9 +265,16 @@ const calendrier = (()=>{
   LONGUEURS.forEach((n,m)=>{ for(let j=0;j<n;j++){ const k=String(m+1).padStart(2,'0')+'-'+String(j+1).padStart(2,'0'); tous.push([m,j,forts.has(k)?4.2:actifs.has(k)?3.2:0]); } });
   return tous;
 })();
-const MOIS_V = D.km ? D.mois : D.moisH;
+const MOIS_V = D.mois; // course à pied seule
 const moisMax = MOIS_V.indexOf(Math.max(...MOIS_V));
 const JOURS = ['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
+
+/* Ce que vaut une distance : la part du tour de la Terre, et la ville la plus lointaine dépassée depuis Paris (à vol d'oiseau). */
+const histoireKm = km => {
+  const TERRE = 40075, pc = Math.floor(km*100/TERRE);
+  const loin = [['Londres',344],['Madrid',1054],['Rome',1106],['Stockholm',1545],['Athènes',2097],['Moscou',2487],['Le Caire',3210],['Dubaï',5245],['New York',5840],['Tokyo',9720],['Sydney',16960]].filter(v=>km>v[1]).pop();
+  return [km>=TERRE ? `${f(Math.floor(km/TERRE))} fois le tour de la Terre` : pc ? `${pc}\u00a0% du tour de la Terre` : null, loin && `plus loin que Paris → ${loin[0]}`].filter(Boolean);
+};
 
 const si = (oui,fab) => oui ? fab() : null;
 const social = !!(D.kudos || D.fans || D.partenaires);
@@ -283,15 +293,16 @@ const diapos = [
     titre(['Tu as avalé les','kilomètres'],c) +
     T(180,268,f(D.km),112,{a:'middle',w:900,c,d:.3,count:2}) + T(180,312,'kilomètres',30,{a:'middle',c:'#1e4fd0',w:900,d:.5}) +
     (AVANT.km ? `<g class="pop" style="--d:2.5s">${R(30,336,300,32,'#000',{op:.08})}${T(180,357,pct(D.km,AVANT.km),14,{a:'middle',c,max:280})}</g>` : '') +
+    histoireKm(D.km).map((l,i)=>T(180,394+i*23,l,16,{a:'middle',c,d:2.8+i*.25})).join('') +
     [[D.h,'heures'],[D.dplus,'m de D+'],[D.activites,'activités']].filter(p=>p[0]).map(([v,u],i)=>
-      T(196,430+i*54,f(v),34,{a:'end',c,max:160,d:3.1+i*.5,count:true}) + T(212,430+i*54,u,17,{c,d:3.1+i*.5}) +
-      (i<2?R(30,447+i*54,300,1,c,{r:0,op:.18}):'')).join(''),
+      T(196,470+i*52,f(v),34,{a:'end',c,max:160,d:3.1+i*.5,count:true}) + T(212,470+i*52,u,17,{c,d:3.1+i*.5}) +
+      (i<2?R(30,487+i*52,300,1,c,{r:0,op:.18}):'')).join(''),
     {duree:7500})),
 
-  si(D.avant, ()=>
+  si([['km'],['h'],['jours'],['dplus']].some(([k])=>D[k]&&AVANT[k]), ()=>
   diapo(`Face à ${D.an-1}`,'rose','arcs',c=>
     titre([`Face à ${D.an-1}`],c) +
-    [['Distance (km)',D.km,AVANT.km],['Temps (h)',D.h,AVANT.h],['Jours actifs',D.jours,AVANT.jours],['Dénivelé (m)',D.dplus,AVANT.dplus]].filter(p=>p[1]||p[2]).map(([nom,a,b],i)=>{
+    [['Distance (km)',D.km,AVANT.km],['Temps (h)',D.h,AVANT.h],['Jours actifs',D.jours,AVANT.jours],['Dénivelé (m)',D.dplus,AVANT.dplus]].filter(p=>p[1]&&p[2]).map(([nom,a,b],i)=>{
       const y=152+i*108, m=Math.max(a,b,1), t=.4+i*1.1, ligne=(an,v,yy,col,op,d)=>
         T(30,yy+14,an,14,{d}) + R(74,yy,v/m*182,20,col,{op,cls:'gx',d}) + T(330,yy+15,f(v),16,{a:'end',max:66,d,count:.9});
       return T(30,y,nom,17,{d:t}) + ligne(D.an-1,b,y+48,'#fff',.35,t+.15) + ligne(D.an,a,y+14,'#fff27a',1,t+.5);
@@ -311,7 +322,7 @@ const diapos = [
     titre(['Ce que tu as brûlé'],c) +
     '<g class="pop" style="--d:.25s"><path class="flamme" d="M190,128 C196,180 248,206 248,262 C248,304 218,330 180,330 C142,330 112,304 112,264 C112,236 126,214 142,200 C140,222 150,236 164,238 C150,194 170,160 190,128Z" fill="#d9316b"/></g>' +
     T(180,436,f(D.kcal),80,{a:'middle',c,w:900,d:.6,count:2}) + T(180,478,'kilocalories',30,{a:'middle',c:'#d9316b',w:900,d:.8}) +
-    T(180,532,`soit ${f(Math.round(D.kcal/230))} croissants`,23,{a:'middle',c,d:3,count:true,cls:'pop'}) + T(180,564,`sur ${f(D.kcalSur)} activité${s_(D.kcalSur)}`,14,{a:'middle',c,w:500,d:3.5,op:.7}),
+    T(180,516,'soit, au choix',15,{a:'middle',c,w:500,d:2.6,op:.7}) + ALIMENTS.map(([un,plusieurs,kcal],i)=>{ const n=Math.round(D.kcal/kcal); return T(i%2?265:95,546+Math.floor(i/2)*26,`${f(n)} ${n>1?plusieurs:un}`,13,{a:'middle',c,w:900,d:3+i*.2,cls:'pop'}); }).join('') + T(180,612,`sur ${f(D.kcalSur)} activité${s_(D.kcalSur)}` + (D.kcalEstimees ? `, dont ${f(D.kcalEstimees)} estimée${s_(D.kcalEstimees)}` : ''),14,{a:'middle',c,w:500,d:3.5,op:.7}),
     {duree:6500})),
 
   chapitre(2,'Le rythme','Semaine après semaine','sapin','petales'),
@@ -324,10 +335,11 @@ const diapos = [
     calendrier.map(([m,j,r])=>`<g class="pop" style="--d:${(.5+m*.5+j*.014).toFixed(2)}s"><circle cx="${52+j*9.2}" cy="${286+m*25}" r="${r||1.7}" fill="${r?'#ffc445':'#fff'}"${r?'':' fill-opacity=".3"'}/></g>`).join(''),
     {duree:9000}),
 
+  si(Math.max(...MOIS_V), ()=>
   diapo('Plus gros mois','creme','arcs',c=>
-    titre(['Ton plus gros mois :',MOIS[moisMax]],c,[0,2.5]) + T(30,226,`${D.moisH[moisMax]} h`,76,{c:'#d9316b',w:900,d:2.9,count:true}) +
-    (D.km ? T(30,260,`${f(D.mois[moisMax])} km`,24,{c,d:3.2,count:true}) : '') + barresMois(MOIS_V,540,235,'#d9316b','#2b1a12',.22,false,2.1),
-    {duree:7000}),
+    titre(['Ton plus gros mois :',MOIS[moisMax]],c,[0,2.5]) + T(30,226,`${f(D.mois[moisMax])} km`,76,{c:'#d9316b',w:900,d:2.9,count:true}) +
+    T(30,260,'de course à pied' + (D.moisH[moisMax] ? ` · ${D.moisH[moisMax]} h` : ''),20,{c,d:3.2}) + barresMois(MOIS_V,540,235,'#d9316b','#2b1a12',.22,false,2.1),
+    {duree:7000})),
 
   si(D.serie>1, ()=>
   diapo('Ta série','sapin','bandes',c=>{
@@ -342,14 +354,14 @@ const diapos = [
     return titre(['Ton jour préféré :',`le ${JOURS[top]}`],c,[0,1.9]) +
       D.semaine.map((v,i)=>{ const y=146+i*42, on=v===max, d=on?1.5:.3+i*.12;
         return T(30,y+16,JOURS[i].slice(0,3),15,{c,d:.2+i*.06}) + R(76,y,v/max*220,22,on?'#d9316b':'#2b1a12',{op:on?1:.22,cls:'gx',d}) + T(330,y+16,f(v),15,{a:'end',c,max:28,d:d+.3,count:.8}); }).join('') +
-      T(30,486,'Ton créneau',18,{c,d:3.4}) + T(30,540,D.creneau,54,{c:'#d9316b',w:900,d:3.9,cls:'pop'}) +
-      T(30,574,`${D.creneauPct}\u00a0% de tes activités commencent là`,15,{c,w:500,d:4.5,count:true});
+      (D.creneau ? T(30,486,'Ton créneau',18,{c,d:3.4}) + T(30,540,D.creneau,54,{c:'#d9316b',w:900,d:3.9,cls:'pop'}) +
+      T(30,574,`${D.creneauPct}\u00a0% de tes activités commencent là`,15,{c,w:500,d:4.5,count:true}) : '');
   },{duree:8000}),
 
   diapo('Tes sports','sapin','bandes',c=>
     titre(['Tes sports'],c) + D.sports.map(([nom,j,det],i)=>{
       const y=180+i*104, d=.4+i*.9;
-      return T(30,y+22,i+1,36,{c:'#7cf5d0',w:900,d,cls:'pop'}) + T(70,y,nom,23,{d:d+.1}) + T(70,y+24,`${f(j)} activité${s_(j)} · ${det}`,15,{w:500,d:d+.2,op:.85}) +
+      return T(30,y+22,i+1,36,{c:'#7cf5d0',w:900,d,cls:'pop'}) + T(70,y,nom,23,{d:d+.1}) + T(70,y+24,`${f(j)} activité${s_(j)}${det ? ' · '+det : ''}`,15,{w:500,d:d+.2,op:.85}) +
         `<g class="up" style="--d:${d+.2}s">${R(70,y+40,260,8,'#fff',{op:.16})}</g>` + R(70,y+40,Math.max(8,j/D.sports[0][1]*260),8,'#7cf5d0',{cls:'gx',d:d+.3});
     }).join(''),{duree:6500}),
 
@@ -377,7 +389,7 @@ const diapos = [
   diapo('Musculation','nuit','arcs',c=>{
     const n=somme(D.muscu);
     return titre(['Côté salle'],c) + T(30,204,f(n),96,{c:'#c8f560',w:900,d:.3,count:1.8}) + T(30,242,'séances de muscu',24,{d:.5}) +
-      T(30,276,`${f(D.muscuH)} h au total · ${D.muscuMin} min en moyenne`,15,{w:500,d:2.6}) + barresMois(D.muscu,556,214,'#c8f560','#fff',.25,true);
+      (D.muscuMin ? T(30,276,(D.muscuH ? `${f(D.muscuH)} h au total · ` : '')+`${D.muscuMin} min en moyenne`,15,{w:500,d:2.6}) : '') + barresMois(D.muscu,556,214,'#c8f560','#fff',.25,true);
   },{duree:6500})),
 
   si(D.muscles, ()=>
@@ -456,11 +468,11 @@ const diapos = [
     }).join('') + T(180,586,'Les 300 premiers et derniers mètres sont masqués',11,{a:'middle',w:500,d:3,op:.6});
   },{duree:6500})),
 
-  si(D.total.act>D.activites, ()=>
+  si(D.total.act>D.activites && D.total.km, ()=>
   diapo('Depuis le début','creme','arcs',c=>
     titre(['Et depuis le début'],c) + T(30,150,`depuis ${D.total.depuis}`,18,{c:'#d9316b',d:.3}) +
     T(180,312,f(D.total.km),112,{a:'middle',c,w:900,d:.6,count:2.2}) + T(180,356,'kilomètres',30,{a:'middle',c:'#d9316b',w:900,d:.8}) +
-    [[D.total.h,'heures'],[D.total.act,'activités']].map(([v,u],i)=>T(150,450+i*60,f(v),36,{a:'end',c,max:120,d:3.1+i*.6,count:true}) + T(168,450+i*60,u,19,{c,d:3.1+i*.6})).join('') +
+    [[D.total.h,'heures'],[D.total.act,'activités']].filter(p=>p[0]).map(([v,u],i)=>T(150,450+i*60,f(v),36,{a:'end',c,max:120,d:3.1+i*.6,count:true}) + T(168,450+i*60,u,19,{c,d:3.1+i*.6})).join('') +
     R(30,468,300,1,c,{r:0,op:.18}),{duree:6500})),
 
   diapo('Ton profil','rose','rayons',c=>
@@ -477,8 +489,9 @@ const diapos = [
       const x=i%2?188:30, y=202+Math.floor(i/2)*88, d=1+i*.5;
       return T(x,y,v,34,{w:900,max:142,d,count:.9}) + T(x,y+22,u,14,{w:500,d:d+.1,op:.85});
     }).join('') +
-    (D.records[0]?.[0]==='Sortie la plus longue' ? T(30,456,`Plus longue sortie : ${D.records[0][1]}`,17,{d:4.2}) : '') +
-    T(30,530,`Rendez-vous en ${D.an+1}`,30,{c:'#c8f560',w:900,d:5.4,cls:'pop',max:300}) +
+    (D.km ? histoireKm(D.km).map((l,i)=>T(30,434+i*23,l,17,{c:'#c8f560',d:3.9+i*.2})).join('') : '') +
+    (D.records[0]?.[0]==='Sortie la plus longue' ? T(30,490,`Plus longue sortie : ${D.records[0][1]}`,17,{d:4.2}) : '') +
+    T(30,538,`Rendez-vous en ${D.an+1}`,30,{c:'#c8f560',w:900,d:5.4,cls:'pop',max:300}) +
     T(180,586,`foulée · ${D.an}`,11,{a:'middle',w:600,op:.45}),
     {duree:10000, evts:[[.4,()=>pluie()],[5.4,()=>eclat(180,520,40)]]})
 ].filter(Boolean).filter((d,k,t)=>!d.chap || (t[k+1] && !t[k+1].chap));

@@ -105,6 +105,9 @@ class GarminAuth(context: Context) {
         settings.photoUrl = profile.optString("profileImageUrlMedium").takeIf { it.isNotEmpty() && it != "null" }
     }
 
+    /** Body weight of the profile in kg (Garmin gives grams), null when it has none. */
+    fun weightKg(): Double? = get("/userprofile-service/userprofile/user-settings").optJSONObject("userData")?.optDouble("weight")?.takeIf { it in 30_000.0..250_000.0 }?.let { it / 1000 }
+
     private fun refresh(audience: Boolean = false) {
         val form = if (audience) mapOf("audience" to "GARMIN_CONNECT_MOBILE_ANDROID_DI") else emptyMap()
         val url = "$API/oauth-service/oauth/exchange/user/2.0"

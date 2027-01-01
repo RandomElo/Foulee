@@ -119,6 +119,9 @@ class RunState(val mode: String, val trigger: String, val startedAt: Long, plan:
 }
 
 object SyncEngine {
+    /** Version of the data kept locally: a lower one means the lists must be read in full again (new columns, here the calories). */
+    const val DATA_VERSION = 8
+
     private val lock = AtomicBoolean(false)
 
     /** The sync in progress, or null. */
@@ -188,6 +191,13 @@ object SyncEngine {
                     }
                     newActivities = db.activityCount() - before
                     activitiesStep.status = "success"
+                    // Only a full reading fills the new columns of the old activities
+                    if (full) {
+                        settings.dataVersion = DATA_VERSION
+                        runCatching { auth.weightKg() }.getOrNull()?.let { settings.weightKg = it }
+                        // The Strava side is read again from the start too: kudos and partners of the old outings
+                        settings.stravaCursor = null
+                    }
                 } catch (e: Exception) {
                     activitiesStep.status = "error"
                     activitiesStep.error = e.message ?: e.javaClass.simpleName

@@ -1,4 +1,4 @@
-"""Reads a Strava bulk export (.zip) and returns the JSON-ready data of one year.
+"""Reads a Strava bulk export (.zip, or its activities.csv alone) and returns the JSON-ready data of one year.
 
 The archive is untrusted: nothing is extracted to disk, every member is read in
 memory with a size cap, XML with a DTD is refused. No network access.
@@ -38,8 +38,23 @@ def _lire_borne(flux, maxi):
     return data
 
 
+def _est_csv(chemin):
+    """A plain text file whose first line looks like a CSV header (a zip starts with "PK")."""
+    try:
+        with open(chemin, "rb") as flux:
+            debut = flux.read(4096)
+    except OSError:
+        return False
+    return not debut.startswith(b"PK") and b"\x00" not in debut and b"," in debut.split(b"\n", 1)[0]
+
+
 class Archive:
     def __init__(self, chemin):
+        self.lu = 0
+        self.csv = None
+        if _est_csv(chemin):
+            self.csv, self.zip, self.membres, self.racine = chemin, None, {}, ""
+            return
         try:
             self.zip = zipfile.ZipFile(chemin)
         except Exception as e:  # bad zip, unknown version, broken member names
@@ -48,7 +63,6 @@ class Archive:
         if len(infos) > MAX_MEMBRES:
             raise ArchiveInvalide("archive avec trop de fichiers")
         self.membres = {i.filename: i for i in infos if not i.is_dir()}
-        self.lu = 0
         # The export may be re-zipped inside a folder: locate activities.csv.
         pistes = sorted((n for n in self.membres if n.rsplit("/", 1)[-1] == "activities.csv"), key=len)
         if not pistes:
@@ -56,6 +70,11 @@ class Archive:
         self.racine = pistes[0][: -len("activities.csv")]
 
     def lire(self, nom, maxi=MAX_FICHIER):
+        if self.csv is not None:
+            if nom != "activities.csv":
+                return None
+            with open(self.csv, "rb") as flux:
+                return _lire_borne(flux, maxi)
         info = self.membres.get(self.racine + nom)
         if info is None:
             return None
@@ -107,19 +126,19 @@ def lire_date(texte):
     """UTC datetime from the English, French or ISO forms of the export."""
     t = _cle(texte).replace("\u202f", " ").replace("\xa0", " ")
     try:
-        m = re.match(r"(\d{4})-(\d\d)-(\d\d)[ t](\d\d):(\d\d):(\d\d)", t)
+        m = re.match(r"(\d{4})-(\d\d)-(\d\d)(?:[ t](\d\d):(\d\d):(\d\d))?", t)
         if m:
-            return dt.datetime(*map(int, m.groups()), tzinfo=dt.timezone.utc)
-        m = re.match(r"([a-z]+)\.? (\d{1,2}), (\d{4}),? (\d{1,2}):(\d\d):(\d\d) ?([ap]m)?", t)
+            return dt.datetime(*(int(g or 0) for g in m.groups()), tzinfo=dt.timezone.utc)
+        m = re.match(r"([a-z]+)\.? (\d{1,2}), (\d{4}),?(?: (\d{1,2}):(\d\d):(\d\d) ?([ap]m)?)?", t)
         if m:
             mois, j, a, h, mn, s, ap = m.groups()
         else:
-            m = re.match(r"(\d{1,2}) ([a-z]+)\.? (\d{4})(?:,| a)? (\d{1,2}):(\d\d):(\d\d)", t)
+            m = re.match(r"(\d{1,2}) ([a-z]+)\.? (\d{4})(?:(?:,| a)? (\d{1,2}):(\d\d):(\d\d))?", t)
             if not m:
                 return None
             j, mois, a, h, mn, s = m.groups()
             ap = None
-        h = int(h)
+        h, mn, s = int(h or 0), mn or 0, s or 0
         if ap:
             h = h % 12 + (12 if ap == "pm" else 0)
         n = MOIS_TEXTE.get(mois) or MOIS_TEXTE.get(mois[:3])
@@ -187,10 +206,13 @@ def lire_activites(archive, fuseau):
             date = lire_date(val("date"))
             if not date or not 1990 <= date.year <= 2100:
                 continue
+            # A masked start time is written midnight: the day is kept as it is, and no hour is told
+            connue = (date.hour, date.minute) != (0, 0)
             metres = nombre(val("distance", -1)) if len(idx["distance"]) > 1 else nombre(val("distance")) * 1000
             duree = nombre(val("duree"))
             activites.append({
-                "date": date.astimezone(fuseau),
+                "date": date.astimezone(fuseau) if connue else date.replace(tzinfo=fuseau),
+                "heure": connue,
                 "nom": propre(val("nom")) or "Sans titre",
                 "sport": sport_de(val("type")),
                 "m": metres,
@@ -207,7 +229,8 @@ def lire_activites(archive, fuseau):
     return activites
 
 
-def nom_athlete(archive):
+def _profil_athlete(archive, noms):
+    """One column of profile.csv, empty when absent."""
     brut = archive.lire("profile.csv", MAX_CSV)
     if not brut:
         return ""
@@ -218,9 +241,31 @@ def nom_athlete(archive):
     if len(lignes) < 2:
         return ""
     for i, c in enumerate(lignes[0]):
-        if _cle(c) in ("first name", "prenom") and i < len(lignes[1]):
-            return propre(lignes[1][i], 20)
+        if _cle(c) in noms and i < len(lignes[1]):
+            return lignes[1][i]
     return ""
+
+
+def nom_athlete(archive):
+    return propre(_profil_athlete(archive, ("first name", "prenom")), 20)
+
+
+# ---------- Calories ----------
+POIDS_DEFAUT = 70.0
+# Same figures as the Android app (domain/Energy.kt): running is 1 kcal per kg and km, the rest MET x weight x hours.
+MET = {"Course à pied": 9.8, "Musculation": 5.0, "Vélo": 7.5, "Marche": 3.5, "Randonnée": 6.0, "Natation": 7.0}
+
+
+def poids_athlete(archive):
+    poids = nombre(_profil_athlete(archive, ("weight", "poids")))
+    return poids if 30 <= poids <= 250 else POIDS_DEFAUT
+
+
+def estime_kcal(a, poids):
+    """0 when there is neither a distance (run) nor a duration to start from."""
+    if a["sport"] == "Course à pied" and a["m"]:
+        return poids * a["m"] / 1000
+    return MET.get(a["sport"], 5.0) * poids * a["s"] / 3600
 
 
 # ---------- GPS streams: list of (seconds, cumulated metres, heart rate or None, lat, lon) ----------
@@ -506,7 +551,7 @@ def _serie(acts):
 
 def _records(acts):
     res = []
-    avec = [a for a in acts if a["m"] > 0]
+    avec = [a for a in acts if a["m"] >= 100]
     if avec:
         a = max(avec, key=lambda a: a["m"])
         res.append(["Sortie la plus longue", f"{a['m'] / 1000:.1f} km".replace(".", ",").replace(",0 km", " km"), jour_court(a["date"])])
@@ -523,14 +568,14 @@ def _records(acts):
         lundi = max(semaines, key=semaines.get)
         res.append(["Plus grosse semaine", f"{round(semaines[lundi] / 1000)} km", f"Semaine du {jour_court(lundi)}"])
     monte = max(acts, key=lambda a: a["dplus"])
-    if monte["dplus"] > 0:
+    if monte["dplus"] >= 1:
         res.append(["Le plus de dénivelé", f"{round(monte['dplus'])} m", jour_court(monte["date"])])
     return res
 
 
 def _profil(d, acts):
-    matin = sum(a["date"].hour < 9 for a in acts) / len(acts)
-    soir = sum(a["date"].hour >= 19 for a in acts) / len(acts)
+    matin = sum(a["heure"] and a["date"].hour < 9 for a in acts) / len(acts)
+    soir = sum(a["heure"] and a["date"].hour >= 19 for a in acts) / len(acts)
     if d["serie"] >= 20:
         return ["Métronome", f"{d['serie']} semaines d'affilée sans rien lâcher."]
     if d["km"] and d["dplus"] / d["km"] >= 20:
@@ -545,6 +590,14 @@ def _profil(d, acts):
 
 
 # ---------- Entry points ----------
+def annee_par_defaut(annees, aujourdhui=None):
+    """Same rule as the app: in January, the year that just ended. `annees`: (year, count), latest first."""
+    jour = aujourdhui or dt.date.today()
+    voulue = jour.year - 1 if jour.month == 1 else jour.year
+    assez = [a for a, n in annees if n >= 3] or [a for a, _ in annees]
+    return next((a for a in assez if a <= voulue), assez[0])
+
+
 def apercu(chemin, fuseau="Europe/Paris"):
     """Years available and first name, from the CSV only (fast)."""
     archive = Archive(chemin)
@@ -552,7 +605,8 @@ def apercu(chemin, fuseau="Europe/Paris"):
     annees = {}
     for a in acts:
         annees[a["date"].year] = annees.get(a["date"].year, 0) + 1
-    return {"nom": nom_athlete(archive), "annees": sorted(annees.items(), reverse=True)}
+    triees = sorted(annees.items(), reverse=True)
+    return {"nom": nom_athlete(archive), "annees": triees, "defaut": annee_par_defaut(triees)}
 
 
 def construire(chemin, annee, nom="", fuseau="Europe/Paris", avancement=lambda fait, total: None):
@@ -565,10 +619,14 @@ def construire(chemin, annee, nom="", fuseau="Europe/Paris", avancement=lambda f
     d = {"nom": propre(nom, 20) or nom_athlete(archive) or "Toi", "an": annee, **_totaux(acts)}
     avant = [a for a in toutes if a["date"].year == annee - 1]
     d["avant"] = _totaux(avant) if avant else None
-    kcal = [a["kcal"] for a in acts if a["kcal"]]
-    d["kcal"], d["kcalSur"] = round(sum(kcal)), len(kcal)
+    poids = poids_athlete(archive)
+    kcal = [(a["kcal"], False) if a["kcal"] else (estime_kcal(a, poids), True) for a in acts]
+    kcal = [(k, estimee) for k, estimee in kcal if k]
+    d["kcal"], d["kcalSur"] = round(sum(k for k, _ in kcal)), len(kcal)
+    d["kcalEstimees"] = sum(estimee for _, estimee in kcal)
 
-    par_mois = [[a for a in acts if a["date"].month == m] for m in range(1, 13)]
+    # Le plus gros mois se juge sur la course à pied seule
+    par_mois = [[a for a in acts if a["date"].month == m and a["sport"] == "Course à pied"] for m in range(1, 13)]
     d["mois"] = [round(sum(a["m"] for a in l) / 1000) for l in par_mois]
     d["moisH"] = [round(sum(a["s"] for a in l) / 3600) for l in par_mois]
     d["joursActifs"] = sorted({a["date"].strftime("%m-%d") for a in acts})
@@ -580,14 +638,17 @@ def construire(chemin, annee, nom="", fuseau="Europe/Paris", avancement=lambda f
     d["sports"] = []
     for sport, l in sorted(sports.items(), key=lambda kv: -len(kv[1]))[:3]:
         km = sum(a["m"] for a in l) / 1000
-        detail = f"{round(km)} km" if km >= 1 else f"{round(sum(a['s'] for a in l) / 3600)} h"
+        heures_sport = round(sum(a["s"] for a in l) / 3600)
+        detail = f"{round(km)} km" if km >= 1 else f"{heures_sport} h" if heures_sport else ""
         d["sports"].append([sport, len(l), detail])
 
     d["serie"] = _serie(acts)
     d["semaine"] = [sum(a["date"].weekday() == j for a in acts) for j in range(7)]
-    heures = [sum(a["date"].hour == h for a in acts) for h in range(24)]
-    h = heures.index(max(heures))
-    d["creneau"], d["creneauPct"] = f"{h} h – {(h + 1) % 24} h", round(heures[h] / len(acts) * 100)
+    datees = [a["date"].hour for a in acts if a["heure"]]
+    d["creneau"] = d["creneauPct"] = None
+    if datees:
+        h = max(range(24), key=datees.count)
+        d["creneau"], d["creneauPct"] = f"{h} h – {(h + 1) % 24} h", round(datees.count(h) / len(datees) * 100)
 
     muscu = [a for a in acts if a["sport"] == "Musculation"]
     d["muscu"] = [sum(a["date"].month == m for a in muscu) for m in range(1, 13)] if muscu else None
@@ -600,10 +661,11 @@ def construire(chemin, annee, nom="", fuseau="Europe/Paris", avancement=lambda f
     for a in acts:
         if a["materiel"] and a["sport"] == "Course à pied" and a["m"]:
             materiel[a["materiel"]] = materiel.get(a["materiel"], 0) + a["m"]
-    d["chaussures"] = [[n, round(m / 1000)] for n, m in sorted(materiel.items(), key=lambda kv: -kv[1])[:3]]
+    d["chaussures"] = [[n, round(m / 1000)] for n, m in sorted(materiel.items(), key=lambda kv: -kv[1])[:3] if round(m / 1000)]
 
-    tout = _totaux(toutes)
-    d["total"] = {"km": tout["km"], "h": tout["h"], "act": tout["activites"], "depuis": min(a["date"] for a in toutes).year}
+    jusque = [a for a in toutes if a["date"].year <= annee]  # nothing from after the year told
+    tout = _totaux(jusque)
+    d["total"] = {"km": tout["km"], "h": tout["h"], "act": tout["activites"], "depuis": min(a["date"] for a in jusque).year}
 
     # Streams: every activity of the year, plus older runs to know what is a personal record.
     a_lire = [a for a in toutes if a["fichier"] and a["date"].year <= annee

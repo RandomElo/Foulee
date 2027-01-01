@@ -170,6 +170,12 @@ private fun App(state: AppState) {
     BackHandler(open != null || review) { if (open != null) closeDetail() else closeReview() }
     BackHandler(extra.isNotEmpty()) { extra = "" }
     val snap = state.snapshot
+    LaunchedEffect(state.reviewReady) {
+        if (state.reviewReady) {
+            extra = "bilan"
+            state.reviewReady = false
+        }
+    }
     if (extra == "bilan" && snap != null) {
         WrappedScreen(state, snap) { extra = "" }
         return
